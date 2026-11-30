@@ -25,7 +25,7 @@ The gateway or router in front of the enclave sets a request's priority and limi
 | `X-Tinfoil-Priority` | Queue priority, lower first. A `priority` in the body is dropped. |
 | `X-Tinfoil-Completion-Count` | Replaces `n` of a chat completion. |
 | `X-Tinfoil-Max-Output-Tokens` | Replaces the output token limit of a chat completion or response. |
-| `X-Tinfoil-Model` | Picks the model server where the body's `model` otherwise would. Not read where the host name picks it. |
+| `X-Tinfoil-Model` | Picks the model server where an enclave has several. Without it the host name or the body's `model` does. |
 
 `/health` reports a small request the sidecar sends along the same path every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route to probe keeps its own health answer.
 
@@ -52,7 +52,7 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 | `SIDECAR_WORKERS_MEMORY_MB` | half of the free memory | Memory all workers may hold together. |
 | `SIDECAR_WORKERS_HUGE_PAGES`, `SINGLE_USE_HUGE_PAGES` | `0` | Turn off huge pages for workers. |
 | `SIDECAR_LIVENESS_EXIT` | `0` | Do not end a model server that stopped answering. |
-| `SIDECAR_BACKENDS`, `SIDECAR_ROUTED_PATHS`, `SIDECAR_BACKEND_ROUTES`, `SIDECAR_ROUTE_BY` | | Route between several model servers in one enclave, by `model` field or `subdomain`. |
+| `SIDECAR_BACKENDS`, `SIDECAR_ROUTED_PATHS`, `SIDECAR_BACKEND_ROUTES`, `SIDECAR_ROUTE_BY` | | Route between several model servers in one enclave: by the `X-Tinfoil-Model` header, else by `model` field or `subdomain`. |
 | `SIDECAR_REALTIME_SESSION_KEY` | key file | Attested key for realtime sessions inside a Noise channel. |
 | `SIDECAR_QUIRKS` | rule names | Rewrites for known client incompatibilities (`sidecar/quirks.go`). |
 | `SIDECAR_LISTEN`, `SIDECAR_UPSTREAM_PORT` | 8000, 18001 | Ports of the sidecar and of the model server. |
