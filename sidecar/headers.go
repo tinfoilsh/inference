@@ -55,14 +55,16 @@ func priorityOf(header http.Header) (int64, error) {
 	return priority, err
 }
 
-// namesModel reports whether the model header is absent or empty, or names model once.
-func namesModel(header http.Header, model string) bool {
+// namedModel is the model a request's header names, "" without one.
+func namedModel(header http.Header) (string, error) {
 	named := header.Values(modelHeader)
-	if len(named) != 1 {
-		return len(named) == 0
+	if len(named) > 1 {
+		return "", refuse(ruleModelHeader, "header %s must have one value", modelHeader)
 	}
-	value := strings.TrimSpace(named[0])
-	return value == "" || value == model
+	if len(named) == 0 {
+		return "", nil
+	}
+	return strings.TrimSpace(named[0]), nil
 }
 
 // headerEdits returns the members the request's headers set and those they
