@@ -1,0 +1,3 @@
+# Cache files of main's models fit main's vLLM base only. A model of this
+# branch that ships its own adds a line "!models/<its model>/vllm-cache".
+models/*/vllm-cache

@@ -23,7 +23,10 @@ class WorkerCoreClient(EngineCoreClient):
 
     def __init__(self) -> None:
         self.supported_tasks: tuple[str, ...] = ()
-        self.resources = SimpleNamespace(engine_dead=False)
+        # What vLLM's front half reads of an engine client's resources. It asks
+        # whether a stop was requested when the engine is gone; a worker's
+        # never is.
+        self.resources = SimpleNamespace(engine_dead=False, stop_requested=False)
         self.encoder = MsgpackEncoder()
         self.decoder = MsgpackDecoder(EngineCoreOutputs)
         self.reader: asyncio.StreamReader | None = None

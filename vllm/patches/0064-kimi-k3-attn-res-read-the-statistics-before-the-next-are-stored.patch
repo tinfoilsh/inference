@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Fri, 27 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Let every warp read Kimi K3's AttnRes statistics before the
+ next are stored
+
+Adds a second barrier after each of the two places where the native AttnRes
+kernel's consumer warps read the partial sums they share, so that every warp
+has read before any stores the next. Applies to the kernel source the image
+compiles itself (vllm/Dockerfile, stage kernel).
+
+Upstream: not reported yet.
+Drop when: upstream's kernel waits there itself.
+---
+ csrc/kimi_k3/attn_res_kernel.cu | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/csrc/kimi_k3/attn_res_kernel.cu b/csrc/kimi_k3/attn_res_kernel.cu
+index 9eb040d..7fe08bb 100644
+--- a/csrc/kimi_k3/attn_res_kernel.cu
++++ b/csrc/kimi_k3/attn_res_kernel.cu
+@@ -608,6 +608,7 @@ __global__ void __launch_bounds__(BLK, 1) attn_res_fwd_online_v2_kernel(
+         if (stat_n < N_CHUNK) {
+           totals = plan.ws_stats[stat_w][stat_n];
+         }
++        named_barrier_sync(CONSUMER_THREADS, 1);
+   #pragma unroll
+         for (int offset = CONSUMER_WARPS / 2; offset > 0; offset >>= 1) {
+           totals.x +=
+@@ -825,6 +826,7 @@ __global__ void __launch_bounds__(BLK, 1) attn_res_fwd_online_v2_kernel(
+         }
+         named_barrier_sync(CONSUMER_THREADS, 0);
+         float total_sq = lane < CONSUMER_WARPS ? plan.ws_stats[lane][0].x : 0.f;
++        named_barrier_sync(CONSUMER_THREADS, 1);
+   #pragma unroll
+         for (int offset = CONSUMER_WARPS / 2; offset > 0; offset >>= 1) {
+           total_sq +=

@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Fri, 27 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Take the image's build of Kimi K3's native AttnRes kernel
+
+On a Blackwell GPU attn_res() takes the image's own build of Kimi K3's native
+AttnRes kernel (/opt/tinfoil/kernels/kimi_k3_attn_res.so, op
+tinfoil.kimi_k3_attn_res, built with patch 0064), and the Triton kernel where
+the library is not installed. The op in upstream's extension is not called.
+
+Switch: VLLM_KIMI_K3_NATIVE_ATTN_RES=0 takes the Triton kernel.
+Upstream: not reported yet.
+Drop when: upstream's kernel includes the change of patch 0064.
+---
+ vllm/envs.py                               |  6 ++++++
+ vllm/models/kimi_k3/nvidia/ops/attn_res.py | 32 ++++++++++++++++++++++++------
+ 2 files changed, 32 insertions(+), 6 deletions(-)
+
+diff --git a/vllm/envs.py b/vllm/envs.py
+index 498888c..04a64d4 100644
+--- a/vllm/envs.py
++++ b/vllm/envs.py
+@@ -230,6 +230,7 @@ if TYPE_CHECKING:
+     VLLM_KIMI_K3_AUX_ATTN_RES_STREAM: bool = False
+     VLLM_KIMI_K3_GEMM_AR: bool = True
+     VLLM_KIMI_K3_LATENT_MOE_TAIL_FUSION: bool = True
++    VLLM_KIMI_K3_NATIVE_ATTN_RES: bool = True
+     VLLM_ENABLE_GEMM_RS: bool = False
+     VLLM_BLOCKSCALE_FP8_GEMM_FLASHINFER: bool = True
+     VLLM_USE_FLASHINFER_MOE_INT4: bool = False
+@@ -1795,6 +1796,11 @@ environment_variables: dict[str, Callable[[], Any]] = {
+     "VLLM_KIMI_K3_LATENT_MOE_TAIL_FUSION": lambda: bool(
+         int(os.getenv("VLLM_KIMI_K3_LATENT_MOE_TAIL_FUSION", "1"))
+     ),
++    # Whether Kimi K3's AttnRes may take the native SM100 kernel the image
++    # builds (tinfoil.kimi_k3_attn_res). Set to 0 for the Triton kernel.
++    "VLLM_KIMI_K3_NATIVE_ATTN_RES": lambda: bool(
++        int(os.getenv("VLLM_KIMI_K3_NATIVE_ATTN_RES", "1"))
++    ),
+     # Fuse eligible sequence-parallel row-parallel projections with their TP
+     # reduce-scatter using the SM100 BF16/MXFP8 GEMM-RS kernel (Kimi-K3
+     # attention/shared-expert projections, DeepSeek-V4.1 ``wo_b``). All TP
+diff --git a/vllm/models/kimi_k3/nvidia/ops/attn_res.py b/vllm/models/kimi_k3/nvidia/ops/attn_res.py
+index 06a993c..522c90d 100644
+--- a/vllm/models/kimi_k3/nvidia/ops/attn_res.py
++++ b/vllm/models/kimi_k3/nvidia/ops/attn_res.py
+@@ -8,12 +8,29 @@
+ # Copyright (c) 2023-2026, Songlin Yang, Yu Zhang, Zhiyuan Li
+ 
+ 
++import os
++
+ import torch
+ 
+-from vllm import _custom_ops as ops
++import vllm.envs as envs
+ from vllm.platforms import current_platform
+ from vllm.triton_utils import tl, triton
+ 
++# The native kernel as the image builds it. Loading the library registers
++# torch.ops.tinfoil.kimi_k3_attn_res; the op of the same name in vllm._C is
++# not used.
++_NATIVE_KERNEL_LIBRARY = "/opt/tinfoil/kernels/kimi_k3_attn_res.so"
++
++
++def _load_native_attn_res():
++    if not os.path.exists(_NATIVE_KERNEL_LIBRARY):
++        return None
++    torch.ops.load_library(_NATIVE_KERNEL_LIBRARY)
++    return torch.ops.tinfoil.kimi_k3_attn_res
++
++
++_native_attn_res = _load_native_attn_res()
++
+ 
+ # Consumed by kimi_k3_triton_warmup.py during kernel_warmup().
+ def get_attn_res_triton_warmup_profiles(
+@@ -187,30 +204,33 @@ def attn_res(
+     assert qk_weight.stride(-1) == 1
+     assert output_norm_weight is None or output_norm_weight.stride(-1) == 1
+     # The native kernel covers every Kimi-K3 AttnRes variant on dense SM100
+-    # inputs. The op is only compiled under CUDA >= 13, so a device check alone
+-    # is not enough to know it exists.
++    # inputs.
+     if (
+-        hidden_size == 7168
++        envs.VLLM_KIMI_K3_NATIVE_ATTN_RES
++        and _native_attn_res is not None
++        and hidden_size == 7168
+         and prefix.stride(0) == hidden_size
+         and (delta is None or delta.stride(0) == hidden_size)
+         and 0 <= num_blocks <= 8
+         and num_blocks <= blocks.shape[1]
+         and -1 <= block_write_idx < blocks.shape[1]
+         and current_platform.is_device_capability_family(100)
+-        and hasattr(torch.ops._C, "kimi_k3_attn_res")
+     ):
+-        return ops.kimi_k3_attn_res(
++        output = torch.empty_like(prefix)
++        _native_attn_res(
+             prefix,
+             delta,
+             blocks,
+             norm_weight,
+             qk_weight,
+             output_norm_weight,
++            output,
+             num_blocks,
+             block_write_idx,
+             eps,
+             output_norm_eps,
+         )
++        return output
+     output = prefix.new_empty(prefix.shape)
+     # Tuned on GB300: source tiling helps decode, while one-source tiles scale
+     # better for prefill.

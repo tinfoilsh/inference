@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Thu, 26 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Give Kimi K3's delta attention an output when a step has no
+ metadata
+
+Kimi K3's delta attention returns zeros when a step carries no attention
+metadata, or none for the layer, instead of an uninitialized output.
+
+Switch: none.
+Upstream: not proposed yet.
+Drop when: upstream initializes the output.
+---
+ vllm/models/kimi_k3/nvidia/kda.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/vllm/models/kimi_k3/nvidia/kda.py b/vllm/models/kimi_k3/nvidia/kda.py
+index f71921e..71fc85b 100644
+--- a/vllm/models/kimi_k3/nvidia/kda.py
++++ b/vllm/models/kimi_k3/nvidia/kda.py
+@@ -1081,6 +1081,9 @@ class KimiK3DeltaAttention(GatedDeltaNetAttention):
+         forward_context = get_forward_context()
+         attn_metadata_raw = forward_context.attn_metadata
+         if attn_metadata_raw is None:
++            # A step without metadata, as the ones run at start, computes
++            # nothing here: the caller reads the output all the same.
++            core_attn_out.zero_()
+             return
+ 
+         from vllm.models.kimi_k3.nvidia.ops.third_party.kda import (
+@@ -1092,6 +1095,7 @@ class KimiK3DeltaAttention(GatedDeltaNetAttention):
+         assert isinstance(attn_metadata_raw, dict)
+         attn_metadata_narrowed = attn_metadata_raw.get(self.prefix)
+         if attn_metadata_narrowed is None:
++            core_attn_out.zero_()
+             return
+         assert isinstance(attn_metadata_narrowed, KimiK3KDAMetadata)
+         m = attn_metadata_narrowed

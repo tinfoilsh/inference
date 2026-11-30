@@ -91,9 +91,6 @@ func TestModelConfigs(t *testing.T) {
 	optedOut := map[string]bool{}
 	containers := map[string]bool{}
 	for _, path := range configFiles(t) {
-		if slices.Contains(branchConfigs, filepath.Base(path)) {
-			continue
-		}
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			_, config := readConfig(t, path)
 			for name, network := range config.Networks {
@@ -349,12 +346,11 @@ func containerEnvironment(container tinfoilconfig.Container, baseline []string) 
 	return environment, nil
 }
 
-// branchConfigs are the configs of the models that the branch
-// base/v0.34.1rc0 builds; that branch checks and pins them.
+// branchConfigs are the configs of the models this branch builds and pins.
 var branchConfigs = []string{"inkling-2-small.json", "kimi-k3-1-pro.json"}
 
 // TestConfigsPinOneBuild keeps every config on the same build of each image,
-// and the branch's configs on one build of that branch's images.
+// and this branch's configs on one build of this branch's images.
 func TestConfigsPinOneBuild(t *testing.T) {
 	pinned := map[string]map[string][]string{}
 	for _, path := range configFiles(t) {
@@ -366,7 +362,7 @@ func TestConfigsPinOneBuild(t *testing.T) {
 				continue
 			}
 			if slices.Contains(branchConfigs, filepath.Base(path)) {
-				name += " (the branch's)"
+				name += " (this branch's)"
 			}
 			if pinned[name] == nil {
 				pinned[name] = map[string][]string{}

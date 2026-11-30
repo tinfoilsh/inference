@@ -5,9 +5,10 @@ import json
 import torch
 from vllm.config import CacheConfig, DeviceConfig, ModelConfig, SchedulerConfig, VllmConfig
 from vllm.sampling_params import SamplingParams
-from vllm.v1.core.kv_cache_utils import KVCacheConfig, KVCacheGroupSpec
+from vllm.v1.core.kv_cache_utils import KVCacheConfig
 from vllm.v1.core.sched.scheduler import Scheduler
-from vllm.v1.kv_cache_interface import FullAttentionSpec
+from vllm.v1.core.single_type_kv_cache_manager import FullAttentionManager
+from vllm.v1.kv_cache_interface import AttentionSpec, KVCacheGroup
 from vllm.v1.outputs import ModelRunnerOutput
 from vllm.v1.request import Request
 from vllm.v1.structured_output import StructuredOutputManager
@@ -21,8 +22,9 @@ PROMPT = list(range(3, 3 + BLOCK_SIZE + 4))
 
 def cache_of_a_plain_model() -> KVCacheConfig:
     """The cache of a model with attention layers of one precision, whose blocks vLLM does not clear by itself."""
-    attention = FullAttentionSpec(block_size=BLOCK_SIZE, num_kv_heads=1, head_size=1, dtype=torch.float32)
-    return KVCacheConfig(num_blocks=KV_BLOCKS, kv_cache_tensors=[], kv_cache_groups=[KVCacheGroupSpec(["layer"], attention)])
+    attention = AttentionSpec(block_size=BLOCK_SIZE, num_kv_heads=1, head_size=1, dtype=torch.float32)
+    group = KVCacheGroup({"layer": attention}, FullAttentionManager.config(), attention.block_size, attention.dcp_sharded)
+    return KVCacheConfig(num_blocks=KV_BLOCKS, kv_cache_tensors=[], kv_cache_groups=[group])
 
 
 def scheduler(model_directory) -> Scheduler:

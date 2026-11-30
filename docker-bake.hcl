@@ -10,8 +10,10 @@ variable "REVISION" {
   default = ""
 }
 
+# The text-to-speech image is built on main only: the vllm-omni release it
+# adds does not import against this branch's vLLM base.
 group "default" {
-  targets = ["sidecar", "vllm", "omni"]
+  targets = ["sidecar", "vllm"]
 }
 
 target "_labels" {

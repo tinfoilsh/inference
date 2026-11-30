@@ -15,10 +15,10 @@ Drop when: upstream clears new blocks for every model.
  1 file changed, 4 insertions(+), 3 deletions(-)
 
 diff --git a/vllm/v1/kv_cache_interface.py b/vllm/v1/kv_cache_interface.py
-index 9e8d337..a99bc3c 100644
+index a261be1307..30ebbb18b0 100644
 --- a/vllm/v1/kv_cache_interface.py
 +++ b/vllm/v1/kv_cache_interface.py
-@@ -1600,9 +1600,10 @@ class KVCacheConfig:
+@@ -881,9 +881,10 @@ class KVCacheConfig:
      """
  
      def __post_init__(self) -> None:

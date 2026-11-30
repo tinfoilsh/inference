@@ -49,6 +49,10 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 | `SIDECAR_LISTEN`, `SIDECAR_UPSTREAM_PORT` | 8000, 18001 | Ports of the sidecar and of the model server. |
 | `SIDECAR_LOG_STAGE_TIMES` | `1` | Log where each request's time goes. |
 
+## This branch
+
+`main` on a newer vLLM base, upstream at the commit tagged `v0.34.1rc0`, for the models `main`'s base cannot serve (`branchConfigs` in `tests/configs_test.go`). `main` is merged into it after every merge to `main`; it is never merged into `main`. The text-to-speech image is not built here.
+
 ## Development
 
 ```sh

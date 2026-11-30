@@ -16,7 +16,7 @@ Drop when: upstream validates decoded samples.
  1 file changed, 32 insertions(+)
 
 diff --git a/vllm/multimodal/media/audio.py b/vllm/multimodal/media/audio.py
-index b6deae7..ac67e5d 100644
+index 58ee2f4ada..c385ea9c04 100644
 --- a/vllm/multimodal/media/audio.py
 +++ b/vllm/multimodal/media/audio.py
 @@ -1,5 +1,6 @@
@@ -26,7 +26,7 @@ index b6deae7..ac67e5d 100644
  import math
  from collections.abc import Callable
  from io import BytesIO
-@@ -422,6 +423,37 @@ _AUDIO_LOADERS: dict[str, Callable[..., tuple[npt.NDArray, float]]] = {
+@@ -455,6 +456,37 @@ _AUDIO_LOADERS: dict[str, Callable[..., tuple[npt.NDArray, float]]] = {
  }
  
  
