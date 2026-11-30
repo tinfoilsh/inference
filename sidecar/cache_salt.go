@@ -4,14 +4,11 @@ package main
 // request's cache_salt to a keyed hash of its caller's credential and salt.
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
-	"errors"
 	"net/http"
 )
 
@@ -68,38 +65,7 @@ func (s *cacheSalter) apply(request *http.Request, body []byte, document map[str
 }
 
 // setMember sets a top-level member of the JSON object in body to a string
-// value that needs no escaping. body is one object without repeated keys.
+// value that needs no escaping.
 func setMember(body []byte, name, value string) ([]byte, error) {
-	malformed := errors.New("the body is not a JSON object")
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return nil, malformed
-	}
-	opening := int(decoder.InputOffset())
-	member := `"` + name + `":"` + value + `"`
-	if !decoder.More() {
-		return replaceRange(body, opening, opening, member), nil
-	}
-	for decoder.More() {
-		key, err := decoder.Token()
-		if err != nil {
-			return nil, malformed
-		}
-		var raw json.RawMessage
-		if err := decoder.Decode(&raw); err != nil {
-			return nil, malformed
-		}
-		if key == name {
-			end := int(decoder.InputOffset())
-			return replaceRange(body, end-len(raw), end, `"`+value+`"`), nil
-		}
-	}
-	return replaceRange(body, opening, opening, member+","), nil
-}
-
-func replaceRange(body []byte, start, end int, replacement string) []byte {
-	result := make([]byte, 0, len(body)-(end-start)+len(replacement))
-	result = append(result, body[:start]...)
-	result = append(result, replacement...)
-	return append(result, body[end:]...)
+	return editMembers(body, map[string]string{name: `"` + value + `"`})
 }

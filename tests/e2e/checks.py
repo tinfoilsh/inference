@@ -37,6 +37,7 @@ WORKER_LOST = 502
 HANDOFF_REFUSED = 500
 USAGE_REQUEST_HEADER = "X-Tinfoil-Request-Usage-Metrics"
 USAGE_RESPONSE_HEADER = "X-Tinfoil-Usage-Metrics"
+LIMIT_HEADERS = {"X-Tinfoil-Completion-Count": "1", "X-Tinfoil-Max-Output-Tokens": "3", "X-Tinfoil-Priority": "3"}
 NO_ENGINE = "-"
 # What stand_in_engine.py answers.
 STAND_IN_ANSWER = "The colors are red, green and blue."
@@ -171,6 +172,17 @@ def check_text(server: Server) -> None:
     assert usage["prompt_tokens"] > 0 and usage["completion_tokens"] > 0, usage
     metered = {name.lower(): value for name, value in headers.items()}[USAGE_RESPONSE_HEADER.lower()]
     assert f"prompt={usage['prompt_tokens']}," in metered, metered
+
+
+def check_limits_from_headers(server: Server) -> None:
+    body = {"model": server.model, "n": 2, "max_tokens": 24, "temperature": 0}
+    body["messages"] = [{"role": "user", "content": "Name three colors."}]
+    status, _, raw = server.send("POST", "/v1/chat/completions", body, LIMIT_HEADERS)
+    assert status == 200, (status, raw[:300])
+    limited = json.loads(raw)
+    assert len(limited["choices"]) == 1 and limited["usage"]["completion_tokens"] <= 3, raw[:300]
+    status, _, raw = server.send("POST", "/v1/chat/completions", body, {"X-Tinfoil-Completion-Count": "none"})
+    assert status == 400, (status, raw[:300])
 
 
 def check_stream(server: Server) -> None:
@@ -335,6 +347,7 @@ def check_transcription(server: Server) -> None:
 
 SERVED = (
     check_text,
+    check_limits_from_headers,
     check_stream,
     check_schema,
     check_tokenize,
