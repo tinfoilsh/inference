@@ -34,6 +34,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     env:
       PUSH: ${{ github.event_name == 'push' || inputs.push == true }}
     steps:
@@ -104,3 +106,34 @@ jobs:
         run: |
           jq -r 'to_entries[] | select(.value["containerimage.digest"]) | "\(.value["image.name"] | split(",")[0] | sub(":[^:/]+$"; ""))@\(.value["containerimage.digest"])"' metadata.json \
             | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # A private repository has no artifact attestations.
+      - name: Read the digests to attest
+        id: digests
+        if: env.PUSH == 'true' && !github.event.repository.private
+        run: |
+          jq -r 'to_entries[] | select(.value["containerimage.digest"]) | "\(.key)=\(.value["containerimage.digest"])"' metadata.json >> "$GITHUB_OUTPUT"
+
+      - name: Attest the sidecar image
+        if: steps.digests.outputs.sidecar != ''
+        uses: actions/attest-build-provenance@00014ed6ed5efc5b1ab7f7f34a39eb55d41aa4f8 # v3.1.0
+        with:
+          subject-name: ghcr.io/${{ github.repository }}/sidecar
+          subject-digest: ${{ steps.digests.outputs.sidecar }}
+          push-to-registry: true
+
+      - name: Attest the vllm image
+        if: steps.digests.outputs.vllm != ''
+        uses: actions/attest-build-provenance@00014ed6ed5efc5b1ab7f7f34a39eb55d41aa4f8 # v3.1.0
+        with:
+          subject-name: ghcr.io/${{ github.repository }}/vllm
+          subject-digest: ${{ steps.digests.outputs.vllm }}
+          push-to-registry: true
+
+      - name: Attest the omni image
+        if: steps.digests.outputs.omni != ''
+        uses: actions/attest-build-provenance@00014ed6ed5efc5b1ab7f7f34a39eb55d41aa4f8 # v3.1.0
+        with:
+          subject-name: ghcr.io/${{ github.repository }}/omni
+          subject-digest: ${{ steps.digests.outputs.omni }}
+          push-to-registry: true
