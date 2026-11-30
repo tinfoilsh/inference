@@ -321,12 +321,12 @@ func withRequestBody(next http.Handler, rules []quirk) http.Handler {
 		if arrived {
 			// Only these members are read from a whole body.
 			document = func(body []byte) map[string]any {
-				return decodeMembers(body, streamOptionsField, priorityField, cacheSaltField)
+				return decodeMembers(body, streamOptionsField, cacheSaltField)
 			}
 		}
 		read := document(head)
 		intent := context.WithValue(request.Context(), usageIntentKey{}, askedForUsageChunk(read))
-		intent = context.WithValue(intent, admissionKey{}, admissionOf(read))
+		intent = context.WithValue(intent, admissionKey{}, admissionOf(request.Header, read))
 		next.ServeHTTP(writer, request.WithContext(intent))
 	})
 }
