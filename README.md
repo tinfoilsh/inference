@@ -69,13 +69,15 @@ docker buildx bake e2e --load && tests/e2e/run.sh /path/for/test/models
 
 ## Releasing images
 
-Run the Containers workflow on `main` with `push` set, or push a `v*` tag. Then pin the configs to what it published and open a pull request:
+Push a `vMAJOR.MINOR.PATCH` tag on `main`. The Containers workflow tests the images, publishes them under the tag and attests them. Then pin the configs to them and open a pull request:
 
 ```sh
 .github/scripts/pin-images.sh <tag>
 ```
 
-The tag is `sha-<commit>` for a manual run and the release tag for a tag push.
+A `base/<base>` branch releases under `<version>-<base>`, such as `v0.1.0-v0.34.1rc0`.
+
+A manual run of the workflow with `push` set publishes images tagged `sha-<commit>` for tests. They are not attested.
 
 ## License
 

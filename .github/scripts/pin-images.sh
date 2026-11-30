@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Point every model config at the images published under one tag.
+# Point the model configs at the images published under one tag.
 #
 # usage: .github/scripts/pin-images.sh <tag>
 #
 # The tag is one the Containers workflow pushed; gh must be able to read the organization's packages.
+# A tag of a base/<base> branch (<version>-<base>) pins that branch's configs, any other tag the rest.
 set -euo pipefail
 
 readonly OWNER="tinfoilsh"
@@ -11,8 +12,9 @@ readonly REPOSITORY="inference"
 readonly REGISTRY="ghcr.io/${OWNER}/${REPOSITORY}"
 readonly IMAGES=(sidecar vllm omni)
 readonly DIGEST_PATTERN='sha256:[0-9a-f]{64}'
-# Configs of the models that base/v0.34.1rc0 builds keep that branch's pins.
+# Configs of the models that base/v0.34.1rc0 builds.
 readonly BRANCH_CONFIGS=" inkling-2-small.json kimi-k3-1-pro.json "
+readonly BRANCH_TAG='^v[0-9]+\.[0-9]+\.[0-9]+-v'
 
 if [[ $# -ne 1 ]]; then
   echo "usage: $0 <tag>" >&2
@@ -22,9 +24,17 @@ readonly TAG="$1"
 
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 
+of_branch="no"
+if [[ "${TAG}" =~ ${BRANCH_TAG} ]]; then
+  of_branch="yes"
+fi
 configs=()
 for config in model-configs/*.json; do
-  if [[ "${BRANCH_CONFIGS}" != *" ${config##*/} "* ]]; then
+  listed="no"
+  if [[ "${BRANCH_CONFIGS}" == *" ${config##*/} "* ]]; then
+    listed="yes"
+  fi
+  if [[ "${listed}" == "${of_branch}" ]]; then
     configs+=("${config}")
   fi
 done
