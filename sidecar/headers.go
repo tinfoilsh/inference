@@ -18,10 +18,12 @@ const (
 	priorityHeader        = "X-Tinfoil-Priority"
 	completionCountHeader = "X-Tinfoil-Completion-Count"
 	outputLimitHeader     = "X-Tinfoil-Max-Output-Tokens"
+	modelHeader           = "X-Tinfoil-Model"
 
 	responsesPath = "/v1/responses"
 
 	ruleHeaderValue = "header_value"
+	ruleModelHeader = "model_header"
 )
 
 // outputLimitFields are the fields a path reads as its output token limit.

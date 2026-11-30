@@ -265,6 +265,11 @@ func (r *router) forward(writer http.ResponseWriter, request *http.Request) {
 		writeRefusal(writer, err)
 		return
 	}
+	// The gateway routes and bills by the header; the body picks the backend.
+	if named := strings.TrimSpace(request.Header.Get(modelHeader)); named != "" && named != model {
+		writeRefusal(writer, refuse(ruleModelHeader, "field %q does not match the %s header", modelField, modelHeader))
+		return
+	}
 	target, known := r.backends[model]
 	if !known {
 		message := fmt.Sprintf("unknown model: %q (available: %s)", model, strings.Join(backendNames(r.backends), ", "))

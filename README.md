@@ -25,6 +25,7 @@ The gateway or router in front of the enclave sets a request's priority and limi
 | `X-Tinfoil-Priority` | Queue priority, lower first. A `priority` in the body is dropped. |
 | `X-Tinfoil-Completion-Count` | Replaces `n` of a chat completion. |
 | `X-Tinfoil-Max-Output-Tokens` | Replaces the output token limit of a chat completion or response. |
+| `X-Tinfoil-Model` | Must name the body's `model` where the body picks the model server. |
 
 `/health` reports a small request the sidecar sends along the same path every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route to probe keeps its own health answer.
 

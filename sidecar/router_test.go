@@ -67,6 +67,28 @@ func TestRouterForwardsOnTheModelField(t *testing.T) {
 	}
 }
 
+func TestRouterRefusesAModelOtherThanTheHeaderNames(t *testing.T) {
+	forwarded := ""
+	handler := newTestRouter(t, &forwarded)
+	body := `{"model":"` + routedTestModels[1] + `"}`
+	for named, status := range map[string]int{
+		routedTestModels[1]:             http.StatusOK,
+		" " + routedTestModels[1] + " ": http.StatusOK,
+		"":                              http.StatusOK,
+		routedTestModels[0]:             http.StatusBadRequest,
+		"no-such-model":                 http.StatusBadRequest,
+	} {
+		forwarded = ""
+		request := httptest.NewRequest(http.MethodPost, routedTestPath, strings.NewReader(body))
+		request.Header.Set(modelHeader, named)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		if recorder.Code != status || (forwarded != "") != (status == http.StatusOK) {
+			t.Errorf("header %q: status %d, forwarded %q", named, recorder.Code, forwarded)
+		}
+	}
+}
+
 func TestRouterRefusesBodiesItCannotReadExactly(t *testing.T) {
 	handler := newTestRouter(t, nil)
 	cases := map[string]struct {
