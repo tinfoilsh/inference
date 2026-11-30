@@ -157,9 +157,17 @@ func (r *router) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	}
 }
 
-// serveSubdomain forwards to the backend named by the host's leftmost label.
+// serveSubdomain forwards to the backend the model header names, else to the
+// one named by the host's leftmost label.
 func (r *router) serveSubdomain(writer http.ResponseWriter, request *http.Request) {
-	model := subdomainModel(request.Header.Get(forwardedHostHeader), r.domain)
+	model, err := namedModel(request.Header)
+	if err != nil {
+		writeRefusal(writer, err)
+		return
+	}
+	if model == "" {
+		model = subdomainModel(request.Header.Get(forwardedHostHeader), r.domain)
+	}
 	if model == "" {
 		if request.URL.Path != healthPath {
 			http.NotFound(writer, request)
