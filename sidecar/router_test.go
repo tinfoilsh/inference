@@ -259,6 +259,40 @@ func TestRouterForwardsOnTheSubdomain(t *testing.T) {
 	}
 }
 
+func TestSubdomainRouterForwardsOnTheModelHeaderFirst(t *testing.T) {
+	handler := newSubdomainRouter(t, "whisper", "tts")
+	const target = "/v1/audio/transcriptions"
+	for _, test := range []struct {
+		host   string
+		header []string
+		status int
+		server string
+	}{
+		{"whisper." + subdomainTestDomain, nil, http.StatusOK, "whisper"},
+		{"whisper." + subdomainTestDomain, []string{""}, http.StatusOK, "whisper"},
+		{subdomainTestDomain, []string{"tts"}, http.StatusOK, "tts"},
+		{"", []string{" tts "}, http.StatusOK, "tts"},
+		{"whisper." + subdomainTestDomain, []string{"tts"}, http.StatusOK, "tts"},
+		{"whisper." + subdomainTestDomain, []string{"no-such-model"}, http.StatusNotFound, ""},
+		{"whisper." + subdomainTestDomain, []string{"whisper", "tts"}, http.StatusBadRequest, ""},
+		{subdomainTestDomain, nil, http.StatusNotFound, ""},
+	} {
+		request := httptest.NewRequest(http.MethodPost, target, strings.NewReader(subdomainTestBody))
+		if test.host != "" {
+			request.Header.Set(forwardedHostHeader, test.host)
+		}
+		for _, value := range test.header {
+			request.Header.Add(modelHeader, value)
+		}
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		want := test.server + " POST " + target + " " + subdomainTestBody
+		if recorder.Code != test.status || (test.server != "" && recorder.Body.String() != want) {
+			t.Errorf("host %q, header %q: status %d, body %q", test.host, test.header, recorder.Code, recorder.Body)
+		}
+	}
+}
+
 func TestSafeSubprotocolNeverEchoesACredential(t *testing.T) {
 	cases := []struct {
 		offered []string
