@@ -67,32 +67,45 @@ func TestRouterForwardsOnTheModelField(t *testing.T) {
 	}
 }
 
-func TestRouterRefusesAModelOtherThanTheHeaderNames(t *testing.T) {
+func TestRouterForwardsOnTheModelHeaderFirst(t *testing.T) {
 	forwarded := ""
 	handler := newTestRouter(t, &forwarded)
-	body := `{"model":"` + routedTestModels[1] + `"}`
+	large, small := routedTestModels[0], routedTestModels[2]
+	named := `{"model":"` + small + `"}`
+	oversized := `{"state":"` + strings.Repeat("x", maxRoutedBytes) + `"}`
 	for _, test := range []struct {
-		named  []string
+		header []string
+		body   string
 		status int
+		server string
 	}{
-		{nil, http.StatusOK},
-		{[]string{routedTestModels[1]}, http.StatusOK},
-		{[]string{" " + routedTestModels[1] + " "}, http.StatusOK},
-		{[]string{""}, http.StatusOK},
-		{[]string{routedTestModels[0]}, http.StatusBadRequest},
-		{[]string{"no-such-model"}, http.StatusBadRequest},
-		{[]string{routedTestModels[1], routedTestModels[0]}, http.StatusBadRequest},
-		{[]string{routedTestModels[1], routedTestModels[1]}, http.StatusBadRequest},
+		{nil, named, http.StatusOK, small},
+		{[]string{""}, named, http.StatusOK, small},
+		{[]string{small}, named, http.StatusOK, small},
+		{[]string{" " + large + " "}, named, http.StatusOK, large},
+		{[]string{large}, `not json`, http.StatusOK, large},
+		{[]string{large}, oversized, http.StatusOK, large},
+		{[]string{"no-such-model"}, named, http.StatusNotFound, ""},
+		{[]string{small, large}, named, http.StatusBadRequest, ""},
+		{[]string{small, small}, named, http.StatusBadRequest, ""},
 	} {
 		forwarded = ""
-		request := httptest.NewRequest(http.MethodPost, routedTestPath, strings.NewReader(body))
-		for _, value := range test.named {
+		request := httptest.NewRequest(http.MethodPost, routedTestPath, strings.NewReader(test.body))
+		for _, value := range test.header {
 			request.Header.Add(modelHeader, value)
 		}
 		recorder := httptest.NewRecorder()
 		handler.ServeHTTP(recorder, request)
-		if recorder.Code != test.status || (forwarded != "") != (test.status == http.StatusOK) {
-			t.Errorf("header %q: status %d, forwarded %q", test.named, recorder.Code, forwarded)
+		if recorder.Code != test.status {
+			t.Errorf("header %q: status %d: %s", test.header, recorder.Code, recorder.Body)
+			continue
+		}
+		if test.server == "" {
+			if forwarded != "" {
+				t.Errorf("header %q: forwarded %d bytes", test.header, len(forwarded))
+			}
+		} else if recorder.Body.String() != test.server || forwarded != test.body {
+			t.Errorf("header %q: answered by %q with a body of %d bytes", test.header, recorder.Body, len(forwarded))
 		}
 	}
 }

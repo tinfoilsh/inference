@@ -43,7 +43,7 @@ const (
 	metricsPath = "/metrics"
 	modelField  = "model"
 
-	// Largest body buffered to read its model field.
+	// Largest body buffered to read its model field, when no header names the model.
 	maxRoutedBytes = 4 << 20
 
 	backendFetchTimeout = 10 * time.Second
@@ -249,26 +249,31 @@ func safeSubprotocol(offered []string) string {
 	return ""
 }
 
-// forward replays the body to the backend its model field names.
+// forward sends the request to the backend the model header names, else to
+// the one its body's model field names.
 func (r *router) forward(writer http.ResponseWriter, request *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(request.Body, maxRoutedBytes+1))
-	if err != nil {
-		http.Error(writer, "cannot read request body", http.StatusBadRequest)
-		return
-	}
-	if len(body) > maxRoutedBytes {
-		http.Error(writer, "request body is too large", http.StatusRequestEntityTooLarge)
-		return
-	}
-	model, err := requestedModel(body)
+	model, err := namedModel(request.Header)
 	if err != nil {
 		writeRefusal(writer, err)
 		return
 	}
-	// The gateway routes and bills by the header; the body picks the backend.
-	if !namesModel(request.Header, model) {
-		writeRefusal(writer, refuse(ruleModelHeader, "field %q does not match the %s header", modelField, modelHeader))
-		return
+	if model == "" {
+		body, err := io.ReadAll(io.LimitReader(request.Body, maxRoutedBytes+1))
+		if err != nil {
+			http.Error(writer, "cannot read request body", http.StatusBadRequest)
+			return
+		}
+		if len(body) > maxRoutedBytes {
+			http.Error(writer, "request body is too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		if model, err = requestedModel(body); err != nil {
+			writeRefusal(writer, err)
+			return
+		}
+		request.Body = io.NopCloser(bytes.NewReader(body))
+		request.ContentLength = int64(len(body))
+		request.Header.Del("Content-Length")
 	}
 	target, known := r.backends[model]
 	if !known {
@@ -276,9 +281,6 @@ func (r *router) forward(writer http.ResponseWriter, request *http.Request) {
 		http.Error(writer, message, http.StatusNotFound)
 		return
 	}
-	request.Body = io.NopCloser(bytes.NewReader(body))
-	request.ContentLength = int64(len(body))
-	request.Header.Del("Content-Length")
 	target.proxy.ServeHTTP(writer, request)
 }
 
