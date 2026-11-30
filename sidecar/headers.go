@@ -55,45 +55,54 @@ func priorityOf(header http.Header) (int64, error) {
 	return priority, err
 }
 
-// applyHeaders returns body with the completion count and output limit the
-// request's headers set, and without a priority of its own.
-func applyHeaders(request *http.Request, body []byte, document map[string]any) ([]byte, error) {
-	set := map[string]string{}
-	var drop []string
-	if _, present := document[priorityField]; present {
-		drop = append(drop, priorityField)
+// namesModel reports whether the model header is absent or empty, or names model once.
+func namesModel(header http.Header, model string) bool {
+	named := header.Values(modelHeader)
+	if len(named) != 1 {
+		return len(named) == 0
 	}
+	value := strings.TrimSpace(named[0])
+	return value == "" || value == model
+}
+
+// headerEdits returns the members the request's headers set and those they
+// drop: the completion count, the output limit, and a priority of the body's
+// own. document is changed to match.
+func headerEdits(request *http.Request, document map[string]any) (set map[string]string, drop []string, err error) {
+	set = map[string]string{}
+	write := func(field string, value int64) {
+		set[field] = strconv.FormatInt(value, 10)
+		document[field] = float64(value)
+	}
+	remove := func(field string) {
+		if _, written := document[field]; written {
+			drop = append(drop, field)
+			delete(document, field)
+		}
+	}
+	remove(priorityField)
 	if request.URL.Path == chatCompletionsPath {
 		count, present, err := integerHeader(request.Header, completionCountHeader, 1, maxConnectionRequests)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if present {
-			set[choicesField] = strconv.FormatInt(count, 10)
+			write(choicesField, count)
 		}
 	}
 	if fields := outputLimitFields[request.URL.Path]; fields != nil {
 		limit, present, err := integerHeader(request.Header, outputLimitHeader, 1, math.MaxInt64)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if present {
-			set[fields[0]] = strconv.FormatInt(limit, 10)
+			write(fields[0], limit)
 			for _, field := range fields[1:] {
-				if _, written := document[field]; written {
-					drop = append(drop, field)
-				}
+				remove(field)
 			}
 		}
 	}
-	if len(set) == 0 && len(drop) == 0 {
-		return body, nil
-	}
-	edited, err := editMembers(body, set, drop...)
-	if err != nil {
-		return nil, refuse(ruleJSON, "request body must be a JSON object")
-	}
-	return edited, nil
+	return set, drop, nil
 }
 
 // editMembers returns the JSON object in body with each top-level member in

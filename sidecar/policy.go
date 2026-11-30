@@ -375,14 +375,21 @@ func (rule chatRule) admit(request *http.Request) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The headers' values replace the body's before the rules read them.
+	set, drop, err := headerEdits(request, document)
+	if err != nil {
+		return nil, err
+	}
 	if err := rule.inspect(body, document); err != nil {
 		return nil, err
 	}
-	if body, err = applyHeaders(request, body, document); err != nil {
-		return nil, err
-	}
-	if len(body) > limit {
-		return nil, refuseWith(ruleBodySize, http.StatusRequestEntityTooLarge, "request body is too large")
+	if len(set) > 0 || len(drop) > 0 {
+		if body, err = editMembers(body, set, drop...); err != nil {
+			return nil, refuse(ruleJSON, "request body must be a JSON object")
+		}
+		if len(body) > limit {
+			return nil, refuseWith(ruleBodySize, http.StatusRequestEntityTooLarge, "request body is too large")
+		}
 	}
 	if rule.salter != nil && request.URL.Path != tokenizePath {
 		return rule.salter.apply(request, body, document)

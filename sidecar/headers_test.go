@@ -45,6 +45,8 @@ func TestHeadersSetTheLimitsOfAChatRequest(t *testing.T) {
 		"nothing to change": {chatPath, nil, chatBody(`,"n":2,"max_tokens":5`), chatBody(`,"n":2,"max_tokens":5`)},
 		"count replaces n": {chatPath, http.Header{completionCountHeader: {"1"}},
 			chatBody(`,"n":4`), chatBody(`,"n":1`)},
+		"count replaces an n the rules refuse": {chatPath, http.Header{completionCountHeader: {"2"}},
+			chatBody(`,"n":"many"`), chatBody(`,"n":2`)},
 		"count added": {chatPath, http.Header{completionCountHeader: {"3"}},
 			chatBody(``), `{"n":3,` + chatBody(``)[1:]},
 		"limit replaces both fields": {chatPath, http.Header{outputLimitHeader: {"64"}},
@@ -117,7 +119,7 @@ func TestEditMembersChangesOnlyThoseMembers(t *testing.T) {
 		"nested members stay":   {`{"a":{"priority":3,"n":1},"b":["old"]}`, `{"limit":9,"n":2,"a":{"priority":3,"n":1},"b":["old"]}`},
 		"names inside a string": {`{"text":"\"priority\":3,\"n\":1","n":1}`, `{"limit":9,"text":"\"priority\":3,\"n\":1","n":2}`},
 		"value of another type": {`{"n":{"n":[1,2]},"limit":null}`, `{"n":2,"limit":9}`},
-		"escaped name":          {`{"priorit` + `y` + `":3,"a":1}`, `{"limit":9,"n":2,"a":1}`},
+		"escaped name":          {`{"priorit\` + "u0079" + `":3,"a":1}`, `{"limit":9,"n":2,"a":1}`},
 	}
 	for name, test := range cases {
 		got, err := editMembers([]byte(test.body), set, "priority", "old")

@@ -18,7 +18,7 @@ The image's entrypoint is the sidecar. It starts vLLM with its API on loopback a
 - **Single-use workers** (`vllm/single_use/`). Each request is parsed by a confined process, forked ahead of time, that serves one connection and exits.
 - **Hand-off gate** (`sidecar/handoff.go`). A worker reaches the engine only through the gate, which decodes every engine request, refuses fields it does not know and writes the request again itself.
 
-The gateway or router in front of the enclave sets a request's priority and limits in headers:
+The gateway or router in front of the enclave sets a request's priority and limits in headers, and removes a caller's own `X-Tinfoil-Priority`:
 
 | Header | Effect |
 | --- | --- |

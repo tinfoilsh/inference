@@ -266,7 +266,7 @@ func (r *router) forward(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	// The gateway routes and bills by the header; the body picks the backend.
-	if named := strings.TrimSpace(request.Header.Get(modelHeader)); named != "" && named != model {
+	if !namesModel(request.Header, model) {
 		writeRefusal(writer, refuse(ruleModelHeader, "field %q does not match the %s header", modelField, modelHeader))
 		return
 	}
