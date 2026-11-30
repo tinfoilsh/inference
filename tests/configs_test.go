@@ -1,0 +1,538 @@
+package tests
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"encoding/json/jsontext"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/tinfoilsh/inference/sidecar/policy"
+	tinfoilconfig "github.com/tinfoilsh/tinfoil-config"
+)
+
+const (
+	configPattern   = "../model-configs/*.json"
+	imageDefinition = "../vllm/Dockerfile"
+	hardwareTables  = "../vllm/models/%s/hardware.json"
+	servedNameFlag  = "--served-model-name"
+
+	// Containers in a model config must come from this repository's builds.
+	imageRepository = "ghcr.io/tinfoilsh/inference/"
+	modelServer     = imageRepository + "vllm@"
+	speechServer    = imageRepository + "omni@"
+	routingSidecar  = imageRepository + "sidecar@"
+
+	closedEgress = "closed"
+	homeVariable = "HOME"
+
+	// requestWorkersVariable is set by a config to opt a model server out of
+	// single-use request workers.
+	requestWorkersVariable = "SIDECAR_REQUEST_WORKERS"
+	speechServerReason     = "the text-to-speech server is not vLLM's own and cannot run behind request workers yet"
+	// Every setting of the sidecar starts with this.
+	sidecarPrefix       = "SIDECAR_"
+	sharedRequestParser = "shared"
+)
+
+var (
+	// imageCommand is the command the image runs, with the config's arguments
+	// and the model's per-GPU defaults appended.
+	imageCommand = []string{"vllm", "serve"}
+
+	imageVariable = regexp.MustCompile(`(?m)^ENV ([A-Z_][A-Z0-9_]*)=(\S+)$`)
+	imageDigest   = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+	// sharedParserContainers is every container that opts out of single-use
+	// request workers, as "<config file>/<container>", with the reason.
+	sharedParserContainers = map[string]string{
+		"small-models.json/qwen3-tts":      speechServerReason,
+		"small-models.json/qwen3-tts-base": speechServerReason,
+		"small-models.json/voxtral-tts":    speechServerReason,
+	}
+
+	// processorArguments is every container whose callers may set processor
+	// arguments, as "<config file>/<container>", with what they may set.
+	processorArguments = map[string]string{
+		"gemma4-31b.json/gemma4-31b": "max_soft_tokens=70,140,280,560,1120",
+	}
+
+	update = flag.Bool("update", false, "rewrite the model configs in the form they are kept in")
+
+	// memberOrder is the order a config file states the members of an object
+	// in, by where the object is; other members follow in canonical order.
+	memberOrder = map[string][]string{
+		"":                         {"cvm-version", "cpus", "memory", "gpus", "networks", "attested-keys", "models", "containers", "shim"},
+		"attested-keys[]":          {"id", "key", "uid", "gid"},
+		"models[]":                 {"name", "repo", "mpk", "schema"},
+		"containers[]":             {"name", "models", "image", "runtime", "user", "keys", "gpus", "memory", "shm_size", "restart", "env", "command", "tmpfs", "networks", "healthcheck"},
+		"containers[].healthcheck": {"test", "interval", "timeout", "start_period"},
+		"shim":                     {"upstream-port", "authenticated", "authenticated-endpoints", "paths", "drain_connections", "tls-wildcard"},
+	}
+
+	// sessionKeys is every container that holds an attested key, as
+	// "<config file>/<container>", with the key.
+	sessionKeys = map[string]string{
+		"small-models.json/router": "realtime-session",
+	}
+)
+
+func TestModelConfigs(t *testing.T) {
+	baseline := imageEnvironment(t)
+	optedOut := map[string]bool{}
+	containers := map[string]bool{}
+	for _, path := range configFiles(t) {
+		if slices.Contains(branchConfigs, filepath.Base(path)) {
+			continue
+		}
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			_, config := readConfig(t, path)
+			for name, network := range config.Networks {
+				if network.Egress != closedEgress || len(network.Allow) != 0 {
+					t.Errorf("network %s must not allow egress", name)
+				}
+			}
+			if config.ShimCfg == nil || !config.ShimCfg.DrainConnections {
+				t.Error("the proxy must let requests in flight finish when the enclave stops (drain_connections)")
+			}
+			for _, container := range config.Containers {
+				environment := checkContainer(t, container, baseline)
+				name := filepath.Base(path) + "/" + container.Name
+				containers[name] = true
+				if set := variable(environment, policy.ArgumentsVariable); set != processorArguments[name] {
+					t.Errorf("%s sets %s to %q, and the list of such containers says %q", name, policy.ArgumentsVariable, set, processorArguments[name])
+				}
+				key, file := sessionKeys[name], ""
+				if key != "" {
+					file = tinfoilconfig.AttestedKeysContainerDir + "/" + key + "/private_key.pem"
+				}
+				if held := strings.Join(container.Keys, ","); held != key || (key != "" && !strings.HasPrefix(container.Image, routingSidecar)) {
+					t.Errorf("%s holds the keys %q, and the list of such containers says %q for a routing container", name, held, key)
+				}
+				if set := variable(environment, policy.SessionKeyVariable); set != file {
+					t.Errorf("%s sets %s to %q, want %q", name, policy.SessionKeyVariable, set, file)
+				}
+				speech := strings.HasPrefix(container.Image, speechServer)
+				if !speech && !strings.HasPrefix(container.Image, modelServer) {
+					continue
+				}
+				switch workers := variable(environment, requestWorkersVariable); {
+				case workers == sharedRequestParser && sharedParserContainers[name] == "":
+					t.Errorf("%s opts out of single-use request workers; list it with its reason", name)
+				case workers == sharedRequestParser:
+					optedOut[name] = true
+				case workers != "":
+					t.Errorf("%s sets %s to %q; leave it unset", name, requestWorkersVariable, workers)
+				case speech:
+					t.Errorf("%s runs the text-to-speech server, which needs %s=%s and an entry in the list of opt-outs",
+						name, requestWorkersVariable, sharedRequestParser)
+				}
+			}
+		})
+	}
+	for name := range sharedParserContainers {
+		if !optedOut[name] {
+			t.Errorf("%s is listed as opting out of single-use request workers but does not", name)
+		}
+	}
+	for name := range processorArguments {
+		if !containers[name] {
+			t.Errorf("%s is listed with processor arguments but no config has it", name)
+		}
+	}
+	for name := range sessionKeys {
+		if !containers[name] {
+			t.Errorf("%s is listed with a key but no config has it", name)
+		}
+	}
+}
+
+// checkContainer checks one container and returns its environment.
+func checkContainer(t *testing.T, container tinfoilconfig.Container, baseline []string) []string {
+	t.Helper()
+	if len(container.Entrypoint) != 0 {
+		t.Errorf("%s: the entrypoint must stay the image's own", container.Name)
+	}
+	if container.ReadOnly != nil && !*container.ReadOnly {
+		t.Errorf("%s: the root filesystem must stay read-only", container.Name)
+	}
+	if len(container.CapAdd)+len(container.Devices) != 0 {
+		t.Errorf("%s: added capabilities and devices are not allowed", container.Name)
+	}
+	if !unprivilegedUser.MatchString(container.User) {
+		t.Errorf("%s: user %q must be a numeric user and group other than root", container.Name, container.User)
+	}
+	if container.CVMAdmin || container.SealRegister || container.Attestation {
+		t.Errorf("%s: a model container gets none of the enclave's own interfaces", container.Name)
+	}
+	if container.PidMode != "" || container.IPC != "" {
+		t.Errorf("%s: the process and IPC namespaces must stay the container's own", container.Name)
+	}
+	if len(container.Ports)+len(container.Volumes)+len(container.PersistentVolumes) != 0 {
+		t.Errorf("%s: published ports and volumes are not allowed", container.Name)
+	}
+	if len(container.Secrets) != 0 {
+		t.Errorf("%s: a model container holds no secrets", container.Name)
+	}
+	environment, err := containerEnvironment(container, baseline)
+	if err != nil {
+		t.Fatalf("%s: %v", container.Name, err)
+	}
+	switch {
+	case strings.HasPrefix(container.Image, modelServer), strings.HasPrefix(container.Image, speechServer):
+		checkModelServer(t, container, environment)
+	case strings.HasPrefix(container.Image, routingSidecar):
+		checkRoutingSidecar(t, container, environment)
+	default:
+		t.Errorf("%s: image %q is not built by this repository", container.Name, container.Image)
+	}
+	return environment
+}
+
+// checkRoutingSidecar covers a container that only forwards requests to the
+// model servers beside it.
+func checkRoutingSidecar(t *testing.T, container tinfoilconfig.Container, environment []string) {
+	t.Helper()
+	if len(container.Command) != 0 {
+		t.Errorf("%s: a routing sidecar takes no command", container.Name)
+	}
+	settings := requestSettings(environment)
+	if _, err := settings.RoutedBackends(); err != nil {
+		t.Errorf("%s: %v", container.Name, err)
+	}
+	if _, err := settings.RoutingRoutes(); err != nil {
+		t.Errorf("%s: %v", container.Name, err)
+	}
+}
+
+// requestSettings reads the request policy variables the way the sidecar
+// does at start.
+func requestSettings(environment []string) policy.Settings {
+	return policy.SettingsFrom(func(name string) string { return variable(environment, name) })
+}
+
+// variable returns the value environment gives name, where a later entry
+// wins, or "" when it is not set.
+func variable(environment []string, name string) string {
+	value := ""
+	for _, entry := range environment {
+		if setting, found := strings.CutPrefix(entry, name+"="); found {
+			value = setting
+		}
+	}
+	return value
+}
+
+func checkModelServer(t *testing.T, container tinfoilconfig.Container, environment []string) {
+	t.Helper()
+	checkHome(t, container, environment)
+	command := append(append([]string{}, imageCommand...), container.Command...)
+	if err := policy.CheckLaunch(command, environment); err != nil {
+		t.Errorf("%s: %v", container.Name, err)
+	}
+	routes, err := requestSettings(environment).ModelServerRoutes()
+	if err != nil {
+		t.Errorf("%s: %v", container.Name, err)
+	}
+	if err := policy.CheckServedModel(routes, policy.FlagValue(command, policy.ServedModelFlag)); err != nil {
+		t.Errorf("%s: %v", container.Name, err)
+	}
+	for gpu, defaults := range hardwareDefaults(t, container.Command) {
+		if err := policy.CheckLaunch(append(command, defaults...), environment); err != nil {
+			t.Errorf("%s with the defaults for GPU %s: %v", container.Name, gpu, err)
+		}
+	}
+}
+
+// unprivilegedUser matches a numeric user and group, neither of them root.
+var unprivilegedUser = regexp.MustCompile(`^[1-9][0-9]*:[1-9][0-9]*$`)
+
+// checkHome requires the model server's home, where its caches go, to be a
+// scratch mount owned by the user it runs as.
+func checkHome(t *testing.T, container tinfoilconfig.Container, environment []string) {
+	t.Helper()
+	home := ""
+	for _, entry := range environment {
+		if value, isHome := strings.CutPrefix(entry, homeVariable+"="); isHome {
+			home = value
+		}
+	}
+	options, mounted := container.Tmpfs[home]
+	if home == "" || !mounted {
+		t.Errorf("%s: %s must name one of the container's tmpfs mounts", container.Name, homeVariable)
+		return
+	}
+	user, group, _ := strings.Cut(container.User, ":")
+	settings := strings.Split(options, ",")
+	if !slices.Contains(settings, "uid="+user) || !slices.Contains(settings, "gid="+group) {
+		t.Errorf("%s: the tmpfs at %s must be owned by user %s and group %s", container.Name, home, user, group)
+	}
+}
+
+// hardwareDefaults returns the flags the launcher may add for the served
+// model, for each GPU its table names.
+func hardwareDefaults(t *testing.T, arguments []string) map[string][]string {
+	t.Helper()
+	index := slices.Index(arguments, servedNameFlag)
+	if index < 0 || index+1 >= len(arguments) {
+		return nil
+	}
+	data, err := os.ReadFile(fmt.Sprintf(hardwareTables, arguments[index+1]))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct {
+		Defaults []struct {
+			Flag  string             `json:"flag"`
+			ByGPU map[string]*string `json:"by_gpu"`
+		} `json:"defaults"`
+	}
+	if err := json.Unmarshal(data, &table); err != nil {
+		t.Fatal(err)
+	}
+	defaults := map[string][]string{}
+	for _, entry := range table.Defaults {
+		for gpu, value := range entry.ByGPU {
+			if value != nil {
+				defaults[gpu] = append(defaults[gpu], entry.Flag, *value)
+			}
+		}
+	}
+	return defaults
+}
+
+// imageEnvironment returns the variables the vLLM image sets.
+func imageEnvironment(t *testing.T) []string {
+	t.Helper()
+	data, err := os.ReadFile(imageDefinition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var environment []string
+	for _, match := range imageVariable.FindAllStringSubmatch(string(data), -1) {
+		environment = append(environment, match[1]+"="+match[2])
+	}
+	return environment
+}
+
+// containerEnvironment lays the config's variables over the image's.
+func containerEnvironment(container tinfoilconfig.Container, baseline []string) ([]string, error) {
+	environment := append([]string{}, baseline...)
+	for _, entry := range container.Env {
+		switch value := entry.(type) {
+		case string:
+			// A variable named without a value is filled in by the platform at launch.
+			if strings.HasPrefix(value, sidecarPrefix) {
+				return nil, fmt.Errorf("%s must be given its value in the config", value)
+			}
+			environment = append(environment, value+"=")
+		case map[string]any:
+			for name, setting := range value {
+				environment = append(environment, fmt.Sprintf("%s=%v", name, setting))
+			}
+		default:
+			return nil, fmt.Errorf("unexpected environment entry %v", entry)
+		}
+	}
+	return environment, nil
+}
+
+// branchConfigs are the configs of the models that the branch
+// base/v0.34.1rc0 builds; that branch checks and pins them.
+var branchConfigs = []string{"inkling-2-small.json", "kimi-k3-1-pro.json"}
+
+// TestConfigsPinOneBuild keeps every config on the same build of each image,
+// and the branch's configs on one build of that branch's images.
+func TestConfigsPinOneBuild(t *testing.T) {
+	pinned := map[string]map[string][]string{}
+	for _, path := range configFiles(t) {
+		_, config := readConfig(t, path)
+		for _, container := range config.Containers {
+			name, digest, found := strings.Cut(container.Image, "@")
+			if !found || !imageDigest.MatchString(digest) {
+				t.Errorf("%s: %s: image %q is not pinned by digest", filepath.Base(path), container.Name, container.Image)
+				continue
+			}
+			if slices.Contains(branchConfigs, filepath.Base(path)) {
+				name += " (the branch's)"
+			}
+			if pinned[name] == nil {
+				pinned[name] = map[string][]string{}
+			}
+			pinned[name][digest] = append(pinned[name][digest], filepath.Base(path))
+		}
+	}
+	for name, digests := range pinned {
+		if len(digests) > 1 {
+			t.Errorf("%s is pinned to %d builds: %v", name, len(digests), digests)
+		}
+	}
+}
+
+func TestSidecarSettingsMustBeReadableFromTheConfig(t *testing.T) {
+	visible := tinfoilconfig.Container{Env: []any{map[string]any{requestWorkersVariable: sharedRequestParser}, "DOMAIN"}}
+	environment, err := containerEnvironment(visible, nil)
+	if err != nil || variable(environment, requestWorkersVariable) != sharedRequestParser {
+		t.Fatalf("a setting with its value was not read: %v", err)
+	}
+	hidden := tinfoilconfig.Container{Env: []any{requestWorkersVariable}}
+	if _, err := containerEnvironment(hidden, nil); err == nil {
+		t.Error("a sidecar setting the platform would fill in was accepted")
+	}
+}
+
+// configFiles returns the path of every model config.
+func configFiles(t *testing.T) []string {
+	t.Helper()
+	paths, err := filepath.Glob(configPattern)
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no model configs found at %s (%v)", configPattern, err)
+	}
+	return paths
+}
+
+// readConfig returns the canonical form of a config file (RFC 8785) and the
+// config it holds.
+func readConfig(t *testing.T, path string) ([]byte, *tinfoilconfig.Config) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical := jsontext.Value(data)
+	if err := canonical.Canonicalize(); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	config, err := tinfoilconfig.Decode(canonical, tinfoilconfig.Options{})
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return canonical, config
+}
+
+// TestConfigFilesKeepOneForm holds every config file to the one indented form
+// of its config; run with -update to rewrite the files in that form.
+func TestConfigFilesKeepOneForm(t *testing.T) {
+	entries, err := filepath.Glob(filepath.Dir(configPattern) + "/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range entries {
+		if filepath.Ext(path) != filepath.Ext(configPattern) {
+			t.Errorf("%s: a model config is a %s file", path, filepath.Ext(configPattern))
+		}
+	}
+	for _, path := range configFiles(t) {
+		canonical, _ := readConfig(t, path)
+		kept, err := readable(canonical)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		again := jsontext.Value(bytes.Clone(kept))
+		if err := again.Canonicalize(); err != nil || !bytes.Equal(again, canonical) {
+			t.Fatalf("%s: the indented form is not the same config (%v)", path, err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case bytes.Equal(data, kept):
+		case *update:
+			if err := os.WriteFile(path, kept, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		default:
+			t.Errorf("%s is not in the form the configs are kept in; go test -update rewrites it", path)
+		}
+	}
+}
+
+// readable returns a canonical config indented, with the members of each
+// object in the order of memberOrder.
+func readable(canonical []byte) ([]byte, error) {
+	var out bytes.Buffer
+	encoder := jsontext.NewEncoder(&out, jsontext.WithIndent("  "))
+	if err := writeOrdered(encoder, canonical, ""); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func writeOrdered(encoder *jsontext.Encoder, value jsontext.Value, place string) error {
+	decoder := jsontext.NewDecoder(bytes.NewReader(value))
+	switch value.Kind() {
+	case '{':
+		type member struct {
+			name  string
+			value jsontext.Value
+		}
+		var members []member
+		if _, err := decoder.ReadToken(); err != nil {
+			return err
+		}
+		for decoder.PeekKind() != '}' {
+			token, err := decoder.ReadToken()
+			if err != nil {
+				return err
+			}
+			name := token.String()
+			inner, err := decoder.ReadValue()
+			if err != nil {
+				return err
+			}
+			members = append(members, member{name, inner.Clone()})
+		}
+		order := memberOrder[place]
+		rank := func(name string) int {
+			if index := slices.Index(order, name); index >= 0 {
+				return index
+			}
+			return len(order)
+		}
+		slices.SortStableFunc(members, func(a, b member) int { return cmp.Compare(rank(a.name), rank(b.name)) })
+		if err := encoder.WriteToken(jsontext.BeginObject); err != nil {
+			return err
+		}
+		for _, member := range members {
+			if err := encoder.WriteToken(jsontext.String(member.name)); err != nil {
+				return err
+			}
+			if err := writeOrdered(encoder, member.value, strings.TrimPrefix(place+"."+member.name, ".")); err != nil {
+				return err
+			}
+		}
+		return encoder.WriteToken(jsontext.EndObject)
+	case '[':
+		if _, err := decoder.ReadToken(); err != nil {
+			return err
+		}
+		if err := encoder.WriteToken(jsontext.BeginArray); err != nil {
+			return err
+		}
+		for decoder.PeekKind() != ']' {
+			inner, err := decoder.ReadValue()
+			if err != nil {
+				return err
+			}
+			if err := writeOrdered(encoder, inner.Clone(), place+"[]"); err != nil {
+				return err
+			}
+		}
+		return encoder.WriteToken(jsontext.EndArray)
+	default:
+		return encoder.WriteValue(value)
+	}
+}

@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Mon, 23 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Add an explicit answer prefix after tool results in the Gemma
+ 4 template
+
+With thinking off, the template opens the answer explicitly after a tool
+result instead of leaving the channel implicit.
+
+Switch: none; the template is selected with --chat-template.
+Upstream: not proposed yet.
+---
+ examples/tool_chat_template_gemma4.jinja | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/examples/tool_chat_template_gemma4.jinja b/examples/tool_chat_template_gemma4.jinja
+index 6ce01e6..3d8c4c1 100644
+--- a/examples/tool_chat_template_gemma4.jinja
++++ b/examples/tool_chat_template_gemma4.jinja
+@@ -381,7 +381,11 @@
+         {%- if not enable_thinking -%}
+             {{- '<|channel>thought\n<channel|>' -}}
+         {%- endif -%}
+-    {%- elif ns.prev_message_type == 'tool_response' and enable_thinking -%}
+-        {{- '<|channel>thought\n' -}}
++    {%- elif ns.prev_message_type == 'tool_response' -%}
++        {%- if enable_thinking -%}
++            {{- '<|channel>thought\n' -}}
++        {%- else -%}
++            {{- '<|channel>thought\n<channel|>' -}}
++        {%- endif -%}
+     {%- endif -%}
+ {%- endif -%}

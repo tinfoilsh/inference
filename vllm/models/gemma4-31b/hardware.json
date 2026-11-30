@@ -1,0 +1,20 @@
+{
+  "defaults": [
+    {
+      "flag": "--attention-backend",
+      "by_gpu": {
+        "default": "FLASH_ATTN",
+        "10": null,
+        "10.3": "TRITON_FLASHINFER"
+      }
+    },
+    {
+      "flag": "--spec-tokens",
+      "by_gpu": {
+        "default": "4",
+        "10.3": "6"
+      },
+      "unless_set": ["--speculative-config.num_speculative_tokens"]
+    }
+  ]
+}

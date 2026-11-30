@@ -1,0 +1,237 @@
+{
+  "cvm-version": "0.15.5-rc.3+gpu@sha256:430c9e9bdcb9e9a8d5559127c4e23b2b9f0c9569f8bba9b61a9ae6dc141e0d35",
+  "cpus": 16,
+  "memory": 131072,
+  "gpus": 1,
+  "networks": {
+    "models": {}
+  },
+  "models": [
+    {
+      "name": "decision-large",
+      "repo": "vllm-sr/d3@cf15549a78fc52598ddd1951f321c58372bbd64f",
+      "mpk": "c708c2a18c35a4034832cb64b387356685c9cffc4677dd5f82909c3a39e6bb78_52202151936_3993e9bf-ce7b-58e9-9538-779035c3c0ee"
+    },
+    {
+      "name": "decision-medium",
+      "repo": "vllm-sr/d3-flash@13dc1cc8ef23caefa765907e1d764751e5629f7d",
+      "mpk": "86e829b3945f3d5da9dfde2eb1496b4169a5d0b13fde5ca00a30059937a8e9bd_16815730688_f3569a03-7b82-5990-a32b-424eef71ee1f"
+    },
+    {
+      "name": "decision-small",
+      "repo": "vllm-sr/d3-mini@bd0090dd758d32ba59ef5c749910a8e87fc4391f",
+      "mpk": "568e1da29fff2c8c81a28317939e402f9cbf79f72a8bb5cd0e91c96fd3fc2669_9107267584_34cba5b0-3dad-5d46-9564-ac24a591a683"
+    }
+  ],
+  "containers": [
+    {
+      "name": "router",
+      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:5a966eeb207a8069e442b4a186876f1346b9c1e51153a84246aea9cee17775be",
+      "user": "65534:65534",
+      "restart": "always",
+      "env": [
+        {
+          "SIDECAR_LISTEN": "8080"
+        },
+        {
+          "SIDECAR_ROUTED_PATHS": "/v1/decisions"
+        },
+        {
+          "SIDECAR_BACKENDS": "decision-large=http://decision-large:8103,decision-medium=http://decision-medium:8102,decision-small=http://decision-small:8101"
+        }
+      ],
+      "networks": [
+        "models"
+      ]
+    },
+    {
+      "name": "decision-large",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "runtime": "nvidia",
+      "user": "65534:65534",
+      "gpus": "all",
+      "restart": "always",
+      "env": [
+        {
+          "HOME": "/home/model"
+        },
+        {
+          "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "SIDECAR_REQUEST_POLICY": "strict"
+        },
+        {
+          "SIDECAR_REQUEST_ROUTES": "decisions"
+        }
+      ],
+      "command": [
+        "/tinfoil/mpk/mpk-c708c2a18c35a4034832cb64b387356685c9cffc4677dd5f82909c3a39e6bb78",
+        "--served-model-name",
+        "decision-large",
+        "--gpu-memory-utilization",
+        "0.55",
+        "--kv-cache-memory-bytes",
+        "21474836480",
+        "--max-model-len",
+        "32768",
+        "--no-enable-prefix-caching",
+        "--max-num-seqs",
+        "8",
+        "--scheduling-policy",
+        "priority",
+        "--port",
+        "8103"
+      ],
+      "tmpfs": {
+        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
+        "/tmp": "size=512m,mode=1777,exec"
+      },
+      "networks": [
+        "models"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "curl",
+          "-sf",
+          "http://localhost:8103/health"
+        ],
+        "interval": "30s",
+        "timeout": "5s",
+        "start_period": "15m"
+      }
+    },
+    {
+      "name": "decision-medium",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "runtime": "nvidia",
+      "user": "65534:65534",
+      "gpus": "all",
+      "restart": "always",
+      "env": [
+        {
+          "HOME": "/home/model"
+        },
+        {
+          "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "SIDECAR_REQUEST_POLICY": "strict"
+        },
+        {
+          "SIDECAR_REQUEST_ROUTES": "decisions"
+        }
+      ],
+      "command": [
+        "/tinfoil/mpk/mpk-86e829b3945f3d5da9dfde2eb1496b4169a5d0b13fde5ca00a30059937a8e9bd",
+        "--served-model-name",
+        "decision-medium",
+        "--gpu-memory-utilization",
+        "0.20",
+        "--kv-cache-memory-bytes",
+        "8589934592",
+        "--max-model-len",
+        "32768",
+        "--no-enable-prefix-caching",
+        "--max-num-seqs",
+        "30",
+        "--scheduling-policy",
+        "priority",
+        "--port",
+        "8102"
+      ],
+      "tmpfs": {
+        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
+        "/tmp": "size=512m,mode=1777,exec"
+      },
+      "networks": [
+        "models"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "curl",
+          "-sf",
+          "http://localhost:8102/health"
+        ],
+        "interval": "30s",
+        "timeout": "5s",
+        "start_period": "10m"
+      }
+    },
+    {
+      "name": "decision-small",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "runtime": "nvidia",
+      "user": "65534:65534",
+      "gpus": "all",
+      "restart": "always",
+      "env": [
+        {
+          "HOME": "/home/model"
+        },
+        {
+          "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "SIDECAR_REQUEST_POLICY": "strict"
+        },
+        {
+          "SIDECAR_REQUEST_ROUTES": "decisions"
+        }
+      ],
+      "command": [
+        "/tinfoil/mpk/mpk-568e1da29fff2c8c81a28317939e402f9cbf79f72a8bb5cd0e91c96fd3fc2669",
+        "--served-model-name",
+        "decision-small",
+        "--gpu-memory-utilization",
+        "0.10",
+        "--kv-cache-memory-bytes",
+        "4294967296",
+        "--max-model-len",
+        "32768",
+        "--no-enable-prefix-caching",
+        "--max-num-seqs",
+        "50",
+        "--scheduling-policy",
+        "priority",
+        "--port",
+        "8101"
+      ],
+      "tmpfs": {
+        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
+        "/tmp": "size=512m,mode=1777,exec"
+      },
+      "networks": [
+        "models"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "curl",
+          "-sf",
+          "http://localhost:8101/health"
+        ],
+        "interval": "30s",
+        "timeout": "5s",
+        "start_period": "10m"
+      }
+    }
+  ],
+  "shim": {
+    "upstream-port": 8080,
+    "authenticated": true,
+    "authenticated-endpoints": [
+      "/v1/decisions",
+      "/metrics"
+    ],
+    "paths": [
+      "/health",
+      "/metrics",
+      "/v1/decisions",
+      "/v1/models"
+    ],
+    "drain_connections": true
+  }
+}

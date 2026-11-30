@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Tue, 24 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Validate decoded audio
+
+load_audio checks the samples it decoded, for every decoding backend: they
+have to be finite and no larger than an unscaled 16-bit sample. Other audio
+is refused with a ValueError, which the server answers with 400. The audio
+track of a video is decoded elsewhere and is not checked.
+
+Switch: none.
+Upstream: not proposed yet.
+Drop when: upstream validates decoded samples.
+---
+ vllm/multimodal/media/audio.py | 32 ++++++++++++++++++++++++++++++++
+ 1 file changed, 32 insertions(+)
+
+diff --git a/vllm/multimodal/media/audio.py b/vllm/multimodal/media/audio.py
+index b6deae7..ac67e5d 100644
+--- a/vllm/multimodal/media/audio.py
++++ b/vllm/multimodal/media/audio.py
+@@ -1,5 +1,6 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++import functools
+ import math
+ from collections.abc import Callable
+ from io import BytesIO
+@@ -422,6 +423,37 @@ _AUDIO_LOADERS: dict[str, Callable[..., tuple[npt.NDArray, float]]] = {
+ }
+ 
+ 
++# A decoded sample is a fraction of full scale. A file of floating-point
++# samples can hold any number; the most that is still taken for audio is a
++# 16-bit sample that was not scaled.
++MAX_SAMPLE_MAGNITUDE = float(1 << 15)
++
++
++def validate_decoded_audio(audio: npt.NDArray) -> None:
++    """Refuse decoded audio with samples that are not finite or that lie far
++    beyond full scale."""
++    if audio.size == 0:
++        return
++    # The least or the most of an array with a NaN is a NaN, which no
++    # comparison holds for.
++    low, high = float(audio.min()), float(audio.max())
++    if not (-MAX_SAMPLE_MAGNITUDE <= low and high <= MAX_SAMPLE_MAGNITUDE):
++        raise ValueError(
++            "Invalid audio: its samples are not finite or lie far beyond full scale."
++        )
++
++
++def _validated(load: Callable[..., tuple[npt.NDArray, float]]):
++    @functools.wraps(load)
++    def loaded(*args, **kwargs) -> tuple[npt.NDArray, float]:
++        audio, sample_rate = load(*args, **kwargs)
++        validate_decoded_audio(audio)
++        return audio, sample_rate
++
++    return loaded
++
++
++@_validated
+ def load_audio(
+     path: BytesIO | Path | str,
+     *,

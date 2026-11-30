@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Mon, 23 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Fix the include of the FlashInfer global timer kernel
+
+The timer kernel includes c10/cuda/CUDAStream.h in place of a header the
+vLLM images do not ship, so that it compiles and autotuning can use it.
+
+Switch: none; it only changes which header the kernel includes.
+Upstream: not proposed yet (FlashInfer).
+Drop when: the pinned FlashInfer release includes the fix.
+---
+ flashinfer/utils.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/flashinfer/utils.py b/flashinfer/utils.py
+index 52f666c..aec910c 100644
+--- a/flashinfer/utils.py
++++ b/flashinfer/utils.py
+@@ -1786,12 +1786,12 @@ def get_globaltimer_kernel():
+ 
+     _GLOBALTIMER_KERNEL_CU = r"""
+     #include <torch/extension.h>
+-    #include <ATen/cuda/CUDAContext.h>
++    #include <c10/cuda/CUDAStream.h>
+     __global__ void _get_globaltimer_timestamp(uint64_t* timestamp) {
+         asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(*timestamp));
+     }
+     void get_globaltimer_timestamp(torch::Tensor timestamp) {
+-        _get_globaltimer_timestamp<<<1, 1, 0, at::cuda::getCurrentCUDAStream()>>>(
++        _get_globaltimer_timestamp<<<1, 1, 0, c10::cuda::getCurrentCUDAStream()>>>(
+         reinterpret_cast<uint64_t*>(timestamp.data_ptr<int64_t>()));
+     }
+     """

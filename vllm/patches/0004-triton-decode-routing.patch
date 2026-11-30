@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Mon, 23 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Route short queries to the Triton child of the composite
+ backend
+
+Keeps speculative decode on Triton graphs and causal prefill on FlashInfer
+for the TRITON_FLASHINFER backend on Blackwell GPUs.
+
+Switch: none; it only applies when that backend is selected.
+Upstream: not proposed yet.
+---
+ .../attention/backends/triton_flashinfer.py   | 22 ++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/vllm/v1/attention/backends/triton_flashinfer.py b/vllm/v1/attention/backends/triton_flashinfer.py
+index 0791227..fa0f1b8 100644
+--- a/vllm/v1/attention/backends/triton_flashinfer.py
++++ b/vllm/v1/attention/backends/triton_flashinfer.py
+@@ -2,6 +2,7 @@
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ """Triton image-mask and FlashInfer causal attention composite."""
+ 
++from vllm.v1.attention.backend import AttentionCGSupport, max_decode_query_len
+ from vllm.v1.attention.backends.composite import (
+     MMPrefixAttentionRouting,
+     create_composite_attention_backend,
+@@ -9,13 +10,32 @@ from vllm.v1.attention.backends.composite import (
+ from vllm.v1.attention.backends.flashinfer import FlashInferBackend
+ from vllm.v1.attention.backends.triton_attn import TritonAttentionBackend
+ 
++
++class TritonDecodeRouting(MMPrefixAttentionRouting):
++    capture_variant = 0
++
++    def __init__(self, layer_names, vllm_config):
++        super().__init__(layer_names, vllm_config)
++        self.decode_query_len = max_decode_query_len(vllm_config)
++
++    def select(self, metadata):
++        # Short prefills and shortened drafts share the capture child too.
++        if metadata.max_query_len <= self.decode_query_len:
++            return self.capture_variant
++        return super().select(metadata)
++
++    @staticmethod
++    def get_cudagraph_support(vllm_config, kv_cache_spec):
++        return AttentionCGSupport.UNIFORM_BATCH
++
++
+ TritonFlashInferBackend = create_composite_attention_backend(
+     TritonAttentionBackend,
+     FlashInferBackend,
+     name="TritonFlashInferBackend",
+     backend_name="TRITON_FLASHINFER",
+     module=__name__,
+-    routing_policy=MMPrefixAttentionRouting,
++    routing_policy=TritonDecodeRouting,
+     head_sizes=(256, 512),
+     kernel_block_sizes=(64,),
+     device_major=10,

@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Thu, 26 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Build the GLM MTP layer without an output head of its own
+
+The MTP layer of a GLM (glm_moe_dsa) checkpoint is built without an output
+head of its own; the target's is installed after the draft is loaded, as
+the GLM-5.3 Flash model class already does (defer_lm_head).
+
+Switch: none; it only applies to glm_moe_dsa targets without pipeline parallelism.
+Upstream: vllm-project/vllm#59306 (open issue).
+Drop when: upstream defers the head for this model class.
+---
+ vllm/models/deepseek_v32/nvidia/mtp.py | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/vllm/models/deepseek_v32/nvidia/mtp.py b/vllm/models/deepseek_v32/nvidia/mtp.py
+index 96e4b48..5bef53e 100644
+--- a/vllm/models/deepseek_v32/nvidia/mtp.py
++++ b/vllm/models/deepseek_v32/nvidia/mtp.py
+@@ -86,7 +86,15 @@ class DeepseekV32MultiTokenPredictorLayer(nn.Module):
+             get_sparse_mla_index_group_max_rows(vllm_config),
+         )
+         self.shared_head = SharedHead(
+-            config=config, prefix=prefix, quant_config=quant_config
++            config=config,
++            prefix=prefix,
++            quant_config=quant_config,
++            # A GLM checkpoint has no output head for this layer: the
++            # target's is installed after loading (load_eagle_model).
++            defer_lm_head=(
++                vllm_config.model_config.hf_config.model_type == "glm_moe_dsa"
++                and vllm_config.parallel_config.pipeline_parallel_size == 1
++            ),
+         )
+         self.mtp_block = DeepseekV32DecoderLayer(
+             vllm_config,

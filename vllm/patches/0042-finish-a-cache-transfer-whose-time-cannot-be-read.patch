@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Thu, 26 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Finish a cache transfer whose time cannot be read
+
+A transfer of cache blocks between the device and host memory is reported
+as finished once its end event has fired; its time is left out when it
+cannot be read, instead of counting the transfer as failed.
+
+Switch: none; the code only runs when the server is started with --kv-offloading-size.
+Upstream: not proposed yet.
+Drop when: upstream finishes a transfer on its end event alone.
+---
+ vllm/v1/kv_offload/cpu/gpu_worker.py | 19 +++++++++++++------
+ 1 file changed, 13 insertions(+), 6 deletions(-)
+
+diff --git a/vllm/v1/kv_offload/cpu/gpu_worker.py b/vllm/v1/kv_offload/cpu/gpu_worker.py
+index 0f53177..982c90b 100644
+--- a/vllm/v1/kv_offload/cpu/gpu_worker.py
++++ b/vllm/v1/kv_offload/cpu/gpu_worker.py
+@@ -690,12 +690,6 @@ class SingleDirectionOffloadingHandler:
+             try:
+                 if not transfer.end_event.query():
+                     break
+-                transfer_time = (
+-                    None
+-                    if transfer.failed
+-                    # elapsed_time is in milliseconds
+-                    else transfer.start_event.elapsed_time(transfer.end_event) * 1e-3
+-                )
+             except RuntimeError:
+                 logger.exception(
+                     "KV offload %s transfer failed for job %d while polling "
+@@ -714,6 +708,19 @@ class SingleDirectionOffloadingHandler:
+                 results.append(TransferResult(job_id=transfer.job_id, success=False))
+                 continue
+ 
++            # The end event says that the copy is done; the start event only
++            # times it. A time that cannot be read (the start event not
++            # reported yet, or event objects the timing call does not take)
++            # leaves the transfer finished, without a time.
++            transfer_time = None
++            try:
++                # elapsed_time is in milliseconds
++                transfer_time = (
++                    transfer.start_event.elapsed_time(transfer.end_event) * 1e-3
++                )
++            except RuntimeError:
++                pass
++
+             results.append(
+                 TransferResult(
+                     job_id=transfer.job_id,

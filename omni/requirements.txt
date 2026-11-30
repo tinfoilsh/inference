@@ -1,0 +1,18 @@
+# vllm-omni and the packages it imports at start that the vLLM image lacks.
+# Its remaining dependencies serve model families this image does not run.
+vllm-omni==0.34.0 \
+    --hash=sha256:c5cb4d05275008287803f7dfb3f9428d845d12635a75f2f0d8075961ca62d8d8
+aenum==3.1.16 \
+    --hash=sha256:9035092855a98e41b66e3d0998bd7b96280e85ceb3a04cc035636138a1943eaf
+antlr4-python3-runtime==4.9.3 \
+    --hash=sha256:f224469b4168294902bb1efa80a8bf7855f24c99aef99cbefc1bcd3cce77881b
+diffusers==0.42.0 \
+    --hash=sha256:c409b893156c895dde5b7fe410a014f6b94bf7caa1b96360e43a335c762674f4
+janus==2.1.1 \
+    --hash=sha256:911e2bbca194922540265eacdbae3ce048a47df0c7e6cfa043b7e5fb61cbdfde
+omegaconf==2.3.0 \
+    --hash=sha256:7b4df175cdb08ba400f45cae3bdcae7ba8365db4d165fc65fd04b050ab63b46b
+prettytable==3.19.0 \
+    --hash=sha256:66d0eaf75f21198e92ce09e59a12c140be76c78b8a89252e7e87ac8994f96383
+wcwidth==0.9.5 \
+    --hash=sha256:61ffb194ccf2224ff552b46912aa44f1bc841f8ef751b193335b317a286b7c03

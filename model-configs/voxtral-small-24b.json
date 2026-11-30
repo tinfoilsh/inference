@@ -1,0 +1,93 @@
+{
+  "cvm-version": "0.15.5-rc.3+gpu@sha256:430c9e9bdcb9e9a8d5559127c4e23b2b9f0c9569f8bba9b61a9ae6dc141e0d35",
+  "cpus": 16,
+  "memory": 65536,
+  "gpus": 1,
+  "models": [
+    {
+      "name": "voxtral-small-24b",
+      "repo": "mistralai/Voxtral-Small-24B-2507@da5b42409f279fdd92febee0511a6c32828569c1",
+      "mpk": "1a0c079030ad08e76e547d70a5249df7dd7393b32c945a8c251e15b796121273_97062424576_b75d0e26-035d-5c22-85f8-559f8da80fc9"
+    }
+  ],
+  "containers": [
+    {
+      "name": "voxtral-small-24b",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "runtime": "nvidia",
+      "user": "65534:65534",
+      "gpus": "all",
+      "restart": "always",
+      "env": [
+        {
+          "HOME": "/home/model"
+        },
+        {
+          "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
+        },
+        {
+          "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "SIDECAR_REQUEST_POLICY": "strict"
+        },
+        {
+          "SIDECAR_REQUEST_ROUTES": "chat,transcription"
+        },
+        {
+          "SIDECAR_REQUEST_MEDIA": "audio"
+        }
+      ],
+      "command": [
+        "/tinfoil/mpk/mpk-1a0c079030ad08e76e547d70a5249df7dd7393b32c945a8c251e15b796121273",
+        "--served-model-name",
+        "voxtral-small-24b",
+        "--tokenizer-mode",
+        "mistral",
+        "--config-format",
+        "mistral",
+        "--load-format",
+        "mistral",
+        "--scheduling-policy",
+        "priority",
+        "--enable-force-include-usage",
+        "--enable-prompt-tokens-details",
+        "--port",
+        "8001"
+      ],
+      "tmpfs": {
+        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
+        "/tmp": "size=512m,mode=1777,exec"
+      },
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "curl",
+          "-sf",
+          "http://localhost:8001/health"
+        ],
+        "interval": "30s",
+        "timeout": "5s",
+        "start_period": "60m"
+      }
+    }
+  ],
+  "shim": {
+    "upstream-port": 8001,
+    "authenticated": true,
+    "authenticated-endpoints": [
+      "/v1/audio/transcriptions",
+      "/v1/audio/translations",
+      "/v1/chat/completions",
+      "/metrics"
+    ],
+    "paths": [
+      "/v1/audio/transcriptions",
+      "/v1/audio/translations",
+      "/v1/chat/completions",
+      "/health",
+      "/metrics"
+    ],
+    "drain_connections": true
+  }
+}

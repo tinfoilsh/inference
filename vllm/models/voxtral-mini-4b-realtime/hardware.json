@@ -1,0 +1,10 @@
+{
+  "defaults": [
+    {
+      "flag": "--attention-backend",
+      "by_gpu": {
+        "10": "FLASH_ATTN"
+      }
+    }
+  ]
+}

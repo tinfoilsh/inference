@@ -1,0 +1,207 @@
+"""Check the per-GPU defaults the launcher adds for the models that ship a table."""
+
+import json
+from importlib.util import find_spec
+from pathlib import Path
+
+import pytest
+
+import launch
+
+TABLE = json.loads(Path("/opt/tinfoil/models/gemma4-31b/hardware.json").read_text())
+BASE_COMMAND = ["/opt/tinfoil/inference-sidecar", "vllm", "serve"]
+MODEL_ARGUMENTS = ["/tinfoil/models/gemma-4-31b", "--served-model-name", "gemma4-31b", "--port", "8001"]
+MTP_CONFIG = {"method": "mtp", "model": "/tinfoil/models/gemma-4-31b-assistant"}
+MTP_ARGUMENTS = [*MODEL_ARGUMENTS, "--speculative-config", json.dumps(MTP_CONFIG)]
+HOPPER = (9, 0)
+B200 = (10, 0)
+B300 = (10, 3)
+ALL_GPUS = [HOPPER, B200, B300]
+HOPPER_BACKEND = ["--attention-backend", "FLASH_ATTN"]
+B300_BACKEND = ["--attention-backend", "TRITON_FLASHINFER"]
+REALTIME_TABLE = json.loads(Path("/opt/tinfoil/models/voxtral-mini-4b-realtime/hardware.json").read_text())
+REALTIME_ARGUMENTS = ["/tinfoil/models/voxtral-mini-4b-realtime", "--served-model-name", "voxtral-mini-4b-realtime"]
+
+
+@pytest.mark.parametrize("capability,added", [
+    (HOPPER, [*HOPPER_BACKEND, "--spec-tokens", "4"]),
+    (B200, ["--spec-tokens", "4"]),
+    (B300, [*B300_BACKEND, "--spec-tokens", "6"]),
+])
+def test_each_gpu_gets_its_defaults(capability, added):
+    assert launch.serving_command(MTP_ARGUMENTS, TABLE, capability) == [
+        *BASE_COMMAND, *MTP_ARGUMENTS, *added
+    ]
+
+
+@pytest.mark.parametrize("capability", ALL_GPUS)
+@pytest.mark.parametrize("backend", [
+    ["--attention-backend", "FLASHINFER"],
+    ["--attention-backend=TRITON_ATTN"],
+    ["--attention_backend", "TRITON_ATTN"],
+])
+def test_a_backend_set_by_the_config_is_kept(capability, backend):
+    arguments = [*MODEL_ARGUMENTS, *backend, "--spec-tokens", "2"]
+    assert launch.serving_command(arguments, TABLE, capability) == [*BASE_COMMAND, *arguments]
+
+
+@pytest.mark.parametrize("option", [
+    ["--spec-tokens", "2"],
+    ["--spec-tokens=2"],
+    ["--spec_tokens", "2"],
+    ["--speculative-config.num_speculative_tokens=2"],
+    ["--speculative_config.num_speculative_tokens", "2"],
+])
+def test_a_proposal_count_set_by_a_flag_is_kept(option):
+    arguments = [*MTP_ARGUMENTS, *option]
+    assert launch.serving_command(arguments, TABLE, B300) == [
+        *BASE_COMMAND, *arguments, *B300_BACKEND
+    ]
+
+
+@pytest.mark.parametrize("flag", ["--speculative-config", "--speculative-config=", "--speculative_config"])
+@pytest.mark.parametrize("key", ["num_speculative_tokens", "num-speculative-tokens"])
+def test_a_proposal_count_set_in_the_json_value_is_kept(flag, key):
+    config = json.dumps({**MTP_CONFIG, key: 2})
+    option = [flag + config] if flag.endswith("=") else [flag, config]
+    arguments = [*MODEL_ARGUMENTS, *option]
+    assert launch.serving_command(arguments, TABLE, B300) == [
+        *BASE_COMMAND, *arguments, *B300_BACKEND
+    ]
+
+
+@pytest.mark.parametrize("capability,added", [
+    (HOPPER, []),
+    (B200, ["--attention-backend", "FLASH_ATTN"]),
+    (B300, ["--attention-backend", "FLASH_ATTN"]),
+])
+def test_the_realtime_model_gets_a_backend_on_blackwell_only(capability, added):
+    assert launch.serving_command(REALTIME_ARGUMENTS, REALTIME_TABLE, capability) == [
+        *BASE_COMMAND, *REALTIME_ARGUMENTS, *added
+    ]
+
+
+def test_the_realtime_encoder_supports_the_backend_named_for_blackwell():
+    from vllm.v1.attention.backends.registry import AttentionBackendEnum
+
+    # The list is read from the source: importing vLLM's CUDA platform needs libcuda, which the image build has not.
+    source = Path(find_spec("vllm.model_executor.models.whisper_causal").origin).read_text()
+    supported = source.split("_SUPPORTED_BACKENDS = tuple(", 1)[1].split(")", 1)[0]
+
+    def class_name(backend):
+        return AttentionBackendEnum[backend].value.rsplit(".", 1)[1]
+
+    assert class_name(launch.gpu_value(REALTIME_TABLE["defaults"][0]["by_gpu"], B300)) in supported
+    # vLLM's first choice on compute capability 10.x. Once the encoder supports it, the table can go.
+    assert class_name("FLASHINFER") not in supported
+
+
+def test_a_value_that_looks_like_a_flag_name_is_not_a_flag():
+    arguments = [*MODEL_ARGUMENTS, "--chat-template", "attention-backend"]
+    assert launch.serving_command(arguments, TABLE, HOPPER)[-4:] == [
+        *HOPPER_BACKEND, "--spec-tokens", "4"
+    ]
+
+
+@pytest.mark.parametrize("arguments,expected", [
+    (MODEL_ARGUMENTS, Path("/opt/tinfoil/models/gemma4-31b/hardware.json")),
+    (["/tinfoil/models/x", "--served-model-name=gemma4-31b"], Path("/opt/tinfoil/models/gemma4-31b/hardware.json")),
+    (["/tinfoil/models/x", "--served-model-name", "gpt-oss-120b"], None),
+    (["/tinfoil/models/x", "--served-model-name", "../gemma4-31b"], None),
+    (["/tinfoil/models/x"], None),
+])
+def test_the_table_is_found_by_served_model_name(arguments, expected):
+    assert launch.table_path(arguments) == expected
+
+
+def test_shipped_cache_files_are_copied_and_existing_ones_kept(tmp_path):
+    source, target = tmp_path / "shipped", tmp_path / "cache"
+    (source / "a" / "b").mkdir(parents=True)
+    (source / "a" / "b" / "measured.json").write_text("shipped")
+    (source / "a" / "kept.json").write_text("shipped")
+    (target / "a").mkdir(parents=True)
+    (target / "a" / "kept.json").write_text("measured here")
+
+    assert launch.seed_cache(source, target) == ([target / "a" / "b" / "measured.json"], [])
+    assert (target / "a" / "b" / "measured.json").read_text() == "shipped"
+    assert (target / "a" / "kept.json").read_text() == "measured here"
+    assert launch.seed_cache(source, target) == ([], [])
+    assert not list(target.rglob("*.partial"))
+
+
+def test_a_file_for_every_rank_is_written_once_for_each(tmp_path):
+    source, target = tmp_path / "shipped", tmp_path / "cache"
+    (source / "a").mkdir(parents=True)
+    (source / "a" / "choices_rank{rank}.json").write_text("shipped")
+    (source / "a" / "one.json").write_text("shipped")
+    (target / "a").mkdir(parents=True)
+    (target / "a" / "choices_rank1.json").write_text("measured here")
+
+    written, errors = launch.seed_cache(source, target, ranks=3)
+
+    assert not errors
+    assert written == [target / "a" / "choices_rank0.json", target / "a" / "choices_rank2.json", target / "a" / "one.json"]
+    assert (target / "a" / "choices_rank1.json").read_text() == "measured here"
+    assert not (target / "a" / "choices_rank{rank}.json").exists()
+
+
+@pytest.mark.parametrize("arguments,expected", [
+    ([], 1),
+    (["--tensor-parallel-size", "4"], 4),
+    (["--tensor_parallel_size=8"], 8),
+    (["--tensor-parallel-size", "2", "--tensor-parallel-size", "4"], 4),
+    (["--tensor-parallel-size", "many"], 1),
+    (["--tensor-parallel-size", "0"], 1),
+])
+def test_the_ranks_are_the_tensor_parallel_size(arguments, expected):
+    assert launch.rank_count([*MODEL_ARGUMENTS, *arguments]) == expected
+
+
+def test_a_file_that_cannot_be_copied_is_left_out(tmp_path):
+    source, target = tmp_path / "shipped", tmp_path / "cache"
+    source.mkdir()
+    (source / "first.json").write_text("shipped")
+    (source / "second.json").write_text("shipped")
+    target.mkdir()
+    # A directory in the place of the first file's partial copy.
+    (target / "first.json.partial").mkdir()
+
+    written, errors = launch.seed_cache(source, target)
+
+    assert written == [target / "second.json"]
+    assert len(errors) == 1 and isinstance(errors[0], OSError)
+
+
+def test_shipped_cache_files_can_be_read_by_any_user():
+    shipped = [path for path in launch.MODELS_DIRECTORY.glob(f"*/{launch.CACHE_FILES}/**/*") if path.is_file()]
+    assert shipped
+    for path in shipped:
+        # The server runs as a user that owns none of the image's files.
+        assert path.stat().st_mode & 0o004, path
+        directory = path.parent
+        while directory != launch.MODELS_DIRECTORY.parent:
+            assert directory.stat().st_mode & 0o005 == 0o005, directory
+            directory = directory.parent
+        json.loads(path.read_text())
+
+
+@pytest.mark.parametrize("environment,expected", [
+    ({"VLLM_CACHE_ROOT": "/scratch/vllm"}, Path("/scratch/vllm")),
+    ({"XDG_CACHE_HOME": "/scratch/cache"}, Path("/scratch/cache/vllm")),
+    ({}, Path.home() / ".cache" / "vllm"),
+])
+def test_the_cache_directory_is_the_one_vllm_uses(environment, expected, monkeypatch):
+    import vllm.envs
+
+    assert launch.cache_root(environment) == expected
+    for name in ("VLLM_CACHE_ROOT", "XDG_CACHE_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    assert Path(vllm.envs.VLLM_CACHE_ROOT) == expected
+
+
+def test_a_model_without_shipped_files_has_no_directory():
+    assert launch.model_directory(["/tinfoil/models/x", "--served-model-name", "gpt-oss-120b"]) is None
+    assert launch.model_directory(["/tinfoil/models/x", "--served-model-name", "../gemma4-31b"]) is None
+    assert launch.model_directory(MODEL_ARGUMENTS) == Path("/opt/tinfoil/models/gemma4-31b")

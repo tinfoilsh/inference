@@ -1,0 +1,89 @@
+{
+  "cvm-version": "0.15.5-rc.3+gpu@sha256:430c9e9bdcb9e9a8d5559127c4e23b2b9f0c9569f8bba9b61a9ae6dc141e0d35",
+  "cpus": 4,
+  "memory": 65536,
+  "gpus": 1,
+  "models": [
+    {
+      "name": "gpt-oss-safeguard-120b",
+      "repo": "openai/gpt-oss-safeguard-120b@3c7391182603991a904031244e7822488c67796d",
+      "mpk": "7a279c6d7739f7ded0cf859f1bf83893543a94a455e9b27e5cbcb1abe5d893a6_65276887040_4f87cf5d-d297-5a82-83e6-4ea897937d7a"
+    }
+  ],
+  "containers": [
+    {
+      "name": "gpt-oss-safeguard-120b",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "runtime": "nvidia",
+      "user": "65534:65534",
+      "gpus": "all",
+      "restart": "always",
+      "env": [
+        {
+          "HOME": "/home/model"
+        },
+        {
+          "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
+        },
+        {
+          "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "SIDECAR_REQUEST_POLICY": "strict"
+        },
+        {
+          "SIDECAR_REQUEST_MEDIA": "none"
+        }
+      ],
+      "command": [
+        "/tinfoil/mpk/mpk-7a279c6d7739f7ded0cf859f1bf83893543a94a455e9b27e5cbcb1abe5d893a6",
+        "--served-model-name",
+        "gpt-oss-safeguard-120b",
+        "--enable-auto-tool-choice",
+        "--tool-call-parser",
+        "openai",
+        "--gpu-memory-utilization",
+        "0.95",
+        "--scheduling-policy",
+        "priority",
+        "--enable-prompt-tokens-details",
+        "--enable-force-include-usage",
+        "--port",
+        "8001"
+      ],
+      "tmpfs": {
+        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
+        "/tmp": "size=512m,mode=1777,exec"
+      },
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "curl",
+          "-sf",
+          "http://localhost:8001/health"
+        ],
+        "interval": "30s",
+        "timeout": "5s",
+        "start_period": "60m"
+      }
+    }
+  ],
+  "shim": {
+    "upstream-port": 8001,
+    "authenticated": true,
+    "authenticated-endpoints": [
+      "/v1/chat/completions",
+      "/v1/responses",
+      "/tokenize",
+      "/metrics"
+    ],
+    "paths": [
+      "/v1/chat/completions",
+      "/metrics",
+      "/v1/responses",
+      "/tokenize",
+      "/health"
+    ],
+    "drain_connections": true
+  }
+}

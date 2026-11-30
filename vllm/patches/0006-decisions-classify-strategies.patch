@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Mon, 23 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Serve /v1/decisions for classify-task read strategies
+
+Registers the OpenAI decisions handler for a read strategy whose task is
+classify, as for a generate one; such a model otherwise answers 501.
+
+Switch: none; it only applies to models that resolve to a classify strategy.
+Upstream: not proposed yet.
+Drop when: upstream registers the handler for classify strategies.
+---
+ vllm/entrypoints/openai/decisions/state.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/vllm/entrypoints/openai/decisions/state.py b/vllm/entrypoints/openai/decisions/state.py
+index 43e183a..6dfd4a0 100644
+--- a/vllm/entrypoints/openai/decisions/state.py
++++ b/vllm/entrypoints/openai/decisions/state.py
+@@ -37,7 +37,7 @@ def init_decisions_state(
+     except ValueError:
+         return None
+ 
+-    if strategy.task == "generate":
++    if strategy.task in ("generate", "classify"):
+         state.openai_serving_decisions = OpenAIServingDecisions(
+             state.openai_serving_models,
+             strategy,

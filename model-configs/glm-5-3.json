@@ -1,0 +1,141 @@
+{
+  "cvm-version": "0.15.5-rc.3+gpu@sha256:430c9e9bdcb9e9a8d5559127c4e23b2b9f0c9569f8bba9b61a9ae6dc141e0d35",
+  "cpus": 32,
+  "memory": 786432,
+  "gpus": 4,
+  "models": [
+    {
+      "name": "glm-5-3",
+      "repo": "Inferact/GLM-5.3-NVFP4@ce67b36f3669192b5bb233819f0fda6c8a9837f8",
+      "mpk": "50f49b63a8139cf970d93e81978c7c21ab42e96b84e80c123f496ae33cb768a8_464867299328_3e063cc8-dc79-5cc0-9fc0-f4201b036669",
+      "schema": 2
+    }
+  ],
+  "containers": [
+    {
+      "name": "glm-5-3",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "runtime": "nvidia",
+      "user": "65534:65534",
+      "gpus": "all",
+      "shm_size": "384g",
+      "restart": "always",
+      "env": [
+        {
+          "HOME": "/home/model"
+        },
+        {
+          "RUNAI_STREAMER_MEMORY_LIMIT": "2147483648"
+        },
+        {
+          "RUNAI_STREAMER_CONCURRENCY": "8"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
+        },
+        {
+          "VLLM_ALLREDUCE_USE_SYMM_MEM": "0"
+        },
+        {
+          "VLLM_ALLREDUCE_USE_FLASHINFER": "0"
+        },
+        {
+          "VLLM_FLASHINFER_ALLREDUCE_BACKEND": "trtllm"
+        },
+        {
+          "VLLM_KV_CACHE_LAYOUT": "BLHNC"
+        },
+        {
+          "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "NUMBA_CACHE_DIR": "/home/model/numba-cache"
+        },
+        {
+          "VLLM_ENGINE_READY_TIMEOUT_S": "3600"
+        },
+        {
+          "SIDECAR_REQUEST_POLICY": "strict"
+        }
+      ],
+      "command": [
+        "/tinfoil/mpk/mpk-50f49b63a8139cf970d93e81978c7c21ab42e96b84e80c123f496ae33cb768a8",
+        "--tensor-parallel-size",
+        "4",
+        "--enable-expert-parallel",
+        "--served-model-name",
+        "glm-5-3",
+        "--attention-backend",
+        "FLASHINFER_MLA_SPARSE",
+        "--kv-cache-dtype",
+        "fp8_e4m3",
+        "--enable-prefix-caching",
+        "--kv-cache-metrics",
+        "--kv-offloading-size",
+        "256",
+        "--enable-auto-tool-choice",
+        "--enable-prompt-tokens-details",
+        "--enable-force-include-usage",
+        "--tool-call-parser",
+        "glm47",
+        "--reasoning-parser",
+        "glm45",
+        "--scheduling-policy",
+        "priority",
+        "--load-format",
+        "runai_streamer",
+        "--disable-custom-all-reduce",
+        "--compilation-config",
+        "{\"pass_config\":{\"fuse_allreduce_rms\":false}}",
+        "--max-model-len",
+        "1048576",
+        "--max-num-seqs",
+        "32",
+        "--max-num-batched-tokens",
+        "16384",
+        "--async-scheduling",
+        "--hf-overrides",
+        "{\"moe_router_batch_invariant\":true}",
+        "--speculative-config",
+        "{\"method\":\"mtp\",\"num_speculative_tokens\":5}",
+        "--no-enable-flashinfer-autotune",
+        "--port",
+        "8001"
+      ],
+      "tmpfs": {
+        "/home/model": "size=20g,mode=0700,exec,uid=65534,gid=65534",
+        "/tmp": "size=512m,mode=1777,exec"
+      },
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "curl",
+          "-sf",
+          "http://localhost:8001/health"
+        ],
+        "interval": "30s",
+        "timeout": "5s",
+        "start_period": "120m"
+      }
+    }
+  ],
+  "shim": {
+    "upstream-port": 8001,
+    "authenticated": true,
+    "authenticated-endpoints": [
+      "/v1/chat/completions",
+      "/v1/responses",
+      "/tokenize",
+      "/metrics"
+    ],
+    "paths": [
+      "/v1/chat/completions",
+      "/v1/models",
+      "/v1/responses",
+      "/tokenize",
+      "/metrics",
+      "/health"
+    ],
+    "drain_connections": true
+  }
+}

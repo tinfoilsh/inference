@@ -1,0 +1,52 @@
+name: End-to-end
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "vllm/**"
+      - "sidecar/**"
+      - "tests/e2e/**"
+      - "tests/vllm/confinement_probe.py"
+      - "docker-bake.hcl"
+      - ".github/workflows/e2e.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  end-to-end:
+    name: Serve through single-use workers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [vision, speech, realtime, text]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      # Built by the Docker daemon itself, so the image is not stored twice.
+      - name: Build the test image
+        run: docker buildx bake e2e
+
+      - name: Restore the test model
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: test-models
+          key: test-models-${{ matrix.scenario }}-${{ hashFiles('tests/e2e/run.sh') }}
+
+      # A stand-in answers for vLLM's CPU engine, which does not start on a hosted runner.
+      - name: Serve the model on CPU
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: ENGINE=stand-in tests/e2e/run.sh test-models "$SCENARIO"

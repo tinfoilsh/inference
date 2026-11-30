@@ -1,0 +1,73 @@
+# inference
+
+Container images and enclave configs for the models Tinfoil serves.
+
+| Path | Contents |
+| --- | --- |
+| `vllm/` | The vLLM image all models share: a pinned upstream base, a patch queue, per-model files, request workers. |
+| `omni/` | The text-to-speech image: vllm-omni on top of the vLLM image. |
+| `sidecar/` | The HTTP front end that runs in front of every model server. |
+| `model-configs/` | One enclave config per model. |
+| `tests/` | Config checks, image tests and end-to-end tests. |
+
+## How a request is served
+
+The image's entrypoint is the sidecar. It starts vLLM with its API on loopback and puts three things in front of it:
+
+- **Request policy** (`sidecar/policy.go`). With `SIDECAR_REQUEST_POLICY=strict` a model accepts only the request fields a public API needs. A request is refused or forwarded; the policy does not rewrite a body, except to set the cache salt.
+- **Single-use workers** (`vllm/single_use/`). Each request is parsed by a confined process, forked ahead of time, that serves one connection and exits.
+- **Hand-off gate** (`sidecar/handoff.go`). A worker reaches the engine only through the gate, which decodes every engine request, refuses fields it does not know and writes the request again itself.
+
+`/health` reports a small request the sidecar sends along the same path every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route to probe keeps its own health answer.
+
+## Configs
+
+A config is kept as indented JSON. What is published, measured and launched is its canonical form (RFC 8785). `<model>.<profile>.json` is a serving profile: the same model and image with other launch arguments.
+
+The launch rules (`sidecar/policy/`) list the flags and variables a config may pass to vLLM. `tests/configs_test.go` checks every config against them.
+
+## Settings
+
+| Variable | Values | Effect |
+| --- | --- | --- |
+| `SIDECAR_REQUEST_POLICY` | `off`, `count`, `strict` | Refuse requests outside the policy, or only count them. |
+| `SIDECAR_REQUEST_ROUTES` | `chat`, `decisions`, `embeddings`, `realtime`, `speech`, `speech-clone`, `transcription` | Routes the container serves. |
+| `SIDECAR_REQUEST_MEDIA` | `none`, `image`, `audio` | Media a chat request may carry. |
+| `SIDECAR_REGEX_CONSTRAINTS` | `refuse` | Refuse regular expressions as output constraints. |
+| `SIDECAR_PROCESSOR_ARGUMENTS` | `name=1,2,3` | Processor arguments a request may set, and to what. |
+| `SIDECAR_CACHE_SALT` | `caller` | Derive the cache salt from the caller's credential. |
+| `SIDECAR_REQUEST_WORKERS` | `shared` | Let vLLM's own server parse requests. Each use is listed with its reason in `tests/configs_test.go`. |
+| `SIDECAR_IDLE_WORKERS` | 16 | Workers waiting for a request. |
+| `SIDECAR_FORKERS` | 4 | Processes that fork workers. |
+| `SIDECAR_MAX_WORKERS` | 4 × `--max-num-seqs`, 64 to 1024 | Workers alive at once. |
+| `SIDECAR_WORKERS_MEMORY_MB` | half of the free memory | Memory all workers may hold together. |
+| `SIDECAR_WORKERS_HUGE_PAGES`, `SINGLE_USE_HUGE_PAGES` | `0` | Turn off huge pages for workers. |
+| `SIDECAR_LIVENESS_EXIT` | `0` | Do not end a model server that stopped answering. |
+| `SIDECAR_BACKENDS`, `SIDECAR_ROUTED_PATHS`, `SIDECAR_BACKEND_ROUTES`, `SIDECAR_ROUTE_BY` | | Route between several model servers in one enclave, by `model` field or `subdomain`. |
+| `SIDECAR_REALTIME_SESSION_KEY` | key file | Attested key for realtime sessions inside a Noise channel. |
+| `SIDECAR_QUIRKS` | rule names | Rewrites for known client incompatibilities (`sidecar/quirks.go`). |
+| `SIDECAR_LISTEN`, `SIDECAR_UPSTREAM_PORT` | 8000, 18001 | Ports of the sidecar and of the model server. |
+| `SIDECAR_LOG_STAGE_TIMES` | `1` | Log where each request's time goes. |
+
+## Development
+
+```sh
+(cd sidecar && go vet ./... && go test -race ./...)
+(cd tests && go test -count=1 ./...)
+docker buildx bake vllm-test vllm omni
+docker buildx bake e2e --load && tests/e2e/run.sh /path/for/test/models
+```
+
+## Releasing images
+
+Run the Containers workflow on `main` with `push` set, or push a `v*` tag. Then pin the configs to what it published and open a pull request:
+
+```sh
+.github/scripts/pin-images.sh <tag>
+```
+
+The tag is `sha-<commit>` for a manual run and the release tag for a tag push.
+
+## License
+
+AGPL-3.0 (`LICENSE`), except `vllm/patches/` and `omni/patches/`, which are Apache-2.0 like the projects they change.

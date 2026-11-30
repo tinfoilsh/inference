@@ -1,0 +1,28 @@
+# Qwen3-TTS, as an overlay on the deploy config vllm-omni ships. It differs
+# from upstream only in what a shared GPU and a public service need.
+base_config: /usr/local/lib/python3.12/dist-packages/vllm_omni/deploy/qwen3_tts.yaml
+
+# Nothing in the pinned checkpoints needs code from the model directory.
+trust_remote_code: false
+
+# No caller's reference audio or voice is kept between requests.
+speech_cache:
+  resolve_max_entries: 0
+  resolve_max_bytes: 0
+  speaker_max_bytes: 0
+
+connectors:
+  connector_of_shared_memory:
+    extra:
+      ref_audio_artifact_cache_max_entries: 0
+
+# Fixed memory budgets, so several models fit on one GPU.
+stages:
+  - stage_id: 0
+    trust_remote_code: false
+    gpu_memory_utilization: 0.10
+    kv_cache_memory_bytes: 4294967296
+  - stage_id: 1
+    trust_remote_code: false
+    gpu_memory_utilization: 0.05
+    kv_cache_memory_bytes: 2147483648

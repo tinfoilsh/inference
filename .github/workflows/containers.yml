@@ -1,0 +1,106 @@
+name: Containers
+
+run-name: Build containers for ${{ github.ref_name }}
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "vllm/**"
+      - "omni/**"
+      - "sidecar/Dockerfile"
+      - "sidecar/policy/**"
+      - "tests/vllm/**"
+      - "docker-bake.hcl"
+      - ".github/workflows/containers.yml"
+  workflow_dispatch:
+    inputs:
+      push:
+        description: "Push an image tagged with the commit"
+        type: boolean
+        default: false
+
+concurrency:
+  group: containers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUSH: ${{ github.event_name == 'push' || inputs.push == true }}
+    steps:
+      - name: Require a strict release tag
+        if: github.event_name == 'push'
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Tag must be strict SemVer in the form vMAJOR.MINOR.PATCH"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      - name: Reclaim runner disk for the vLLM image
+        run: |
+          sudo rm -rf /usr/local/lib/android &
+          android=$!
+          sudo rm -rf \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/.ghcup \
+            /usr/share/dotnet \
+            /usr/share/swift &
+          others=$!
+          docker system prune --all --force
+          wait "$android"
+          wait "$others"
+          df -h /
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
+        with:
+          cleanup: false
+
+      - name: Log in to GitHub Container Registry
+        if: env.PUSH == 'true'
+        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Without a push the tests run in the build below.
+      - name: Test the patched vLLM before a push
+        if: env.PUSH == 'true'
+        run: docker buildx bake vllm-test
+
+      - name: Build
+        env:
+          SOURCE_DATE_EPOCH: 0
+          TAG: ${{ github.event_name == 'push' && github.ref_name || format('sha-{0}', github.sha) }}
+          REVISION: ${{ github.sha }}
+        run: |
+          arguments=(--provenance=false --metadata-file metadata.json)
+          if [[ "$PUSH" == "true" ]]; then
+            arguments+=(--push)
+          else
+            arguments+=(default vllm-test)
+          fi
+          docker buildx bake "${arguments[@]}"
+
+      - name: Report the digests configs must pin
+        if: env.PUSH == 'true'
+        run: |
+          jq -r 'to_entries[] | select(.value["containerimage.digest"]) | "\(.value["image.name"] | split(",")[0] | sub(":[^:/]+$"; ""))@\(.value["containerimage.digest"])"' metadata.json \
+            | tee -a "$GITHUB_STEP_SUMMARY"

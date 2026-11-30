@@ -1,0 +1,129 @@
+{
+  "cvm-version": "0.15.5-rc.3+gpu@sha256:430c9e9bdcb9e9a8d5559127c4e23b2b9f0c9569f8bba9b61a9ae6dc141e0d35",
+  "cpus": 32,
+  "memory": 786432,
+  "gpus": 4,
+  "models": [
+    {
+      "name": "inkling-2-small",
+      "repo": "thinkingmachines/Inkling-2-Small@aac974122acd33ddb0d3e1f54433a9c5dd2249ce",
+      "mpk": "2eb1ad6339674a38f3e9179c2933c16fc52f66d8e8b48047007665d4d48b477f_393510060032_f23b6b52-8871-5bbe-bebb-76f93b19a97d",
+      "schema": 2
+    }
+  ],
+  "containers": [
+    {
+      "name": "inkling-2-small",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:4136fa1dad05fd946266077a4815e893c5640d2a839a06dbad492776547f6b6f",
+      "runtime": "nvidia",
+      "user": "65534:65534",
+      "gpus": "all",
+      "memory": "704g",
+      "shm_size": "16g",
+      "restart": "always",
+      "env": [
+        {
+          "HOME": "/home/model"
+        },
+        {
+          "RUNAI_STREAMER_MEMORY_LIMIT": "17179869184"
+        },
+        {
+          "RUNAI_STREAMER_CONCURRENCY": "8"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
+        },
+        {
+          "VLLM_ALLREDUCE_USE_SYMM_MEM": "0"
+        },
+        {
+          "VLLM_ALLREDUCE_USE_FLASHINFER": "0"
+        },
+        {
+          "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "NUMBA_CACHE_DIR": "/home/model/numba-cache"
+        },
+        {
+          "VLLM_ENGINE_READY_TIMEOUT_S": "3600"
+        },
+        {
+          "VLLM_MAX_IMAGE_PIXELS": "13107200"
+        },
+        {
+          "VLLM_MAX_MEDIA_REQUEST_DECODE_BYTES": "209715200"
+        },
+        {
+          "SIDECAR_REQUEST_POLICY": "strict"
+        }
+      ],
+      "command": [
+        "/tinfoil/mpk/mpk-2eb1ad6339674a38f3e9179c2933c16fc52f66d8e8b48047007665d4d48b477f",
+        "--tensor-parallel-size",
+        "4",
+        "--served-model-name",
+        "inkling-2-small",
+        "--enable-auto-tool-choice",
+        "--enable-prompt-tokens-details",
+        "--enable-force-include-usage",
+        "--tool-call-parser",
+        "inkling",
+        "--reasoning-parser",
+        "inkling",
+        "--scheduling-policy",
+        "priority",
+        "--allowed-media-domains",
+        "disabled.invalid",
+        "--load-format",
+        "runai_streamer",
+        "--ignore-patterns",
+        "mtp.safetensors",
+        "--max-model-len",
+        "524288",
+        "--max-num-seqs",
+        "64",
+        "--max-num-batched-tokens",
+        "8192",
+        "--no-enable-flashinfer-autotune",
+        "--port",
+        "8001"
+      ],
+      "tmpfs": {
+        "/home/model": "size=20g,mode=0700,exec,uid=65534,gid=65534",
+        "/tmp": "size=512m,mode=1777,exec"
+      },
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "curl",
+          "-sf",
+          "http://localhost:8001/health"
+        ],
+        "interval": "30s",
+        "timeout": "5s",
+        "start_period": "120m"
+      }
+    }
+  ],
+  "shim": {
+    "upstream-port": 8001,
+    "authenticated": true,
+    "authenticated-endpoints": [
+      "/v1/chat/completions",
+      "/v1/responses",
+      "/tokenize",
+      "/metrics"
+    ],
+    "paths": [
+      "/v1/chat/completions",
+      "/v1/models",
+      "/v1/responses",
+      "/tokenize",
+      "/metrics",
+      "/health"
+    ],
+    "drain_connections": true
+  }
+}

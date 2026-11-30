@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Thu, 26 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Keep the reasoning effort levels DeepSeek V4.1 Flash is
+ served with
+
+Keeps the thinking budgets of the named effort levels at 25 for low and 50
+for high, which is also the default, where upstream sets 50 and 75. xhigh
+and max are unchanged.
+
+Switch: none; the file encodes prompts for this model only.
+Upstream: vllm-project/vllm#58316 is the change this reverts.
+Drop when: we choose to move callers to the reference levels.
+---
+ vllm/tokenizers/deepseek_v41_encoding.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/vllm/tokenizers/deepseek_v41_encoding.py b/vllm/tokenizers/deepseek_v41_encoding.py
+index e6befed..59d8e66 100644
+--- a/vllm/tokenizers/deepseek_v41_encoding.py
++++ b/vllm/tokenizers/deepseek_v41_encoding.py
+@@ -193,8 +193,8 @@
+     "(range 1-100, the higher the value, the more thorough the reasoning)\n\n"
+ )
+ REASONING_EFFORT_MAPPINGS: Dict[str, int] = {
+-    "low": 50,
+-    "high": 75,
++    "low": 25,
++    "high": 50,
+     "xhigh": 75,
+     "max": 100,
+ }

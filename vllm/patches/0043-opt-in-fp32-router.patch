@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Thu, 26 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Let a model opt in to batch-invariant FP32 routing
+
+A gate built with batch_invariant=True keeps its weight in FP32 and sends
+every batch through the batch-invariant FP32 matmul. DeepseekV2MoE passes
+the model config's moe_router_batch_invariant.
+
+Switch: --hf-overrides '{"moe_router_batch_invariant": true}' (off by default).
+Upstream: related to vllm-project/vllm#59985; not proposed yet.
+Drop when: upstream routes glm_moe_dsa in FP32 for every batch size.
+---
+ .../layers/fused_moe/router/gate_linear.py         | 24 ++++++++++++++++++++-
+ vllm/model_executor/models/deepseek_v2.py          |  1 +
+ 2 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/vllm/model_executor/layers/fused_moe/router/gate_linear.py b/vllm/model_executor/layers/fused_moe/router/gate_linear.py
+index cadb648..7123df6 100644
+--- a/vllm/model_executor/layers/fused_moe/router/gate_linear.py
++++ b/vllm/model_executor/layers/fused_moe/router/gate_linear.py
+@@ -48,6 +48,11 @@ class GateLinear(ReplicatedLinear):
+ 
+     ``VLLM_BATCH_INVARIANT`` also disables tiers 1-5: they pick kernels and
+     split-K from the token count and skip the batch-invariant linear path.
++
++    ``batch_invariant=True`` makes this one gate batch invariant without the
++    global mode: its weight is kept in fp32 and every batch size goes through
++    the batch-invariant fp32 matmul, so the experts a token is routed to do
++    not depend on the other rows of the batch.
+     """
+ 
+     # (hidden_size, num_experts) pairs with an instantiated fp32 kernel.
+@@ -75,7 +80,17 @@ class GateLinear(ReplicatedLinear):
+         quant_config: QuantizationConfig | None = None,
+         prefix: str = "",
+         return_bias: bool = True,
++        batch_invariant: bool = False,
+     ):
++        self.batch_invariant_router = batch_invariant
++        if batch_invariant:
++            if bias or quant_config is not None:
++                raise ValueError(
++                    "Batch-invariant routing requires an unquantized gate without bias"
++                )
++            params_dtype = torch.float32
++            out_dtype = torch.float32
++
+         is_hopper = current_platform.is_device_capability((9, 0))
+         is_blackwell = current_platform.is_device_capability_family(100)
+         is_gfx950 = False
+@@ -83,7 +98,7 @@ class GateLinear(ReplicatedLinear):
+             from vllm.platforms.rocm import on_gfx950
+ 
+             is_gfx950 = on_gfx950()
+-        batch_invariant = envs.VLLM_BATCH_INVARIANT
++        batch_invariant = envs.VLLM_BATCH_INVARIANT or batch_invariant
+         can_use_specialized_kernels = (
+             current_platform.is_cuda()
+             and (is_hopper or is_blackwell)
+@@ -301,6 +316,13 @@ class GateLinear(ReplicatedLinear):
+     def forward(
+         self, x: torch.Tensor
+     ) -> torch.Tensor | tuple[torch.Tensor, Parameter | None]:
++        if self.batch_invariant_router:
++            from vllm.model_executor.determinism.batch_invariant import (
++                linear_batch_invariant,
++            )
++
++            return self._return(linear_batch_invariant(x.float(), self.weight))
++
+         # Tier 1: cuteDSL ll_bf16_gemm (SM90+, bf16 in, fp32 out,
+         # any dims w/ K divisible by 8)
+         if (
+diff --git a/vllm/model_executor/models/deepseek_v2.py b/vllm/model_executor/models/deepseek_v2.py
+index c3befbc..6e9234a 100644
+--- a/vllm/model_executor/models/deepseek_v2.py
++++ b/vllm/model_executor/models/deepseek_v2.py
+@@ -322,6 +322,7 @@ class DeepseekV2MoE(nn.Module):
+             config.hidden_size,
+             config.n_routed_experts,
+             out_dtype=self.router_dtype,
++            batch_invariant=getattr(config, "moe_router_batch_invariant", False),
+             prefix=f"{prefix}.gate",
+         )
+         if getattr(config, "topk_method", None) == "noaux_tc":

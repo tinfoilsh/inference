@@ -1,0 +1,44 @@
+[
+  {
+    "name": "salt added to a chat request",
+    "path": "/v1/chat/completions",
+    "input": "{\"model\":\"gpt-oss-120b\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}",
+    "salt": "7ZEOqi-o8_3RHRirRJ70SBw2FiYEbfFktBNhRa3HrFs",
+    "output": "{\"cache_salt\":\"7ZEOqi-o8_3RHRirRJ70SBw2FiYEbfFktBNhRa3HrFs\",\"model\":\"gpt-oss-120b\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"
+  },
+  {
+    "name": "caller salt replaced",
+    "path": "/v1/chat/completions",
+    "input": "{\"model\":\"gpt-oss-120b\",\"cache_salt\":\"project-a\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"temperature\":0.2}",
+    "salt": "QX6x_m7-Ui9dYKOq5WAJttgI2EjCQD0jYhoWc8O8Yxg",
+    "output": "{\"model\":\"gpt-oss-120b\",\"cache_salt\":\"QX6x_m7-Ui9dYKOq5WAJttgI2EjCQD0jYhoWc8O8Yxg\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"temperature\":0.2}"
+  },
+  {
+    "name": "null salt replaced",
+    "path": "/v1/chat/completions",
+    "input": "{\"model\":\"gpt-oss-120b\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"cache_salt\":null}",
+    "salt": "7ZEOqi-o8_3RHRirRJ70SBw2FiYEbfFktBNhRa3HrFs",
+    "output": "{\"model\":\"gpt-oss-120b\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"cache_salt\":\"7ZEOqi-o8_3RHRirRJ70SBw2FiYEbfFktBNhRa3HrFs\"}"
+  },
+  {
+    "name": "layout, escapes and nested names kept",
+    "path": "/v1/chat/completions",
+    "input": "{\n  \"model\": \"gpt-oss-120b\",\n  \"messages\": [\n    {\"role\": \"system\", \"content\": \"Reply with \\\"cache_salt\\\": caf\\u00e9 \\ud83d\\ude00\"},\n    {\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"hi\"}]}\n  ],\n  \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"lookup\", \"parameters\": {\"type\": \"object\", \"properties\": {\"cache_salt\": {\"type\": \"string\"}}}}}],\n  \"seed\": 12345,\n  \"max_tokens\": 1e1,\n  \"stream\": true\n}\n",
+    "salt": "7ZEOqi-o8_3RHRirRJ70SBw2FiYEbfFktBNhRa3HrFs",
+    "output": "{\"cache_salt\":\"7ZEOqi-o8_3RHRirRJ70SBw2FiYEbfFktBNhRa3HrFs\",\n  \"model\": \"gpt-oss-120b\",\n  \"messages\": [\n    {\"role\": \"system\", \"content\": \"Reply with \\\"cache_salt\\\": caf\\u00e9 \\ud83d\\ude00\"},\n    {\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"hi\"}]}\n  ],\n  \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"lookup\", \"parameters\": {\"type\": \"object\", \"properties\": {\"cache_salt\": {\"type\": \"string\"}}}}}],\n  \"seed\": 12345,\n  \"max_tokens\": 1e1,\n  \"stream\": true\n}\n"
+  },
+  {
+    "name": "salt added to a responses request",
+    "path": "/v1/responses",
+    "input": "{\"model\":\"gpt-oss-120b\",\"input\":\"hi\"}",
+    "salt": "7ZEOqi-o8_3RHRirRJ70SBw2FiYEbfFktBNhRa3HrFs",
+    "output": "{\"cache_salt\":\"7ZEOqi-o8_3RHRirRJ70SBw2FiYEbfFktBNhRa3HrFs\",\"model\":\"gpt-oss-120b\",\"input\":\"hi\"}"
+  },
+  {
+    "name": "caller salt replaced in a responses request",
+    "path": "/v1/responses",
+    "input": "{\"cache_salt\":\"project-b\",\"model\":\"gpt-oss-120b\",\"input\":[{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"hi\"}]}],\"max_output_tokens\":16}",
+    "salt": "RxyjsJA3rXUiPl2lM7wjpu4QTYvogdKZGnh184wqaj8",
+    "output": "{\"cache_salt\":\"RxyjsJA3rXUiPl2lM7wjpu4QTYvogdKZGnh184wqaj8\",\"model\":\"gpt-oss-120b\",\"input\":[{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"hi\"}]}],\"max_output_tokens\":16}"
+  }
+]
