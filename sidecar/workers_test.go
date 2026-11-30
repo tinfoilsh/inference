@@ -264,8 +264,9 @@ func TestMembersAreReadAsTheWholeDocumentWouldBe(t *testing.T) {
 }
 
 func TestWhatARequestAsksForIsReadFromTheWholeBody(t *testing.T) {
-	body := `{"padding":"` + strings.Repeat("a", maxBufferBytes) + `","priority":4,"cache_salt":"s"}`
+	body := `{"padding":"` + strings.Repeat("a", maxBufferBytes) + `","priority":9,"cache_salt":"s"}`
 	request := httptest.NewRequest(http.MethodPost, chatPath, strings.NewReader(body))
+	request.Header.Set(priorityHeader, "4")
 	got, forwarded := asked(t, func(next http.Handler) http.Handler { return next }, request)
 	if want := (admission{priority: 4, cacheSalt: "s"}); got != want {
 		t.Errorf("a body of %d bytes asks for %+v", len(body), got)
@@ -286,10 +287,14 @@ func TestWhatARequestAsksForIsWhatThePolicyForwarded(t *testing.T) {
 		request := httptest.NewRequest(http.MethodPost, chatPath, strings.NewReader(chatBody(`,"cache_salt":"`+callerSalt+`","priority":2`)))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set(authorizationHeader, credential)
+		request.Header.Set(priorityHeader, "-1")
 		got, forwarded := asked(t, enforce, request)
 		inBody, _ := decode([]byte(forwarded))[cacheSaltField].(string)
-		if got.cacheSalt != inBody || !saltShape.MatchString(got.cacheSalt) || got.priority != 2 {
+		if got.cacheSalt != inBody || !saltShape.MatchString(got.cacheSalt) || got.priority != -1 {
 			t.Errorf("the request asks for %+v and its forwarded body carries salt %q", got, inBody)
+		}
+		if strings.Contains(forwarded, priorityField) {
+			t.Errorf("the body's own priority was forwarded: %q", forwarded)
 		}
 		if strings.Contains(forwarded, callerSalt) {
 			t.Errorf("the caller's own salt was forwarded: %q", forwarded)

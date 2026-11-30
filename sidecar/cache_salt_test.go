@@ -21,7 +21,6 @@ const (
 	vectorCredential  = "Bearer vector-key"
 	vectorKeyByte     = 0x2a
 	chatPath          = "/v1/chat/completions"
-	responsesPath     = "/v1/responses"
 	otherCallerHeader = "Bearer another-key"
 )
 

@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"math"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -331,7 +330,7 @@ func startRequestWorkers(serve []string) (*requestWorkers, *exec.Cmd, error) {
 	return workers, supervisor, nil
 }
 
-// admission is the queue priority and cache salt a forwarded request asked for.
+// admission is the queue priority a request's header sets and the cache salt of its body.
 type admission struct {
 	priority  int64
 	cacheSalt string
@@ -339,12 +338,9 @@ type admission struct {
 
 type admissionKey struct{}
 
-func admissionOf(document map[string]any) admission {
+func admissionOf(header http.Header, document map[string]any) admission {
 	var asked admission
-	if priority, ok := document[priorityField].(float64); ok && priority == math.Trunc(priority) &&
-		priority >= math.MinInt32 && priority <= math.MaxInt32 {
-		asked.priority = int64(priority)
-	}
+	asked.priority, _ = priorityOf(header)
 	asked.cacheSalt, _ = document[cacheSaltField].(string)
 	return asked
 }

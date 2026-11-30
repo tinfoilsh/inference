@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -544,17 +545,26 @@ func TestOnlyIssuedTokensBind(t *testing.T) {
 }
 
 func TestWhatARequestAsksFor(t *testing.T) {
-	for body, want := range map[string]admission{
-		`{"priority":3,"cache_salt":"s"}`:  {priority: 3, cacheSalt: "s"},
-		`{"priority":-2}`:                  {priority: -2},
-		`{"priority":1.5}`:                 {},
-		`{"priority":"high"}`:              {},
-		`{"priority":1e30,"cache_salt":7}`: {},
-		`{}`:                               {},
-		`not json`:                         {},
+	for _, test := range []struct {
+		priority []string
+		body     string
+		want     admission
+	}{
+		{[]string{"3"}, `{"cache_salt":"s"}`, admission{priority: 3, cacheSalt: "s"}},
+		{[]string{" -2 "}, `{}`, admission{priority: -2}},
+		{[]string{"5"}, `not json`, admission{priority: 5}},
+		{nil, `{"priority":3,"cache_salt":"s"}`, admission{cacheSalt: "s"}},
+		{[]string{"1.5"}, `{}`, admission{}},
+		{[]string{"high"}, `{}`, admission{}},
+		{[]string{"4294967296"}, `{"cache_salt":7}`, admission{}},
+		{[]string{"1", "2"}, `{}`, admission{}},
 	} {
-		if got := admissionOf(decode([]byte(body))); got != want {
-			t.Errorf("%s asks for %+v", body, got)
+		header := http.Header{}
+		for _, value := range test.priority {
+			header.Add(priorityHeader, value)
+		}
+		if got := admissionOf(header, decode([]byte(test.body))); got != test.want {
+			t.Errorf("priority %q with %s asks for %+v", test.priority, test.body, got)
 		}
 	}
 }

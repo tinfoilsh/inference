@@ -14,9 +14,17 @@ Container images and enclave configs for the models Tinfoil serves.
 
 The image's entrypoint is the sidecar. It starts vLLM with its API on loopback and puts three things in front of it:
 
-- **Request policy** (`sidecar/policy.go`). With `SIDECAR_REQUEST_POLICY=strict` a model accepts only the request fields a public API needs. A request is refused or forwarded; the policy does not rewrite a body, except to set the cache salt.
+- **Request policy** (`sidecar/policy.go`). With `SIDECAR_REQUEST_POLICY=strict` a model accepts only the request fields a public API needs. A request is refused or forwarded; the policy does not rewrite a body, except to set the cache salt and what the headers below fix.
 - **Single-use workers** (`vllm/single_use/`). Each request is parsed by a confined process, forked ahead of time, that serves one connection and exits.
 - **Hand-off gate** (`sidecar/handoff.go`). A worker reaches the engine only through the gate, which decodes every engine request, refuses fields it does not know and writes the request again itself.
+
+The gateway or router in front of the enclave sets a request's priority and limits in headers:
+
+| Header | Effect |
+| --- | --- |
+| `X-Tinfoil-Priority` | Queue priority, lower first. A `priority` in the body is dropped. |
+| `X-Tinfoil-Completion-Count` | Replaces `n` of a chat completion. |
+| `X-Tinfoil-Max-Output-Tokens` | Replaces the output token limit of a chat completion or response. |
 
 `/health` reports a small request the sidecar sends along the same path every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route to probe keeps its own health answer.
 

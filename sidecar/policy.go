@@ -326,6 +326,9 @@ func (p requestPolicy) admitRequest(request *http.Request) ([]byte, error) {
 		if !known {
 			return nil, refuseWith(ruleRoute, http.StatusNotFound, "unknown route")
 		}
+		if _, err := priorityOf(request.Header); err != nil {
+			return nil, err
+		}
 		return admit(request)
 	default:
 		return nil, refuseWith(ruleMethod, http.StatusMethodNotAllowed, "method not allowed")
@@ -374,6 +377,12 @@ func (rule chatRule) admit(request *http.Request) ([]byte, error) {
 	}
 	if err := rule.inspect(body, document); err != nil {
 		return nil, err
+	}
+	if body, err = applyHeaders(request, body, document); err != nil {
+		return nil, err
+	}
+	if len(body) > limit {
+		return nil, refuseWith(ruleBodySize, http.StatusRequestEntityTooLarge, "request body is too large")
 	}
 	if rule.salter != nil && request.URL.Path != tokenizePath {
 		return rule.salter.apply(request, body, document)
