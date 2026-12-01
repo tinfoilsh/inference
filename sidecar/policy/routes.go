@@ -83,7 +83,7 @@ type Options struct {
 	CountOnly bool
 	// Media lists the kinds of media a chat message may carry.
 	Media []string
-	// CallerSalt sets each chat request's cache salt from its caller's credential.
+	// CallerSalt sets the cache salt of each chat or decision request from its caller's credential.
 	CallerSalt bool
 	// RefuseRegex refuses chat requests with a regular expression constraint.
 	RefuseRegex bool

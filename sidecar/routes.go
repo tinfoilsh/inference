@@ -13,7 +13,7 @@ type admitter func(request *http.Request) ([]byte, error)
 // rules builds the rule of each route from the options of its policy.
 var rules = map[string]func(options policy.Options) admitter{
 	policy.RouteChat:          func(options policy.Options) admitter { return newChatRule(options).admit },
-	policy.RouteDecisions:     func(policy.Options) admitter { return admitDecision },
+	policy.RouteDecisions:     func(options policy.Options) admitter { return newDecisionRule(options).admit },
 	policy.RouteEmbeddings:    func(policy.Options) admitter { return admitEmbedding },
 	policy.RouteSpeech:        func(policy.Options) admitter { return presetSpeech.admit },
 	policy.RouteSpeechClone:   func(policy.Options) admitter { return clonedSpeech.admit },
