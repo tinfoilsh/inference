@@ -95,16 +95,12 @@ func TestSpeechRefusesWhatItDoesNotList(t *testing.T) {
 		"cloning task on preset":         {policy.RouteSpeech, `{"input":"hi","voice":"vivian","task_type":"Base"}`},
 		"task of another type":           {policy.RouteSpeech, `{"input":"hi","voice":"vivian","task_type":["Base"]}`},
 		"references alias":               {policy.RouteSpeech, `{"input":"hi","references":[{"audio_path":` + remote + `,"text":"t"}]}`},
-		"speaker alias":                  {policy.RouteSpeech, `{"input":"hi","speaker":"vivian"}`},
-		"engine parameters":              {policy.RouteSpeech, `{"input":"hi","voice":"vivian","extra_params":{"tts_local_seed":"x"}}`},
-		"seed":                           {policy.RouteSpeech, `{"input":"hi","voice":"vivian","seed":7}`},
 		"stream as a number":             {policy.RouteSpeech, `{"input":"hi","voice":"vivian","stream":1}`},
 		"stream as a string":             {policy.RouteSpeech, `{"input":"hi","voice":"vivian","stream":"false"}`},
 		"token count as a string":        {policy.RouteSpeech, `{"input":"hi","voice":"vivian","max_new_tokens":"100"}`},
 		"fractional token count":         {policy.RouteSpeech, `{"input":"hi","voice":"vivian","max_new_tokens":1.5}`},
 		"sample rate out of range":       {policy.RouteSpeech, `{"input":"hi","voice":"vivian","sample_rate":96000000}`},
 		"voice object with more keys":    {policy.RouteSpeech, `{"input":"hi","voice":{"id":"ryan","url":` + remote + `}}`},
-		"key in another case":            {policy.RouteSpeech, `{"input":"hi","Ref_Audio":` + remote + `}`},
 		"preset task on clone":           {policy.RouteSpeechClone, cloneSpeechBody(`,"task_type":"CustomVoice"`)},
 		"remote reference":               {policy.RouteSpeechClone, `{"input":"hi","ref_text":"t","ref_audio":` + remote + `}`},
 		"local reference":                {policy.RouteSpeechClone, `{"input":"hi","ref_text":"t","ref_audio":"file:///etc/hostname"}`},
@@ -139,6 +135,40 @@ func TestSpeechRefusesWhatItDoesNotList(t *testing.T) {
 				t.Errorf("the body reached the speech server: %q", *received)
 			}
 		})
+	}
+}
+
+func TestSpeechLeavesOutFieldsItDoesNotList(t *testing.T) {
+	remote := `"http://whisper-large-v3-turbo:8001/health"`
+	cases := map[string]struct{ route, body, forwarded string }{
+		"seed":                {policy.RouteSpeech, `{"input":"hi","voice":"vivian","seed":7}`, `{"input":"hi","voice":"vivian"}`},
+		"speaker alias":       {policy.RouteSpeech, `{"speaker":"vivian","input":"hi"}`, `{"input":"hi"}`},
+		"engine parameters":   {policy.RouteSpeech, `{"input":"hi","extra_params":{"tts_local_seed":"x"},"voice":"vivian"}`, `{"input":"hi","voice":"vivian"}`},
+		"key in another case": {policy.RouteSpeech, `{"input":"hi","Ref_Audio":` + remote + `}`, `{"input":"hi"}`},
+		"several":             {policy.RouteSpeech, `{"user":"u","input":"hi","non_streaming_mode":true,"speed":1.5,"word_timestamps":false}`, `{"input":"hi","speed":1.5}`},
+		"on a cloned voice":   {policy.RouteSpeechClone, cloneSpeechBody(`,"seed":7`), cloneSpeechBody(``)},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			post, received := speechServer(t, test.route)
+			if status := post("application/json", test.body); status != http.StatusOK {
+				t.Fatalf("status %d", status)
+			}
+			if len(*received) != 1 || (*received)[0] != test.forwarded {
+				t.Fatalf("forwarded %q, want %q", *received, test.forwarded)
+			}
+		})
+	}
+}
+
+func TestSpeechNamesTheDocumentedCodeForLongInput(t *testing.T) {
+	handler := withRequestPolicy(http.NotFoundHandler(), newRequestPolicy([]string{policy.RouteSpeech}, modelServer{}, defaultTestOptions))
+	request := httptest.NewRequest(http.MethodPost, policy.SpeechPath, strings.NewReader(`{"input":"`+strings.Repeat("a", speechMaxInputCharacters+1)+`"}`))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if body := recorder.Body.String(); recorder.Code != http.StatusBadRequest || !strings.Contains(body, `"code":"string_above_max_length"`) || !strings.Contains(body, `"param":"input"`) {
+		t.Fatalf("status %d, body %s", recorder.Code, body)
 	}
 }
 
