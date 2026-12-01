@@ -1,0 +1,59 @@
+name: Kernel debug
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/kernel-debug.yml"
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build the kernel library twice
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      - name: Describe the runner
+        run: |
+          nproc
+          lscpu | grep -E "Model name|^CPU\(s\)|Thread|Core|Flags" | cut -c1-400
+          free -g | head -2
+          docker version --format '{{.Server.Version}}'
+          docker buildx version
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
+
+      - name: Build without the checksum check
+        run: |
+          sed -i 's#^    echo "5b93a49c.*$#    sha256sum /out/kimi_k3_attn_res.so /build/attn_res_kernel.o /build/registration.o; nproc#' vllm/Dockerfile
+          printf '\nFROM scratch AS kernel-out\nCOPY --from=kernel /out/ /out/\nCOPY --from=kernel /build/ /build/\n' >> vllm/Dockerfile
+          grep -n "sha256sum /out" vllm/Dockerfile
+          for run in 1 2; do
+            docker buildx build --no-cache --progress plain --target kernel-out --output "type=local,dest=built-$run" vllm 2>&1 | grep -E "kernel 5/5\]|sha256|ERROR|error" | tail -20
+          done
+          sha256sum built-*/out/* built-*/build/*
+
+      - name: Describe the library
+        run: |
+          for run in 1 2; do
+            readelf -n "built-$run/out/kimi_k3_attn_res.so" | grep -A2 "Build ID" || true
+            readelf -S -W "built-$run/out/kimi_k3_attn_res.so" | awk '{print $2, $3, $6, $7}' | head -40
+            for section in .text .rodata .data .nv_fatbin .nvFatBinSegment; do
+              objcopy -O binary --only-section="$section" "built-$run/out/kimi_k3_attn_res.so" "section-$run.bin" 2>/dev/null && echo "$run $section $(sha256sum < "section-$run.bin" | cut -c1-16) $(stat -c %s "section-$run.bin")"
+            done
+          done
+          cmp built-1/out/kimi_k3_attn_res.so built-2/out/kimi_k3_attn_res.so && echo "the two builds are the same"
+
+      - name: Keep the libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ github.repository_id }}
+          path: built-*/
+          retention-days: 3
