@@ -38,6 +38,13 @@ readonly ONLY=" $* "
 
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 
+for name in "$@"; do
+  if [[ ! -f "model-configs/${name}" ]]; then
+    echo "no such config: model-configs/${name}" >&2
+    exit 2
+  fi
+done
+
 of_branch="no"
 if [[ "${TAG}" =~ ${BRANCH_TAG} ]]; then
   if [[ "${BASH_REMATCH[1]}" != "${BRANCH_BASE}" ]]; then

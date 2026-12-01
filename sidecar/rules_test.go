@@ -257,3 +257,31 @@ func TestRoutesAdmitWhatTheRouterAdds(t *testing.T) {
 		}
 	}
 }
+
+func TestDecisionsDeriveTheCacheSaltWhenTheConfigAsksForIt(t *testing.T) {
+	options := policy.Options{Media: policy.DefaultMedia, CallerSalt: true}
+	var forwarded []string
+	backend := http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		forwarded = append(forwarded, string(body))
+	})
+	handler := withRequestPolicy(backend, newRequestPolicy([]string{policy.RouteDecisions}, modelServer{}, options))
+	send := func(credential string) int {
+		request := httptest.NewRequest(http.MethodPost, policy.DecisionsPath, strings.NewReader(`{"model":"decision-small","input":"x","questions":[],"cache_salt":"callers-own"}`))
+		request.Header.Set("Content-Type", "application/json")
+		if credential != "" {
+			request.Header.Set(authorizationHeader, credential)
+		}
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+	if send(vectorCredential) != http.StatusOK || send(otherCallerHeader) != http.StatusOK || len(forwarded) != 2 {
+		t.Fatalf("forwarded %d requests", len(forwarded))
+	}
+	first, _ := decode([]byte(forwarded[0]))[cacheSaltField].(string)
+	second, _ := decode([]byte(forwarded[1]))[cacheSaltField].(string)
+	if !saltShape.MatchString(first) || !saltShape.MatchString(second) || first == second || strings.Contains(forwarded[0], "callers-own") {
+		t.Errorf("salts %q and %q, body %q", first, second, forwarded[0])
+	}
+}
