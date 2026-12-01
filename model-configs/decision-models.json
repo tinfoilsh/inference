@@ -26,7 +26,7 @@
   "containers": [
     {
       "name": "router",
-      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:bccb5b64860ed05b794997c59421fbcf1a4c8d084a71c17f7ad611977e9cb3d8",
+      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:e064b0434d7b0720aaef93b4abed9ab98c14da04ea96d5e62e4843b19f04c3d9",
       "user": "65534:65534",
       "restart": "always",
       "env": [
@@ -48,14 +48,14 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.1",
-          "commit": "fb983003a65083769d44bbbe8905076a2afb491d"
+          "ref": "refs/tags/v0.1.6",
+          "commit": "3126f77addd34de8524bc58a4e17163152fab1ba"
         }
       }
     },
     {
       "name": "decision-large",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:576caf364a889da7e6297648d06b186b84cf55f444464c639e0640d16392e145",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:0449276872de04bcf7251a0677cffc72f47010171936da7373c01a1ac9b418e8",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -115,14 +115,14 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.1",
-          "commit": "fb983003a65083769d44bbbe8905076a2afb491d"
+          "ref": "refs/tags/v0.1.6",
+          "commit": "3126f77addd34de8524bc58a4e17163152fab1ba"
         }
       }
     },
     {
       "name": "decision-medium",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:576caf364a889da7e6297648d06b186b84cf55f444464c639e0640d16392e145",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:0449276872de04bcf7251a0677cffc72f47010171936da7373c01a1ac9b418e8",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -182,14 +182,14 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.1",
-          "commit": "fb983003a65083769d44bbbe8905076a2afb491d"
+          "ref": "refs/tags/v0.1.6",
+          "commit": "3126f77addd34de8524bc58a4e17163152fab1ba"
         }
       }
     },
     {
       "name": "decision-small",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:576caf364a889da7e6297648d06b186b84cf55f444464c639e0640d16392e145",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:0449276872de04bcf7251a0677cffc72f47010171936da7373c01a1ac9b418e8",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -249,8 +249,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.1",
-          "commit": "fb983003a65083769d44bbbe8905076a2afb491d"
+          "ref": "refs/tags/v0.1.6",
+          "commit": "3126f77addd34de8524bc58a4e17163152fab1ba"
         }
       }
     }

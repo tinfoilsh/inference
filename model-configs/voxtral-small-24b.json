@@ -13,7 +13,7 @@
   "containers": [
     {
       "name": "voxtral-small-24b",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:548f40131f02ae1629d22476808138241c4f28ab5db91a9b7e9c7571bf1e27d3",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:0449276872de04bcf7251a0677cffc72f47010171936da7373c01a1ac9b418e8",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -75,8 +75,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.5",
-          "commit": "9c29b0637df59407c787315b0cc715617de375c1"
+          "ref": "refs/tags/v0.1.6",
+          "commit": "3126f77addd34de8524bc58a4e17163152fab1ba"
         }
       }
     }
