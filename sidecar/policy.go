@@ -772,9 +772,38 @@ func boundPattern(pattern string) error {
 	}) {
 		return refuse(rulePatternCharacter, "pattern has a control character")
 	}
-	return boundNesting(pattern)
+	return boundGroups(pattern)
 }
 
+// boundGroups bounds how deep a regular expression's groups nest. A bracket
+// that is escaped or inside a character class opens nothing. A class ends at
+// its first unescaped "]", the shortest any dialect reads it, so no group can
+// hide in one.
+func boundGroups(pattern string) error {
+	depth, escaped, inClass := 0, false, false
+	for _, character := range pattern {
+		switch {
+		case escaped:
+			escaped = false
+		case character == '\\':
+			escaped = true
+		case inClass:
+			inClass = character != ']'
+		case character == '[':
+			inClass = true
+		case character == '(':
+			depth++
+			if depth > maxPatternNesting {
+				return refuse(rulePatternNesting, "pattern nests deeper than %d levels", maxPatternNesting)
+			}
+		case character == ')' && depth > 0:
+			depth--
+		}
+	}
+	return nil
+}
+
+// boundNesting bounds the brackets of a grammar, whatever they stand for.
 func boundNesting(pattern string) error {
 	depth := 0
 	for _, character := range pattern {
