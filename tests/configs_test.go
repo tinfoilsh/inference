@@ -350,30 +350,26 @@ func containerEnvironment(container tinfoilconfig.Container, baseline []string) 
 // branchConfigs are the configs of the models this branch builds and pins.
 var branchConfigs = []string{"inkling-2-small.json", "kimi-k3-1-pro.json"}
 
-// TestConfigsPinOneBuild keeps every config on the same build of each image,
-// and this branch's configs on one build of this branch's images.
+// TestConfigsPinOneBuild keeps every container of a config on one build of
+// each image. Configs are released one by one and may pin different builds.
 func TestConfigsPinOneBuild(t *testing.T) {
-	pinned := map[string]map[string][]string{}
 	for _, path := range configFiles(t) {
 		_, config := readConfig(t, path)
+		pinned := map[string][]string{}
 		for _, container := range config.Containers {
 			name, digest, found := strings.Cut(container.Image, "@")
 			if !found || !imageDigest.MatchString(digest) {
 				t.Errorf("%s: %s: image %q is not pinned by digest", filepath.Base(path), container.Name, container.Image)
 				continue
 			}
-			if slices.Contains(branchConfigs, filepath.Base(path)) {
-				name += " (this branch's)"
+			if !slices.Contains(pinned[name], digest) {
+				pinned[name] = append(pinned[name], digest)
 			}
-			if pinned[name] == nil {
-				pinned[name] = map[string][]string{}
-			}
-			pinned[name][digest] = append(pinned[name][digest], filepath.Base(path))
 		}
-	}
-	for name, digests := range pinned {
-		if len(digests) > 1 {
-			t.Errorf("%s is pinned to %d builds: %v", name, len(digests), digests)
+		for name, digests := range pinned {
+			if len(digests) > 1 {
+				t.Errorf("%s: %s is pinned to %d builds: %v", filepath.Base(path), name, len(digests), digests)
+			}
 		}
 	}
 }
