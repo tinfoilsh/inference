@@ -68,6 +68,10 @@ if [[ ${#configs[@]} -eq 0 ]]; then
   echo "no config to pin for ${TAG}" >&2
   exit 1
 fi
+if [[ $# -gt 0 && ${#configs[@]} -ne $# ]]; then
+  echo "${TAG} does not release every named config; it would pin only: ${configs[*]}" >&2
+  exit 1
+fi
 
 # Resolve every image first, so a missing one leaves the configs untouched.
 resolved=()
