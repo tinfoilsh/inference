@@ -14,7 +14,7 @@
   "containers": [
     {
       "name": "inkling-2-small",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:4136fa1dad05fd946266077a4815e893c5640d2a839a06dbad492776547f6b6f",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:e933cd4eb4f145340f32dba4c3ca6b322c2ceae61873dee9e1ecf575c9cc3032",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -104,6 +104,15 @@
         "interval": "30s",
         "timeout": "5s",
         "start_period": "120m"
+      },
+      "provenance": {
+        "github": {
+          "repository": "tinfoilsh/inference",
+          "repository_id": "1478504472",
+          "workflow": "containers.yml",
+          "ref": "refs/tags/v0.1.0-v0.34.1rc0",
+          "commit": "3a2f093b04290e689a0d97bee6e4bb41eb205a33"
+        }
       }
     }
   ],
@@ -125,5 +134,8 @@
       "/health"
     ],
     "drain_connections": true
+  },
+  "security": {
+    "include-config-in-attestation": true
   }
 }
