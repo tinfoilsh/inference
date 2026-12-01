@@ -140,6 +140,27 @@ func TestTranscriptionForwardsACheckedForm(t *testing.T) {
 	}
 }
 
+func TestTranscriptionReadsUploadsAsClientLibrariesSendThem(t *testing.T) {
+	unnamed := map[string]string{"Content-Disposition": `form-data; name="file"; filename=""`}
+	cases := map[string][]formPart{
+		"empty filename":            {{name: "file", value: testClip, header: unnamed}},
+		"binary transfer encoding":  {{name: "file", filename: "a.wav", value: testClip, header: map[string]string{transferEncoding: "binary"}}},
+		"transfer encoding of text": {{name: "file", filename: "a.wav", value: testClip}, {name: "model", value: "m", header: map[string]string{transferEncoding: "8BIT"}}},
+	}
+	for name, parts := range cases {
+		t.Run(name, func(t *testing.T) {
+			contentType, body := buildForm(t, parts...)
+			status, _, file := transcribe(t, policy.TranscriptionsPath, contentType, body)
+			if status != http.StatusOK {
+				t.Fatalf("status %d", status)
+			}
+			if content := fileContent(t, file); content != testClip || file.Filename != "audio" || file.Header.Get(transferEncoding) != "" {
+				t.Errorf("forwarded %q as %q with headers %v", content, file.Filename, file.Header)
+			}
+		})
+	}
+}
+
 func TestTranscriptionRefusesWhatItDoesNotList(t *testing.T) {
 	file := formPart{name: "file", filename: "a.wav", value: testClip}
 	cases := map[string][]formPart{
@@ -169,6 +190,8 @@ func TestTranscriptionRefusesWhatItDoesNotList(t *testing.T) {
 		"oversized field":            {file, {name: "prompt", value: strings.Repeat("a", transcriptionMaxFieldBytes+1)}},
 		"field that is not UTF-8":    {file, {name: "prompt", value: "caf\xe9"}},
 		"transfer encoding":          {{name: "file", filename: "a.wav", value: "UklGRg==", header: map[string]string{transferEncoding: "base64"}}},
+		"transfer encoding of text":  {file, {name: "prompt", value: "caf=C3=A9", header: map[string]string{transferEncoding: "quoted-printable"}}},
+		"text field named as a file": {file, {name: "prompt", value: "hi", header: map[string]string{"Content-Disposition": `form-data; name="prompt"; filename=""`}}},
 		"too many parts":             append([]formPart{file}, slicesRepeat(formPart{name: granularitiesField, value: "word"}, transcriptionMaxParts)...),
 	}
 	for name, parts := range cases {
