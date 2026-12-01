@@ -26,7 +26,7 @@
   "containers": [
     {
       "name": "router",
-      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:5a966eeb207a8069e442b4a186876f1346b9c1e51153a84246aea9cee17775be",
+      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:8288f78d5d311b8287648b486a7766e03856eb21a8b6d909cfd786ba81e0a3d4",
       "user": "65534:65534",
       "restart": "always",
       "env": [
@@ -46,7 +46,7 @@
     },
     {
       "name": "decision-large",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:6018f89979c4c56d5ab3b330946841494da67c3cdec4dd587eaef223aedf8461",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -104,7 +104,7 @@
     },
     {
       "name": "decision-medium",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:6018f89979c4c56d5ab3b330946841494da67c3cdec4dd587eaef223aedf8461",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -162,7 +162,7 @@
     },
     {
       "name": "decision-small",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:6018f89979c4c56d5ab3b330946841494da67c3cdec4dd587eaef223aedf8461",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
