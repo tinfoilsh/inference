@@ -14,7 +14,7 @@
   "containers": [
     {
       "name": "deepseek-v4-1-flash",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:6018f89979c4c56d5ab3b330946841494da67c3cdec4dd587eaef223aedf8461",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -108,6 +108,15 @@
         "interval": "30s",
         "timeout": "5s",
         "start_period": "120m"
+      },
+      "provenance": {
+        "github": {
+          "repository": "tinfoilsh/inference",
+          "repository_id": "1478504472",
+          "workflow": "containers.yml",
+          "ref": "refs/tags/v0.1.0",
+          "commit": "866965aa1bad0dd68bf750b037e1c8de014c7231"
+        }
       }
     }
   ],
@@ -129,5 +138,8 @@
       "/health"
     ],
     "drain_connections": true
+  },
+  "security": {
+    "include-config-in-attestation": true
   }
 }

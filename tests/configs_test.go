@@ -71,12 +71,13 @@ var (
 	// memberOrder is the order a config file states the members of an object
 	// in, by where the object is; other members follow in canonical order.
 	memberOrder = map[string][]string{
-		"":                         {"cvm-version", "cpus", "memory", "gpus", "networks", "attested-keys", "models", "containers", "shim"},
-		"attested-keys[]":          {"id", "key", "uid", "gid"},
-		"models[]":                 {"name", "repo", "mpk", "schema"},
-		"containers[]":             {"name", "models", "image", "runtime", "user", "keys", "gpus", "memory", "shm_size", "restart", "env", "command", "tmpfs", "networks", "healthcheck"},
-		"containers[].healthcheck": {"test", "interval", "timeout", "start_period"},
-		"shim":                     {"upstream-port", "authenticated", "authenticated-endpoints", "paths", "drain_connections", "tls-wildcard"},
+		"":                               {"cvm-version", "cpus", "memory", "gpus", "networks", "attested-keys", "models", "containers", "shim"},
+		"attested-keys[]":                {"id", "key", "uid", "gid"},
+		"models[]":                       {"name", "repo", "mpk", "schema"},
+		"containers[]":                   {"name", "models", "image", "runtime", "user", "keys", "gpus", "memory", "shm_size", "restart", "env", "command", "tmpfs", "networks", "healthcheck"},
+		"containers[].healthcheck":       {"test", "interval", "timeout", "start_period"},
+		"containers[].provenance.github": {"repository", "repository_id", "workflow", "ref", "commit"},
+		"shim":                           {"upstream-port", "authenticated", "authenticated-endpoints", "paths", "drain_connections", "tls-wildcard"},
 	}
 
 	// sessionKeys is every container that holds an attested key, as
