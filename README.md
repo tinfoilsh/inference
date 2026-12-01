@@ -69,7 +69,7 @@ docker buildx bake e2e --load && tests/e2e/run.sh /path/for/test/models
 
 ## Releasing images
 
-Push a `vMAJOR.MINOR.PATCH` tag on `main`. The Containers workflow runs the vLLM image's tests, publishes the images under the tag and attests them. Then pin the configs to them and open a pull request:
+Push a `vMAJOR.MINOR.PATCH` tag on `main`. The Containers workflow runs the vLLM image's tests, publishes the images under the tag and attests them. Then pin the configs to them, which also writes each container's `provenance` from the image's attestation, and open a pull request:
 
 ```sh
 .github/scripts/pin-images.sh <tag>
