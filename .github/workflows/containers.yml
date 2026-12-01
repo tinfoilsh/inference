@@ -39,20 +39,18 @@ jobs:
     env:
       PUSH: ${{ github.event_name == 'push' || inputs.push == true }}
     steps:
-      - name: Require a strict release tag
-        if: github.event_name == 'push'
-        env:
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          if [[ ! "$REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::Tag must be strict SemVer in the form vMAJOR.MINOR.PATCH"
-            exit 1
-          fi
-
       - name: Checkout repository
         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
           persist-credentials: false
+          # A release tag is checked against its branch.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+
+      - name: Require a release tag on its branch
+        if: github.event_name == 'push'
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: .github/scripts/release-branch.sh "$REF_NAME"
 
       - name: Reclaim runner disk for the vLLM image
         run: |
@@ -107,10 +105,10 @@ jobs:
           jq -r 'to_entries[] | select(.value["containerimage.digest"]) | "\(.value["image.name"] | split(",")[0] | sub(":[^:/]+$"; ""))@\(.value["containerimage.digest"])"' metadata.json \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # A private repository has no artifact attestations.
+      # Only a release is attested. A private repository has no artifact attestations.
       - name: Read the digests to attest
         id: digests
-        if: env.PUSH == 'true' && !github.event.repository.private
+        if: github.event_name == 'push' && !github.event.repository.private
         run: |
           jq -r 'to_entries[] | select(.value["containerimage.digest"]) | "\(.key)=\(.value["containerimage.digest"])"' metadata.json >> "$GITHUB_OUTPUT"
 

@@ -49,7 +49,7 @@
   "containers": [
     {
       "name": "router",
-      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:5a966eeb207a8069e442b4a186876f1346b9c1e51153a84246aea9cee17775be",
+      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:8288f78d5d311b8287648b486a7766e03856eb21a8b6d909cfd786ba81e0a3d4",
       "user": "65534:65534",
       "keys": [
         "realtime-session"
@@ -82,7 +82,7 @@
     },
     {
       "name": "qwen3-tts",
-      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:03db42a42ade2598d21d812c161dce01c0beafbd502e696cf25d37e8b7969ac7",
+      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:80245ea0cff7a67c29926fa355eb3c50dd7eb62f5f621c3bb6ec96fb7bc54e24",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -140,7 +140,7 @@
     },
     {
       "name": "qwen3-tts-base",
-      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:03db42a42ade2598d21d812c161dce01c0beafbd502e696cf25d37e8b7969ac7",
+      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:80245ea0cff7a67c29926fa355eb3c50dd7eb62f5f621c3bb6ec96fb7bc54e24",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -198,7 +198,7 @@
     },
     {
       "name": "voxtral-tts",
-      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:03db42a42ade2598d21d812c161dce01c0beafbd502e696cf25d37e8b7969ac7",
+      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:80245ea0cff7a67c29926fa355eb3c50dd7eb62f5f621c3bb6ec96fb7bc54e24",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -256,7 +256,7 @@
     },
     {
       "name": "voxtral-mini-4b-realtime",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:6018f89979c4c56d5ab3b330946841494da67c3cdec4dd587eaef223aedf8461",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -328,7 +328,7 @@
     },
     {
       "name": "whisper-large-v3-turbo",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:6018f89979c4c56d5ab3b330946841494da67c3cdec4dd587eaef223aedf8461",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -386,7 +386,7 @@
     },
     {
       "name": "nomic-embed-text",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:ba8a4fd067a34e86492df00a81a7d43a3d688a61d9491f2057631f2a4be056d6",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:6018f89979c4c56d5ab3b330946841494da67c3cdec4dd587eaef223aedf8461",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
