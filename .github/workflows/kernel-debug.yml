@@ -27,6 +27,21 @@ jobs:
           docker version --format '{{.Server.Version}}'
           docker buildx version
 
+      - name: Reclaim runner disk for the vLLM image
+        run: |
+          sudo rm -rf /usr/local/lib/android &
+          android=$!
+          sudo rm -rf \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/.ghcup \
+            /usr/share/dotnet \
+            /usr/share/swift &
+          others=$!
+          docker system prune --all --force
+          wait "$android"
+          wait "$others"
+          df -h /
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
 
@@ -36,7 +51,7 @@ jobs:
           printf '\nFROM scratch AS kernel-out\nCOPY --from=kernel /out/ /out/\nCOPY --from=kernel /build/ /build/\n' >> vllm/Dockerfile
           grep -n "sha256sum /out" vllm/Dockerfile
           for run in 1 2; do
-            docker buildx build --no-cache --progress plain --target kernel-out --output "type=local,dest=built-$run" vllm 2>&1 | grep -E "kernel 5/5\]|sha256|ERROR|error" | tail -20
+            docker buildx build --no-cache-filter kernel --progress plain --target kernel-out --output "type=local,dest=built-$run" vllm 2>&1 | grep -E "kernel 5/5\]|sha256|ERROR|error" | tail -20
           done
           sha256sum built-*/out/* built-*/build/*
 
