@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -102,6 +103,48 @@ func TestStrictPolicyRefusesTrustedCallerFields(t *testing.T) {
 				t.Fatal("admitted")
 			}
 		})
+	}
+}
+
+func TestPatternNestingCountsGroupsOnly(t *testing.T) {
+	deep := func(levels int) string {
+		return strings.Repeat("(", levels) + "a" + strings.Repeat(")", levels)
+	}
+	balanced := `[^()]*`
+	for range 8 {
+		balanced = `(?:[^()]|\(` + balanced + `\))*`
+	}
+	admitted := map[string]string{
+		"groups at the limit":            deep(maxPatternNesting),
+		"escaped brackets":               strings.Repeat(`\(\[\{`, 20) + "a",
+		"classes of opening brackets":    strings.Repeat(`[(\[{]\w+ `, 20),
+		"repetition counts":              strings.Repeat(`a{1,3}`, 40),
+		"brackets matched to 8 levels":   "^" + balanced + "$",
+		"groups in a row":                strings.Repeat("(a)", 60),
+		"an unclosed class to the end":   `[\]` + deep(maxPatternNesting+1),
+		"a closing bracket without open": strings.Repeat(")", 40) + deep(maxPatternNesting),
+	}
+	for name, pattern := range admitted {
+		if err := boundPattern(pattern); err != nil {
+			t.Errorf("%s: refused: %v", name, err)
+		}
+	}
+	refused := map[string]string{
+		"groups past the limit":          deep(maxPatternNesting + 1),
+		"non-capturing groups":           strings.Repeat("(?:", maxPatternNesting+1) + "a" + strings.Repeat(")", maxPatternNesting+1),
+		"after an empty class":           "[]" + deep(maxPatternNesting+1),
+		"after a class holding a group":  "[(]" + deep(maxPatternNesting+1),
+		"after a class closed early":     "[]a]" + deep(maxPatternNesting+1),
+		"after an escaped backslash":     `\\` + deep(maxPatternNesting+1),
+		"after a backslash in a class":   `[\\]` + deep(maxPatternNesting+1),
+		"between escaped brackets":       `\(` + deep(maxPatternNesting+1) + `\)`,
+		"with classes between the opens": strings.Repeat("([a])?(", maxPatternNesting+1) + "a",
+	}
+	for name, pattern := range refused {
+		var refusal *refusal
+		if err := boundPattern(pattern); !errors.As(err, &refusal) || refusal.rule != rulePatternNesting {
+			t.Errorf("%s: got %v, want a refusal by %s", name, err, rulePatternNesting)
+		}
 	}
 }
 
