@@ -110,6 +110,15 @@
         "interval": "30s",
         "timeout": "5s",
         "start_period": "120m"
+      },
+      "provenance": {
+        "github": {
+          "repository": "tinfoilsh/inference",
+          "repository_id": "1478504472",
+          "workflow": "containers.yml",
+          "ref": "refs/tags/v0.1.0",
+          "commit": "866965aa1bad0dd68bf750b037e1c8de014c7231"
+        }
       }
     }
   ],
@@ -131,5 +140,8 @@
       "/health"
     ],
     "drain_connections": true
+  },
+  "security": {
+    "include-config-in-attestation": true
   }
 }

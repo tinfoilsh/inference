@@ -5,6 +5,7 @@
 #
 # The tag is one the Containers workflow pushed; gh must be able to read the organization's packages.
 # A tag of a base/<base> branch (<version>-<base>) pins that branch's configs, any other tag the rest.
+# A release's images are attested: their containers get the build as `provenance`. Other tags remove it.
 set -euo pipefail
 
 readonly OWNER="tinfoilsh"
@@ -16,6 +17,15 @@ readonly DIGEST_PATTERN='sha256:[0-9a-f]{64}'
 readonly BRANCH_BASE="v0.34.1rc0"
 readonly BRANCH_CONFIGS=" inkling-2-small.json kimi-k3-1-pro.json "
 readonly BRANCH_TAG='^v[0-9]+\.[0-9]+\.[0-9]+-(v.+)$'
+readonly RELEASE_TAG='^v[0-9]+\.[0-9]+\.[0-9]+(-v.+)?$'
+# The build an attestation's certificate names, as a config states it.
+readonly BUILD_OF_ATTESTATION='.[0].verificationResult.signature.certificate | {
+  repository: (.sourceRepositoryURI | ltrimstr("https://github.com/")),
+  repository_id: .sourceRepositoryIdentifier,
+  workflow: (.buildSignerURI | capture("/\\.github/workflows/(?<file>[^@]+)@").file),
+  ref: .sourceRepositoryRef,
+  commit: .sourceRepositoryDigest
+}'
 
 if [[ $# -ne 1 ]]; then
   echo "usage: $0 <tag>" >&2
@@ -61,6 +71,22 @@ for image in "${IMAGES[@]}"; do
   resolved+=("${image}@${digest}")
 done
 
+# Every image of a release must be attested by one build.
+build="null"
+if [[ "${TAG}" =~ ${RELEASE_TAG} ]]; then
+  for pin in "${resolved[@]}"; do
+    attested="$(
+      gh attestation verify "oci://${REGISTRY}/${pin}" --repo "${OWNER}/${REPOSITORY}" \
+        --source-ref "refs/tags/${TAG}" --deny-self-hosted-runners --format json --jq "${BUILD_OF_ATTESTATION}"
+    )"
+    if [[ "${build}" != "null" && "${attested}" != "${build}" ]]; then
+      echo "the images tagged ${TAG} are attested by different builds" >&2
+      exit 1
+    fi
+    build="${attested}"
+  done
+fi
+
 for pin in "${resolved[@]}"; do
   image="${pin%%@*}"
   digest="${pin#*@}"
@@ -68,3 +94,19 @@ for pin in "${resolved[@]}"; do
   rm -f "${configs[@]/%/.bak}"
   echo "${REGISTRY}/${image}@${digest}"
 done
+
+for config in "${configs[@]}"; do
+  jq --indent 2 --arg registry "${REGISTRY}/" --argjson build "${build}" '
+    .containers |= map(
+      if (.image // "" | startswith($registry)) then
+        if $build == null then del(.provenance)
+        else .provenance = {github: ($build | {repository, repository_id, workflow, ref, commit})} end
+      else . end
+    )
+    | if $build == null then . else .security."include-config-in-attestation" = true end
+  ' "${config}" > "${config}.new"
+  mv "${config}.new" "${config}"
+done
+if [[ "${build}" != "null" ]]; then
+  echo "provenance: ${build}"
+fi
