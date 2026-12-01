@@ -1,6 +1,6 @@
 # deepseek-v4-1-flash
 
-`vllm-cache/` holds the kernel choices FlashInfer measured on four B300 for the two configs that serve this
+`vllm-cache/` holds the kernel choices FlashInfer measured on four B300 for the two B300 configs of this
 model. `vllm/launch.py` copies it into vLLM's cache directory when the container starts.
 
 | Config | Configuration hash |
