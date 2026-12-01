@@ -13,7 +13,7 @@
   "containers": [
     {
       "name": "llama3-3-70b-fp8",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:6018f89979c4c56d5ab3b330946841494da67c3cdec4dd587eaef223aedf8461",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:e8c2805e64afb55d0c77c1e160d15f0b2df0945d7e70936cbeeb6356475889d8",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -71,8 +71,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.0",
-          "commit": "866965aa1bad0dd68bf750b037e1c8de014c7231"
+          "ref": "refs/tags/v0.1.3",
+          "commit": "e4b343b11c3ed828666236a541e8f165ad3fc25a"
         }
       }
     }
