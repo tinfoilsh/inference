@@ -60,6 +60,9 @@ var transcriptionFields = map[string]func(value string) (string, bool){
 // repeatableFields may appear more than once in a form.
 var repeatableFields = []string{granularitiesField}
 
+// identityEncodings leave a part's bytes as they are; client libraries name them.
+var identityEncodings = []string{"7bit", "8bit", "binary"}
+
 func admitTranscription(request *http.Request) ([]byte, error) {
 	mediaType, parameters, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
 	if err != nil || mediaType != formContentType || parameters[boundaryParameter] == "" {
@@ -87,8 +90,10 @@ func admitTranscription(request *http.Request) ([]byte, error) {
 			return nil, refuse(ruleForm, "form field %q is repeated", name)
 		}
 		seen[name] = true
-		if part.Header.Get(transferEncoding) != "" {
-			return nil, refuse(ruleForm, "form field %q must not set %s", name, transferEncoding)
+		for _, encoding := range part.Header.Values(transferEncoding) {
+			if !slices.Contains(identityEncodings, strings.ToLower(strings.TrimSpace(encoding))) {
+				return nil, refuse(ruleForm, "form field %q has a %s that is not accepted", name, transferEncoding)
+			}
 		}
 		if name == fileField {
 			if err := forwardFile(writer, part, body); err != nil {
@@ -100,7 +105,7 @@ func admitTranscription(request *http.Request) ([]byte, error) {
 		if !accepted {
 			return nil, refuse(ruleField, "form field %q is not accepted", name)
 		}
-		if part.FileName() != "" {
+		if isUpload(part) {
 			return nil, refuse(ruleFieldValue, "form field %q must be text", name)
 		}
 		value, err := io.ReadAll(io.LimitReader(part, transcriptionMaxFieldBytes+1))
@@ -130,9 +135,16 @@ func admitTranscription(request *http.Request) ([]byte, error) {
 	return form.Bytes(), nil
 }
 
+// isUpload reports whether a part names a file; an empty name counts.
+func isUpload(part *multipart.Part) bool {
+	_, parameters, err := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
+	_, named := parameters["filename"]
+	return err == nil && named
+}
+
 // forwardFile copies an upload to the outgoing form with a fixed name and type.
 func forwardFile(writer *multipart.Writer, part *multipart.Part, body *boundedBody) error {
-	if part.FileName() == "" {
+	if !isUpload(part) {
 		return refuse(ruleFormFile, "form field %q must be a file upload", fileField)
 	}
 	header := textproto.MIMEHeader{}
