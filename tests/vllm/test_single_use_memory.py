@@ -47,6 +47,21 @@ def test_what_the_container_can_use_is_the_lesser_of_its_limit_and_the_machine(p
     assert memory.usable_bytes(proc, group) == 0
 
 
+def test_the_cache_of_files_on_disk_takes_no_room_under_the_limit(proc, tmp_path):
+    group = tmp_path / "cgroup"
+    group.mkdir()
+    (group / "memory.max").write_text(f"{10 << 30}\n")
+    (group / "memory.current").write_text(f"{10 << 30}\n")
+    assert memory.usable_bytes(proc, group) == 0  # nothing says what the memory is
+    # Model files read from disk fill the limit; a memory-backed directory holds 1 GiB of the "file" count.
+    (group / "memory.stat").write_text(f"anon {3 << 30}\nfile {7 << 30}\nshmem {1 << 30}\nkernel_stack 4096\n")
+    assert memory.usable_bytes(proc, group) == 6 << 30
+    (group / "memory.stat").write_text(f"anon {9 << 30}\nfile {1 << 30}\nshmem {1 << 30}\n")
+    assert memory.usable_bytes(proc, group) == 0  # only memory-backed files: all of it stays
+    (group / "memory.stat").write_text("file many\n")
+    assert memory.usable_bytes(proc, group) == 0  # an unreadable count is no cache
+
+
 def test_resident_memory_and_its_part_in_huge_pages_are_read(proc, tmp_path):
     (proc / "self").mkdir()
     (proc / "self" / "statm").write_text(f"5000 {2 * MIB // PAGE} 50 1 0 4000 0\n")

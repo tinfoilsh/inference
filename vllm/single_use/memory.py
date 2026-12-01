@@ -44,14 +44,32 @@ def _number(path: Path) -> int | None:
     return int(text) if text.isdigit() else None
 
 
+def _file_cache_bytes(control_group: Path) -> int:
+    """The container's cache of files on disk, which the kernel drops when the memory is needed."""
+    counts = {}
+    try:
+        for line in (control_group / "memory.stat").read_text().splitlines():
+            name, _, value = line.partition(" ")
+            if value.isdigit():
+                counts[name] = int(value)
+    except OSError:
+        return 0
+    # "file" counts memory-backed files too; those stay.
+    return max(counts.get("file", 0) - counts.get("shmem", 0), 0)
+
+
 def usable_bytes(proc: Path = PROC, control_group: Path = CONTROL_GROUP) -> int:
-    """The room left under the container's limit or what the machine has available, whichever is less."""
+    """The room left under the container's limit or what the machine has available, whichever is less.
+
+    The cache of files on disk does not take room: model files larger than the limit fill it with cache.
+    """
     available = 0
     for line in (proc / "meminfo").read_text().splitlines():
         if line.startswith("MemAvailable:"):
             available = int(line.split()[1]) << 10
     limit, used = _number(control_group / "memory.max"), _number(control_group / "memory.current")
     if limit is not None and used is not None:
+        used = max(used - _file_cache_bytes(control_group), 0)
         available = min(available, max(limit - used, 0))
     return available
 
