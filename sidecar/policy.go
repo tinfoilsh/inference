@@ -238,6 +238,8 @@ type refusal struct {
 	rule   string
 	status int
 	reason string
+	// code and param replace the general error code where one is documented.
+	code, param string
 }
 
 func (r *refusal) Error() string { return r.reason }
@@ -792,10 +794,14 @@ func boundNesting(pattern string) error {
 }
 
 func writeRefusal(writer http.ResponseWriter, err error) {
-	status, reason := http.StatusBadRequest, "request refused"
+	status, reason, code := http.StatusBadRequest, "request refused", "request_policy"
+	var param any
 	var refused *refusal
 	if errors.As(err, &refused) {
 		status, reason = refused.status, refused.reason
+		if refused.code != "" {
+			code, param = refused.code, refused.param
+		}
 	}
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
@@ -803,8 +809,8 @@ func writeRefusal(writer http.ResponseWriter, err error) {
 		"error": map[string]any{
 			"message": reason,
 			"type":    "invalid_request_error",
-			"param":   nil,
-			"code":    "request_policy",
+			"param":   param,
+			"code":    code,
 		},
 	})
 }

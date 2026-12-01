@@ -109,7 +109,7 @@ func TestCountOnlyForwardsEverythingAndCountsWhatItWouldRefuse(t *testing.T) {
 		{http.MethodPost, "/v1/chat/completions", "application/json", chatBody("", `{"type":"image_url","image_url":{"url":"http://`+secretMarker+`/a.png"}}`)},
 		{http.MethodPost, "/v1/chat/completions", "application/vnd.x+json", chatBody("")},
 		{http.MethodPost, "/v1/chat/completions", "application/json", "\xef\xbb\xbf" + chatBody("")},
-		{http.MethodPost, policy.SpeechPath, "application/json", `{"input":"hi","` + secretMarker + `":1}`},
+		{http.MethodPost, policy.SpeechPath, "application/json", `{"input":"hi","ref_audio":"` + secretMarker + `"}`},
 		{http.MethodPost, policy.SpeechPath, "application/json", oversized},
 		{http.MethodPost, policy.TranscriptionsPath, formType, form},
 		{http.MethodPost, "/v1/" + secretMarker, "application/json", `{}`},
