@@ -1,11 +1,13 @@
 package main
 
-// Speech requests: a closed set of checked fields, bounded text, a pinned task.
+// Speech requests: a closed set of checked fields is forwarded, with bounded
+// text and a pinned task; a field outside the set is left out.
 
 import (
 	"encoding/base64"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -33,6 +35,8 @@ const (
 	speechInputField     = "input"
 	speechTaskField      = "task_type"
 	speechReferenceField = "ref_audio"
+	// speechLengthCode is the documented error code of an input over the limit.
+	speechLengthCode     = "string_above_max_length"
 	voiceIdentifierField = "id"
 
 	inlineAudioPrefix = "data:audio/"
@@ -62,6 +66,12 @@ var speechFields = map[string]func(value any) bool{
 	"stream":          isBoolean,
 	"stream_format":   textWithin(speechMaxNameBytes),
 	"voice":           isVoice,
+}
+
+// cloningFields choose a voice by reference. A route that does not list one
+// refuses it: leaving it out would speak in another voice than the caller asked.
+var cloningFields = []string{
+	"ref_audio", "ref_audio_2", "ref_audio_codes", "ref_text", "references", "speaker_embedding", "x_vector_only_mode",
 }
 
 // presetSpeech speaks with the voices a checkpoint ships.
@@ -98,30 +108,46 @@ func (rule speechRule) admit(request *http.Request) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := rule.inspect(document); err != nil {
+	unlisted, err := rule.inspect(document)
+	if err != nil {
 		return nil, err
+	}
+	if len(unlisted) > 0 {
+		return editMembers(body, nil, unlisted...)
 	}
 	return body, nil
 }
 
-func (rule speechRule) inspect(document map[string]any) error {
-	if err := inspectFields(document, rule.fields); err != nil {
-		return err
+// inspect returns the fields the route does not list, which are not forwarded:
+// the speech server ignores a field it does not know.
+func (rule speechRule) inspect(document map[string]any) (unlisted []string, err error) {
+	for name, value := range document {
+		check, listed := rule.fields[name]
+		switch {
+		case !listed && slices.Contains(cloningFields, name):
+			return nil, refuse(ruleField, "field %q is not accepted", name)
+		case !listed:
+			unlisted = append(unlisted, name)
+		case value != nil && !check(value):
+			return nil, refuse(ruleFieldValue, "field %q has a value that is not accepted", name)
+		}
 	}
 	input, ok := document[speechInputField].(string)
 	if !ok {
-		return refuse(ruleFieldValue, "field %q must be a string", speechInputField)
+		return nil, refuse(ruleFieldValue, "field %q must be a string", speechInputField)
 	}
 	if length := speechInputLength(input); length > speechMaxInputCharacters {
-		return refuse(ruleSpeechLength,
+		refused := refuse(ruleSpeechLength,
 			"input is %d characters; at most %d are accepted (Chinese, Japanese and Korean characters count as %d). Split longer text into several requests.",
 			length, speechMaxInputCharacters, speechWideCharacterWeight,
 		)
+		refused.code, refused.param = speechLengthCode, speechInputField
+		return nil, refused
 	}
 	if task, present := document[speechTaskField].(string); present && task != rule.task {
-		return refuse(ruleSpeechTask, "this endpoint only supports %s %q", speechTaskField, rule.task)
+		return nil, refuse(ruleSpeechTask, "this endpoint only supports %s %q", speechTaskField, rule.task)
 	}
-	return nil
+	return unlisted, nil
 }
 
 // speechInputLength counts text in characters, weighting wide scripts.
