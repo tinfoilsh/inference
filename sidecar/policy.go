@@ -120,7 +120,7 @@ var templateArguments = []string{"enable_thinking", "reasoning_effort", "thinkin
 
 // textPartTypes are the message part types every chat route accepts.
 var textPartTypes = []string{
-	"input_text", "output_text", "reasoning_text", "refusal", "summary_text", "text", "thinking",
+	"input_text", "output_text", "reasoning_text", "refusal", "summary_text", "text", "thinking", "tool_reference",
 }
 
 // mediaPartTypes are the message part types for each kind of media.
@@ -670,6 +670,14 @@ func (rule chatRule) inspectMessages(value any) error {
 
 func (rule chatRule) inspectContentPart(part map[string]any) error {
 	kind, _ := part["type"].(string)
+	// The engine reads a part that is one media field and nothing else as that media.
+	if _, typed := part["type"]; !typed && len(part) == 1 {
+		for _, field := range mediaReferences {
+			if _, present := part[field]; present {
+				kind = field
+			}
+		}
+	}
 	if !slices.Contains(rule.partTypes, kind) {
 		return refuse(rulePartType, "content part type %q is not accepted", kind)
 	}
