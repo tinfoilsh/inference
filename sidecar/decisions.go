@@ -9,6 +9,7 @@ const decisionsMaxBodyBytes = 16 << 20
 
 // decisionFields are the top-level fields of a decision request.
 var decisionFields = map[string]func(value any) bool{
+	"cache_salt":        textWithin(maxCallerSaltBytes),
 	"input":             isTextOrList,
 	"model":             textWithin(speechMaxNameBytes),
 	"questions":         isList,

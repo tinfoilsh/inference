@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Point the model configs at the images published under one tag.
 #
-# usage: .github/scripts/pin-images.sh <tag>
+# usage: .github/scripts/pin-images.sh <tag> [config file name ...]
 #
 # The tag is one the Containers workflow pushed; gh must be able to read the organization's packages.
 # A tag of a base/<base> branch (<version>-<base>) pins that branch's configs, any other tag the rest.
 # A release's images are attested: their containers get the build as `provenance`. Other tags remove it.
+# With config file names, only those configs are pinned.
 set -euo pipefail
 
 readonly OWNER="tinfoilsh"
@@ -27,11 +28,13 @@ readonly BUILD_OF_ATTESTATION='.[0].verificationResult.signature.certificate | {
   commit: .sourceRepositoryDigest
 }'
 
-if [[ $# -ne 1 ]]; then
-  echo "usage: $0 <tag>" >&2
+if [[ $# -lt 1 ]]; then
+  echo "usage: $0 <tag> [config file name ...]" >&2
   exit 2
 fi
 readonly TAG="$1"
+shift
+readonly ONLY=" $* "
 
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 
@@ -49,10 +52,15 @@ for config in model-configs/*.json; do
   if [[ "${BRANCH_CONFIGS}" == *" ${config##*/} "* ]]; then
     listed="yes"
   fi
-  if [[ "${listed}" == "${of_branch}" ]]; then
+  if [[ "${listed}" == "${of_branch}" ]] && [[ "${ONLY}" == "  " || "${ONLY}" == *" ${config##*/} "* ]]; then
     configs+=("${config}")
   fi
 done
+
+if [[ ${#configs[@]} -eq 0 ]]; then
+  echo "no config to pin for ${TAG}" >&2
+  exit 1
+fi
 
 # Resolve every image first, so a missing one leaves the configs untouched.
 resolved=()

@@ -28,8 +28,9 @@ func postJSON(t *testing.T, route, path, body string, options policy.Options) (i
 
 func TestDecisionsAdmitsTheDocumentedShape(t *testing.T) {
 	admitted := map[string]string{
-		"text input":    `{"model":"decision-large","input":"Is this spam?","questions":[{"type":"predicate","instructions":"Is it spam?"}]}`,
-		"message input": `{"model":"decision-small","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}],"questions":[{"type":"choice","instructions":"Pick","choices":[{"value":"a"},{"value":true}]}],"safety_identifier":"user-1"}`,
+		"text input":        `{"model":"decision-large","input":"Is this spam?","questions":[{"type":"predicate","instructions":"Is it spam?"}]}`,
+		"message input":     `{"model":"decision-small","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}],"questions":[{"type":"choice","instructions":"Pick","choices":[{"value":"a"},{"value":true}]}],"safety_identifier":"user-1"}`,
+		"with a cache salt": `{"model":"decision-medium","input":"x","questions":[{"type":"predicate","instructions":"y"}],"cache_salt":"k3VbGm0nQ2xYtR8uJ5sLwZ1aPq4dHf7eCi9oNb6vXyA"}`,
 	}
 	for name, body := range admitted {
 		status, received := postJSON(t, policy.RouteDecisions, policy.DecisionsPath, body, defaultTestOptions)
@@ -38,18 +39,18 @@ func TestDecisionsAdmitsTheDocumentedShape(t *testing.T) {
 		}
 	}
 	refused := map[string]string{
-		"caller's cache salt":  `{"model":"m","input":"x","questions":[],"cache_salt":"shared"}`,
-		"joint reads":          `{"model":"m","input":"x","questions":[],"joint":true}`,
-		"request identifier":   `{"model":"m","input":"x","questions":[],"request_id":"chosen"}`,
-		"priority":             `{"model":"m","input":"x","questions":[],"priority":-100}`,
-		"model of other type":  `{"model":["m"],"input":"x","questions":[]}`,
-		"input of other type":  `{"model":"m","input":{"role":"user"},"questions":[]}`,
-		"questions as a map":   `{"model":"m","input":"x","questions":{"q":{}}}`,
-		"repeated key":         `{"model":"decision-small","model":"decision-large","input":"x","questions":[]}`,
-		"non-finite number":    `{"model":"m","input":"x","questions":[],"zz":NaN}`,
-		"byte order mark":      "\xef\xbb\xbf" + `{"model":"m","input":"x","questions":[]}`,
-		"second document":      `{"model":"m","input":"x","questions":[]}{"joint":true}`,
-		"chat request instead": `{"model":"m","messages":[{"role":"user","content":"hi"}]}`,
+		"cache salt of other type": `{"model":"m","input":"x","questions":[],"cache_salt":7}`,
+		"joint reads":              `{"model":"m","input":"x","questions":[],"joint":true}`,
+		"request identifier":       `{"model":"m","input":"x","questions":[],"request_id":"chosen"}`,
+		"priority":                 `{"model":"m","input":"x","questions":[],"priority":-100}`,
+		"model of other type":      `{"model":["m"],"input":"x","questions":[]}`,
+		"input of other type":      `{"model":"m","input":{"role":"user"},"questions":[]}`,
+		"questions as a map":       `{"model":"m","input":"x","questions":{"q":{}}}`,
+		"repeated key":             `{"model":"decision-small","model":"decision-large","input":"x","questions":[]}`,
+		"non-finite number":        `{"model":"m","input":"x","questions":[],"zz":NaN}`,
+		"byte order mark":          "\xef\xbb\xbf" + `{"model":"m","input":"x","questions":[]}`,
+		"second document":          `{"model":"m","input":"x","questions":[]}{"joint":true}`,
+		"chat request instead":     `{"model":"m","messages":[{"role":"user","content":"hi"}]}`,
 	}
 	for name, body := range refused {
 		if status, received := postJSON(t, policy.RouteDecisions, policy.DecisionsPath, body, defaultTestOptions); status != http.StatusBadRequest || len(received) != 0 {
@@ -237,6 +238,22 @@ func TestChatRefusesRegexConstraintsWhenAskedTo(t *testing.T) {
 		}
 		if forwarded := len(received) == 1 && received[0] == body; forwarded != (test.status == http.StatusOK) {
 			t.Errorf("%s: the model server received %q", test.name, received)
+		}
+	}
+}
+
+// The production router adds fields of its own to the requests it forwards.
+func TestRoutesAdmitWhatTheRouterAdds(t *testing.T) {
+	const salt = `"cache_salt":"k3VbGm0nQ2xYtR8uJ5sLwZ1aPq4dHf7eCi9oNb6vXyA"`
+	cases := map[string]struct{ route, path, body string }{
+		"chat":       {policy.RouteChat, "/v1/chat/completions", chatBody(`,"stream":true,"stream_options":{"include_usage":true,"continuous_usage_stats":true},` + salt)},
+		"responses":  {policy.RouteChat, "/v1/responses", `{"model":"m","input":"hi","stream":true,"stream_options":{"include_usage":true,"continuous_usage_stats":true},` + salt + `}`},
+		"decisions":  {policy.RouteDecisions, policy.DecisionsPath, `{"model":"decision-small","input":"x","questions":[{"type":"predicate","instructions":"y"}],` + salt + `}`},
+		"embeddings": {policy.RouteEmbeddings, policy.EmbeddingsPath, `{"model":"nomic-embed-text","input":"x"}`},
+	}
+	for name, test := range cases {
+		if status, received := postJSON(t, test.route, test.path, test.body, defaultTestOptions); status != http.StatusOK || len(received) != 1 {
+			t.Errorf("%s: status %d, forwarded %d requests", name, status, len(received))
 		}
 	}
 }
