@@ -47,6 +47,8 @@ func TestStrictPolicyAdmitsOrdinaryRequests(t *testing.T) {
 		"tool named pattern":  chatBody(`,"tools":[{"type":"function","function":{"name":"grep","parameters":{"type":"object","properties":{"pattern":{"type":"string"}}}}}]`),
 		"text mentions uuid":  chatBody("", `{"type":"text","text":"\"uuid\": \"mm_processor_kwargs\" http://example.com"}`),
 		"responses input":     `{"model":"gpt-oss-120b","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`,
+		"thinking part":       chatBody("", `{"type":"thinking","thinking":"the user greets me","closed":true}`, `{"type":"text","text":"hi"}`),
+		"text as a bare part": chatBody("", `"hi"`, `{"type":"text","text":"there"}`),
 	}
 	for name, body := range bodies {
 		t.Run(name, func(t *testing.T) {
@@ -82,6 +84,9 @@ func TestStrictPolicyRefusesTrustedCallerFields(t *testing.T) {
 		"not an object":           `[{"model":"m"}]`,
 		"non-finite number":       chatBody(`,"temperature":NaN`),
 		"invalid utf-8":           chatBody("", "{\"type\":\"text\",\"text\":\"\xff\"}"),
+		"part that is a number":   chatBody("", `7`),
+		"part without a type":     chatBody("", `{"text":"hi"}`),
+		"remote image, bare text": chatBody("", `"look"`, `{"type":"image_url","image_url":{"url":"http://127.0.0.1:8001/metrics"}}`),
 	}
 	for name, body := range bodies {
 		t.Run(name, func(t *testing.T) {
