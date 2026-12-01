@@ -14,7 +14,8 @@ RUN test "$VLLM_BUILD_COMMIT" = "$VLLM_BASE_COMMIT"
 
 # Kimi K3's native AttnRes kernel, built from upstream's source at the base
 # commit with patch 0064 and upstream's build flags, as a library of its own.
-# The checksum is of the build that was tested on a B300.
+# It is stripped: its symbol table names a temporary file after the compiler's
+# process ID. The checksum is of the stripped build that was tested on a B300.
 FROM base AS kernel
 ARG VLLM_BASE_COMMIT
 ADD --checksum=sha256:ff42d7d0e7e6eefdf9250630aed1bd298f107a02fd82c2fb12380e12ed9a1e56 \
@@ -43,7 +44,9 @@ RUN --mount=type=bind,source=apply-patches.sh,target=/tmp/apply-patches.sh \
       -Wl,--no-undefined -Wl,--as-needed \
       -L"$torch/lib" -ltorch -ltorch_cpu -ltorch_cuda -lc10 \
       -L/usr/local/cuda/lib64 -l:libcudart.so.13; \
-    echo "5b93a49c2d989715564760322e0fdcf1722ab07ce41303b885935292b47fd941  /out/kimi_k3_attn_res.so" | sha256sum --check
+    strip --strip-all /out/kimi_k3_attn_res.so; \
+    sha256sum /out/kimi_k3_attn_res.so; \
+    echo "3fb2e5753ccc0510e511fc6531f9190567bc82b15385f33e7b4f2489cc778d29  /out/kimi_k3_attn_res.so" | sha256sum --check
 
 FROM base AS patched
 
