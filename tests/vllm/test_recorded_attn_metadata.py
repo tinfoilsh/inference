@@ -196,14 +196,15 @@ def graph_settings(capability):
     return json.loads(added[added.index("--compilation-config") + 1])
 
 
-@pytest.mark.parametrize("capability,expected", [(HOPPER, False), (B300, False), (B200, True)])
-def test_the_table_switches_recording_on_for_b200_only(capability, expected):
+@pytest.mark.parametrize("capability,expected", [(HOPPER, False), (B300, True), (B200, True)])
+def test_the_table_switches_recording_on_for_b200_and_b300(capability, expected):
     assert CompilationConfig().cudagraph_decode_attn_metadata is False
     assert CompilationConfig(**graph_settings(capability)).cudagraph_decode_attn_metadata is expected
 
 
-def test_the_switch_leaves_the_configuration_hash_as_it_was():
-    with_switch = graph_settings(B200)
+@pytest.mark.parametrize("capability", [B200, B300])
+def test_the_switch_leaves_the_configuration_hash_as_it_was(capability):
+    with_switch = graph_settings(capability)
     without = {name: value for name, value in with_switch.items() if name != "cudagraph_decode_attn_metadata"}
     assert with_switch != without
     assert CompilationConfig(**with_switch).compile_factors() == CompilationConfig(**without).compile_factors()

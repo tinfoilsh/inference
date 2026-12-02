@@ -119,8 +119,10 @@ def deepseek_defaults(capability, arguments=DEEPSEEK_ARGUMENTS):
 
 @pytest.mark.parametrize("capability", [HOPPER, B300])
 def test_deepseek_keeps_decode_graphs_only_off_b200(capability):
-    _, settings = graph_settings(capability)
-    assert deepseek_defaults(capability) == [GRAPHS_FLAG, DECODE_GRAPHS]
+    value, settings = graph_settings(capability)
+    recorded = {"cudagraph_decode_attn_metadata": True} if capability == B300 else {}
+    assert deepseek_defaults(capability) == [GRAPHS_FLAG, value]
+    assert json.loads(value) == {**json.loads(DECODE_GRAPHS), **recorded}
     assert settings.cudagraph_mode.name == "FULL_DECODE_ONLY"
     assert settings.prefill_cudagraph_capture_token_sizes is None
 
