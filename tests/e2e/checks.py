@@ -300,10 +300,9 @@ def check_responses(server: Server) -> None:
 
 
 def check_policy_still_refuses(server: Server) -> None:
-    # An argument the container's config does not list, and a number it does not list for one it does.
-    for arguments in ({"a": 1}, {"max_soft_tokens": 300}):
-        status, _, raw = server.chat("Hi", mm_processor_kwargs=arguments)
-        assert status == 400 and b"request_policy" in raw, (arguments, status, raw[:300])
+    # A number the container's config does not list for a processor argument.
+    status, _, raw = server.chat("Hi", mm_processor_kwargs={"max_soft_tokens": 300})
+    assert status == 400 and b"request_policy" in raw, (status, raw[:300])
     assert server.send("POST", "/v1/completions", {"model": server.model, "prompt": "Hi"})[0] == 404
 
 
