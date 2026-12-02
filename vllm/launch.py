@@ -11,6 +11,8 @@ SIDECAR_COMMAND = ("/opt/tinfoil/inference-sidecar", "vllm", "serve")
 MODELS_DIRECTORY = Path("/opt/tinfoil/models")
 TABLE_NAME = "hardware.json"
 CACHE_FILES = "vllm-cache"
+KERNEL_CHOICES = "flashinfer_autotune_cache"
+REQUIRE_KERNEL_CHOICES = "VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE"
 RANK = "{rank}"
 RANKS_FLAG = "--tensor-parallel-size"
 SERVED_NAME_FLAG = "--served-model-name"
@@ -129,6 +131,11 @@ def seed_cache(source, target, ranks=1):
     return written, errors
 
 
+def ships_kernel_choices(directory):
+    """Whether the model ships kernel choices, so that a start that finds none for its configuration must fail."""
+    return (directory / CACHE_FILES / KERNEL_CHOICES).is_dir()
+
+
 def main():
     arguments = sys.argv[1:]
     command = [*SIDECAR_COMMAND, *arguments]
@@ -138,6 +145,8 @@ def main():
         print(f"launch: {len(written)} cache files copied from {directory / CACHE_FILES}", flush=True)
         for error in errors:
             print(f"launch: a cache file was not copied: {error}", flush=True)
+        if ships_kernel_choices(directory):
+            os.environ.setdefault(REQUIRE_KERNEL_CHOICES, "1")
     path = table_path(arguments)
     if path is not None:
         import torch

@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Wed, 2 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Fail a start that must find its FlashInfer autotune cache
+
+With VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE=1 the engine stops when a rank
+has no usable autotune cache file for its configuration, instead of
+autotuning at startup.
+
+Switch: VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE=1 (off by default).
+Upstream: not proposed yet.
+Drop when: upstream can refuse to autotune on a cache miss.
+---
+ vllm/envs.py                                | 8 ++++++++
+ vllm/model_executor/warmup/kernel_warmup.py | 6 ++++++
+ 2 files changed, 14 insertions(+)
+
+diff --git a/vllm/envs.py b/vllm/envs.py
+index 320732b..0e3d4ff 100644
+--- a/vllm/envs.py
++++ b/vllm/envs.py
+@@ -231,6 +231,7 @@ if TYPE_CHECKING:
+     VLLM_FLASHINFER_CUTEDSL_MOE_LOCALIZE_FREE_FULL_WEIGHTS: bool = False
+     VLLM_FLASHINFER_AUTOTUNE_CACHE_DIR: str | None = None
+     VLLM_FLASHINFER_AUTOTUNE_SKIP_OPS: list[str] | None = None
++    VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE: bool = False
+     VLLM_FLASHINFER_ALLREDUCE_BACKEND: Literal["auto", "trtllm", "mnnvl"] = "auto"
+     VLLM_FLASHINFER_WORKSPACE_BUFFER_SIZE: int = 394 * 1024 * 1024
+     VLLM_FLASHINFER_MOE_A2A_LOW_PRECISION_COMBINE: bool = False
+@@ -1932,6 +1933,12 @@ environment_variables: dict[str, Callable[[], Any]] = {
+             if v.strip()
+         ]
+     ),
++    # Fail the start instead of autotuning when the FlashInfer autotune cache
++    # file of this configuration is missing or was written for another
++    # environment.
++    "VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE": lambda: bool(
++        int(os.getenv("VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE", "0"))
++    ),
+     # Flashinfer fused allreduce backend.
+     "VLLM_FLASHINFER_ALLREDUCE_BACKEND": env_with_choices(
+         "VLLM_FLASHINFER_ALLREDUCE_BACKEND",
+@@ -2556,6 +2563,7 @@ def compile_factors() -> dict[str, object]:
+         "VLLM_TUNED_CONFIG_FOLDER",
+         "VLLM_FLASHINFER_AUTOTUNE_CACHE_DIR",
+         "VLLM_FLASHINFER_AUTOTUNE_SKIP_OPS",
++        "VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE",
+         "VLLM_HTTP_TIMEOUT_KEEP_ALIVE",
+         "VLLM_HTTP_MAX_REQUEST_BODY_SIZE",
+         "VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS",
+diff --git a/vllm/model_executor/warmup/kernel_warmup.py b/vllm/model_executor/warmup/kernel_warmup.py
+index bfb04f2..4aed46f 100644
+--- a/vllm/model_executor/warmup/kernel_warmup.py
++++ b/vllm/model_executor/warmup/kernel_warmup.py
+@@ -606,6 +606,12 @@ def flashinfer_autotune(runner: "GPUModelRunner", *, skip_attn: bool = False) ->
+             )
+ 
+         cache_hit = _load_shared_autotune_cache(cache_path, tuner, tune_group)
++        if not cache_hit and envs.VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE:
++            raise RuntimeError(
++                f"No usable FlashInfer autotune cache file at {cache_path} "
++                "on every rank, and VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE "
++                "is set: refusing to autotune at startup."
++            )
+         autotune_context = fi_utils.autotune(tune_mode=True, **autotune_kwargs)
+ 
+     group = tune_group.cpu_group if tune_group.world_size > 1 else None
