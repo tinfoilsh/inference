@@ -24,7 +24,7 @@
         "kimi-k3-1-pro",
         "kimi-k3-1-pro-dspark"
       ],
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:334416d73ee4401b2218d71e80551f4241e8b1c67e47f9843e11c8843ae5c004",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:b1acebe21a1aa223fd0acc4567608ff6df5ededc1f306f124c97ebd7d82a7e6f",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -182,8 +182,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.6-v0.34.1rc0",
-          "commit": "c21965155526aafe7311d40c713eb1949f22d6bd"
+          "ref": "refs/tags/v0.1.9-v0.34.1rc0",
+          "commit": "c3d3d368b5a3b814d151abe3788102b0c3780391"
         }
       }
     }
