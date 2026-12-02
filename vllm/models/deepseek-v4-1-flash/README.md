@@ -8,13 +8,14 @@ architecture and configuration hash fails instead of measuring.
 
 | Config | Configuration hash | Measured on |
 | --- | --- | --- |
-| `model-configs/deepseek-v4-1-flash.json` | `fa25a32cef66af28da973e1c710ae7d9bf75279ab03f4f79f33097e557bc0ee5` | B300 |
-| `model-configs/deepseek-v4-1-flash.json` | `b822ebcd65fdfeb34e402afa01a939c9e4bde4297334354756f9e730f198f33f` | B200 |
+| `model-configs/deepseek-v4-1-flash.json` | `fa25a32cef66af28da973e1c710ae7d9bf75279ab03f4f79f33097e557bc0ee5` | B300, B200 |
+| the same with the B200 graph settings of `hardware.json` | `b822ebcd65fdfeb34e402afa01a939c9e4bde4297334354756f9e730f198f33f` | B200 |
 | `model-configs/deepseek-v4-1-flash.throughput.json` | `752c2f06e204de4a9ed39865d896b5a489010f8c81439452bafd11b6ed1ea216` | B300 |
 
-`hardware.json` holds the `--compilation-config` of `model-configs/deepseek-v4-1-flash.json` per GPU: CUDA graphs
-for decode batches everywhere, and on B200 also for batches that carry a prefill, at 512 to 8192 tokens. The
-graph settings are part of the configuration hash, so B200 has its own.
+`hardware.json` holds a `--compilation-config` per GPU for a config that sets none: the one
+`model-configs/deepseek-v4-1-flash.json` sets today (CUDA graphs for decode batches), and on B200 one that also
+captures graphs for batches that carry a prefill, at 512 to 8192 tokens. The graph settings are part of the
+configuration hash, so those have a file of their own.
 
 `model-configs/deepseek-v4-1-flash.json` is meant for four B300 or four B200: it asks for the machine the B200
 hosts give (32 CPUs, 512 GiB, a 448g container). That machine has been booted and put under load on both. On

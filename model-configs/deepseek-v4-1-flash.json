@@ -81,6 +81,8 @@
         "--allowed-media-domains",
         "disabled.invalid",
         "--disable-custom-all-reduce",
+        "--compilation-config",
+        "{\"mode\":0,\"cudagraph_mode\":\"FULL_DECODE_ONLY\",\"pass_config\":{\"fuse_allreduce_rms\":false}}",
         "--max-model-len",
         "1048576",
         "--max-num-seqs",
