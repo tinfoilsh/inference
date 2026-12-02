@@ -17,6 +17,13 @@ architecture and configuration hash fails instead of measuring.
 tokens) and, on B200, a step limit of 8192 tokens so that every step fits a graph. These settings are part of the
 configuration hash, so B200 has its own.
 
+The B200 and B300 values also set `cudagraph_decode_attn_metadata` (patch `0022`): at graph capture the engine records the
+attention-metadata build of every decode step shape its decode graphs serve, and a step on a decode graph replays
+the recording of its shape instead of launching the build's kernels from the host one by one. Every other step
+builds on the host as before: a step that is not on a decode graph, one with a request that is still prefilling or
+with query lengths that are not uniform, one whose shape or attention groups were not recorded. The setting is left
+out of the configuration hash, so the graph settings of both GPUs keep their files. It was measured on B200.
+
 `model-configs/deepseek-v4-1-flash.json` is meant for four B300 or four B200: it asks for the machine the B200
 hosts give (32 CPUs, 512 GiB, a 448g container). That machine has been booted and put under load on both. On
 four B300 a first comparison with the larger machine the config asked for before (56 CPUs, 768 GiB) showed no
