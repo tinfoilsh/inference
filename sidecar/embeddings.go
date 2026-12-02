@@ -8,8 +8,8 @@ import (
 
 const (
 	embeddingsMaxBodyBytes = 2_000_000
-	// The most inputs one request may carry.
-	embeddingsMaxInputs = 32
+	// The most inputs one request may carry: the OpenAI API's own limit.
+	embeddingsMaxInputs = 2048
 	// The most token ids of one input, and the largest dimension to ask for.
 	embeddingsMaxSize      = 1 << 16
 	embeddingsMaxUserBytes = 256
