@@ -1,6 +1,15 @@
 {
   "defaults": [
     {
+      "flag": "--max-num-batched-tokens",
+      "by_gpu": {
+        "10.0": "8192"
+      },
+      "unless_set": [
+        "--compilation-config"
+      ]
+    },
+    {
       "flag": "--compilation-config",
       "by_gpu": {
         "default": "{\"mode\":0,\"cudagraph_mode\":\"FULL_DECODE_ONLY\",\"pass_config\":{\"fuse_allreduce_rms\":false}}",
