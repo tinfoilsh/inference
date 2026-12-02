@@ -28,7 +28,8 @@ func inspectBodyWith(options policy.Options, body []byte) error {
 	if err != nil {
 		return err
 	}
-	return newChatRule(options).inspect(body, document)
+	_, _, err = newChatRule(options).inspect(body, document)
+	return err
 }
 
 func chatBody(extra string, parts ...string) string {
@@ -70,7 +71,9 @@ func TestStrictPolicyRefusesTrustedCallerFields(t *testing.T) {
 		"escaped field name":       chatBody(`,"mm_processor_\u006bwargs":{"x":1}`),
 		"media loader arguments":   chatBody(`,"media_io_kwargs":{"image":{"image_mode":"L"}}`),
 		"request template":         chatBody(`,"chat_template":"{{ 7*7 }}"`),
-		"tokenizer arguments":      chatBody(`,"chat_template_kwargs":{"padding":"max_length","max_length":20000000}`),
+		"template in an argument":  chatBody(`,"chat_template_kwargs":{"chat_template":"{{ 7*7 }}"}`),
+		"tokenize switch":          chatBody(`,"chat_template_kwargs":{"enable_thinking":true,"tokenize":false}`),
+		"template arguments list":  chatBody(`,"chat_template_kwargs":["enable_thinking"]`),
 		"remote image":             chatBody("", `{"type":"image_url","image_url":{"url":"http://127.0.0.1:8001/metrics"}}`),
 		"remote image as string":   chatBody("", `{"type":"image_url","image_url":"https://example.com/a.png"}`),
 		"local file":               chatBody("", `{"type":"image_url","image_url":{"url":"file:///etc/passwd"}}`),
@@ -481,26 +484,23 @@ func TestStrictPolicyAdmitsTheProcessorArgumentsItsConfigLists(t *testing.T) {
 	}
 	unlisted, value := ruleArgument, ruleArgument+".max_soft_tokens"
 	for arguments, rule := range map[string]string{
-		`{"max_soft_tokens":300}`:                     value,
-		`{"max_soft_tokens":0}`:                       value,
-		`{"max_soft_tokens":-560}`:                    value,
-		`{"max_soft_tokens":5600}`:                    value,
-		`{"max_soft_tokens":560.0}`:                   value,
-		`{"max_soft_tokens":5.6e2}`:                   value,
-		`{"max_soft_tokens":"560"}`:                   value,
-		`{"max_soft_tokens":true}`:                    value,
-		`{"max_soft_tokens":null}`:                    value,
-		`{"max_soft_tokens":[560]}`:                   value,
-		`{"max_soft_tokens":{"max_soft_tokens":560}}`: value,
-		`{"a":1}`:                                   unlisted,
-		`{"max_soft_tokens":560,"a":1}`:             unlisted,
-		`{"Max_soft_tokens":560}`:                   unlisted,
-		`{"images_kwargs":{"max_soft_tokens":560}}`: unlisted,
-		`{"` + secretMarker + `":560}`:              unlisted,
-		`[560]`:                                     unlisted,
-		`"max_soft_tokens=560"`:                     unlisted,
-		`560`:                                       unlisted,
-		`false`:                                     unlisted,
+		`{"max_soft_tokens":300}`:                                          value,
+		`{"max_soft_tokens":0}`:                                            value,
+		`{"max_soft_tokens":-560}`:                                         value,
+		`{"max_soft_tokens":5600}`:                                         value,
+		`{"max_soft_tokens":560.0}`:                                        value,
+		`{"max_soft_tokens":5.6e2}`:                                        value,
+		`{"max_soft_tokens":"560"}`:                                        value,
+		`{"max_soft_tokens":true}`:                                         value,
+		`{"max_soft_tokens":null}`:                                         value,
+		`{"max_soft_tokens":[560]}`:                                        value,
+		`{"max_soft_tokens":{"max_soft_tokens":560}}`:                      value,
+		`{"images_kwargs":{"max_soft_tokens":300}}`:                        value,
+		`{"max_soft_tokens":560,"images_kwargs":{"max_soft_tokens":"70"}}`: value,
+		`[560]`:                 unlisted,
+		`"max_soft_tokens=560"`: unlisted,
+		`560`:                   unlisted,
+		`false`:                 unlisted,
 	} {
 		refused, ok := inspectBodyWith(softTokenOptions, withArguments(arguments)).(*refusal)
 		if !ok || refused.rule != rule || refused.status != http.StatusBadRequest {
@@ -512,6 +512,52 @@ func TestStrictPolicyAdmitsTheProcessorArgumentsItsConfigLists(t *testing.T) {
 		body := []byte(chatBody(`,"` + field + `":{},"` + processorArgumentsField + `":{"max_soft_tokens":560}`))
 		if err := inspectBodyWith(softTokenOptions, body); err == nil {
 			t.Errorf("field %q was admitted beside a listed argument", field)
+		}
+	}
+}
+
+func TestUnlistedArgumentsAreLeftOutOfTheForwardedRequest(t *testing.T) {
+	var forwarded []string
+	backend := http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		forwarded = append(forwarded, string(body))
+	})
+	guarded := httptest.NewServer(withRequestPolicy(backend, newRequestPolicy(policy.DefaultRoutes, modelServer{}, softTokenOptions)))
+	defer guarded.Close()
+	processor := func(arguments string) string { return `,"` + processorArgumentsField + `":` + arguments }
+	template := func(arguments string) string { return `,"` + templateArgumentsField + `":` + arguments }
+	tools := `[{"type":"function","function":{"name":"f"}}]`
+	for name, test := range map[string]struct{ sent, forwarded string }{
+		"an unlisted processor argument":  {processor(`{"a":1}`), ""},
+		"one beside a listed argument":    {processor(`{"patch_size":8,"max_soft_tokens":560,"do_resize":false}`), processor(`{"max_soft_tokens":560}`)},
+		"a name in another case":          {processor(`{"Max_soft_tokens":560}`), ""},
+		"a name a caller chose":           {processor(`{"` + secretMarker + `":560}`), ""},
+		"the image argument group":        {processor(`{"images_kwargs":{"max_soft_tokens":560}}`), processor(`{"max_soft_tokens":560}`)},
+		"the group beside the argument":   {processor(`{"max_soft_tokens":70,"images_kwargs":{"max_soft_tokens":560,"size":{"height":9}}}`), processor(`{"max_soft_tokens":70}`)},
+		"other argument groups":           {processor(`{"text_kwargs":{"padding":"max_length"},"images_kwargs":[560]}`), ""},
+		"loader arguments":                {processor(`{"subfolder":"../../../tmp/x","cache_dir":"/tmp/x"}`), ""},
+		"tokenizer arguments":             {template(`{"padding":"max_length","max_length":20000000}`), ""},
+		"an unlisted template argument":   {template(`{"custom_flag":1,"enable_thinking":false}`), template(`{"enable_thinking":false}`)},
+		"arguments the top level has":     {template(`{"add_generation_prompt":false,"continue_final_message":true,"documents":[{"text":"x"}]}`), ""},
+		"switches of the templates":       {template(`{"preserve_thinking":true,"clear_thinking":false}`), template(`{"preserve_thinking":true,"clear_thinking":false}`)},
+		"a switch that is not a boolean":  {template(`{"preserve_thinking":"yes","thinking":true}`), template(`{"thinking":true}`)},
+		"tools for the template":          {template(`{"tools":` + tools + `}`), template(`{"tools":` + tools + `}`)},
+		"tools that are not a list":       {template(`{"tools":"f"}`), ""},
+		"a request identifier":            {`,"request_id":"chosen"`, ""},
+		"a null request identifier":       {`,"request_id":null`, ""},
+		"stream as a word":                {`,"stream":"TRUE"`, `,"stream":true`},
+		"stream as the other word":        {`,"stream":"false"`, `,"stream":false`},
+		"several at once":                 {`,"request_id":"x","stream":"true"` + processor(`{"a":1}`) + template(`{"b":2,"thinking":false}`), `,"stream":true` + template(`{"thinking":false}`)},
+		"listed arguments, nothing to do": {processor(`{ "max_soft_tokens" : 560 }`) + template(`{ "enable_thinking" : true }`), processor(`{ "max_soft_tokens" : 560 }`) + template(`{ "enable_thinking" : true }`)},
+	} {
+		forwarded = nil
+		response, err := http.Post(guarded.URL+"/v1/chat/completions", jsonContentType, strings.NewReader(chatBody(test.sent)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusOK || len(forwarded) != 1 || forwarded[0] != chatBody(test.forwarded) {
+			t.Errorf("%s: status %d, forwarded %q, want %q", name, response.StatusCode, forwarded, chatBody(test.forwarded))
 		}
 	}
 }
@@ -549,7 +595,7 @@ func TestListedProcessorArgumentsReachTheModelServerOnEveryChatPath(t *testing.T
 		if len(forwarded) == 0 || forwarded[len(forwarded)-1] != path+" "+admitted {
 			t.Errorf("%s: the admitted body did not reach the model server unchanged", path)
 		}
-		for _, arguments := range []string{`{"a":1}`, `{"max_soft_tokens":300}`, `{"max_soft_tokens":560.0}`} {
+		for _, arguments := range []string{`{"max_soft_tokens":300}`, `{"max_soft_tokens":560.0}`} {
 			if status := post(path, with(path, arguments)); status != http.StatusBadRequest {
 				t.Errorf("%s: %s got status %d", path, arguments, status)
 			}

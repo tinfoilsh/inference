@@ -43,7 +43,7 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 | `SIDECAR_REQUEST_ROUTES` | `chat`, `decisions`, `embeddings`, `realtime`, `speech`, `speech-clone`, `transcription` | Routes the container serves. |
 | `SIDECAR_REQUEST_MEDIA` | `none`, `image`, `audio` | Media a chat request may carry. |
 | `SIDECAR_REGEX_CONSTRAINTS` | `refuse` | Refuse regular expressions as output constraints. |
-| `SIDECAR_PROCESSOR_ARGUMENTS` | `name=1,2,3` | Processor arguments a request may set, and to what. |
+| `SIDECAR_PROCESSOR_ARGUMENTS` | `name=1,2,3` | Processor arguments a request may set, and to what. Its other processor arguments are left out. |
 | `SIDECAR_CACHE_SALT` | `caller` | Derive the cache salt from the caller's credential. |
 | `SIDECAR_REQUEST_WORKERS` | `shared` | Let vLLM's own server parse requests. Each use is listed with its reason in `tests/configs_test.go`. |
 | `SIDECAR_IDLE_WORKERS` | 16 | Workers waiting for a request. |

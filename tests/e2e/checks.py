@@ -232,6 +232,12 @@ def check_listed_processor_argument(server: Server) -> None:
     listed = {"mm_processor_kwargs": {"max_soft_tokens": 560}}
     assert server.same_as_reference(content, **listed)["content"].strip()
 
+    # An argument the config does not list is left out, and the image group's form is served as the listed one.
+    answer = message(server.chat(content, **listed)[2])
+    for arguments in ({"max_soft_tokens": 560, "do_resize": False}, {"images_kwargs": {"max_soft_tokens": 560}}):
+        status, _, raw = server.chat(content, mm_processor_kwargs=arguments)
+        assert status == 200 and message(raw) == answer, (arguments, status, raw[:300])
+
     # Served in about the time of a request without the argument.
     def seconds(**extra) -> float:
         times = []
