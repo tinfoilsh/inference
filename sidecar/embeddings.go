@@ -8,10 +8,9 @@ import (
 
 const (
 	embeddingsMaxBodyBytes = 2_000_000
-	// The most inputs one request may carry. Each input is one engine request,
-	// and a single-use worker may add at most this many (MAX_CONNECTION_REQUESTS
-	// in vllm/single_use/relay.py): beyond it the engine fails the whole request.
-	embeddingsMaxInputs = 256
+	// The most inputs one request may carry, the OpenAI API's own limit. Each
+	// input is one engine request of the worker that serves the request.
+	embeddingsMaxInputs = maxPoolingRequests
 	// The most token ids of one input, and the largest dimension to ask for.
 	embeddingsMaxSize      = 1 << 16
 	embeddingsMaxUserBytes = 256

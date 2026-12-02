@@ -24,6 +24,7 @@ var testLimits = handoffLimits{
 	maxBannedSequences: 128,
 	maxBannedTokens:    1024,
 	realtime:           true,
+	generates:          true,
 	regexConstraints:   true,
 	outputCap:          256 << 20,
 	scoredEntry:        8,
@@ -585,14 +586,27 @@ func TestSessionsAndRepeatedRequestIDs(t *testing.T) {
 		}
 	}
 
-	crowded := newWorkerRequests()
-	for index := range maxConnectionRequests + 1 {
-		parts := altered(t, "text", func(request *packValue) {
-			request.items[fieldRequestID] = packText("request-" + strconv.Itoa(index))
-		})
-		_, err := testLimits.admitRequest(parts, testArrival, crowded)
-		if refused := index == maxConnectionRequests; refused != (err != nil) {
-			t.Fatalf("request %d on one connection: %v", index, err)
+	// A model that only pools takes more requests of one connection.
+	pooling := testLimits
+	pooling.generates = false
+	for _, engine := range []struct {
+		limits  handoffLimits
+		fixture string
+		most    int
+	}{
+		{testLimits, "text", maxConnectionRequests},
+		{testLimits, "pooling", maxConnectionRequests},
+		{pooling, "pooling", maxPoolingRequests},
+	} {
+		crowded := newWorkerRequests()
+		for index := range engine.most + 1 {
+			parts := altered(t, engine.fixture, func(request *packValue) {
+				request.items[fieldRequestID] = packText("request-" + strconv.Itoa(index))
+			})
+			_, err := engine.limits.admitRequest(parts, testArrival, crowded)
+			if refused := index == engine.most; refused != (err != nil) {
+				t.Fatalf("request %d of %d on one connection: %v", index, engine.most, err)
+			}
 		}
 	}
 }

@@ -11,6 +11,7 @@ from handoff_requests import requests
 from single_use import relay as relay_module
 from single_use import wire
 from single_use.relay import Relay, _Connection
+from vllm.tasks import GENERATION_TASKS
 from vllm.v1.engine import EngineCoreOutput, EngineCoreOutputs, FinishReason
 from vllm.v1.engine.async_llm import AsyncLLM
 from vllm.v1.engine.core_client import AsyncMPClient, _with_packed_prompt
@@ -28,6 +29,7 @@ def test_vllm_still_has_the_places_the_relay_hooks_into():
         entry.build_and_serve
     )
     assert "self.logger_manager" in inspect.getsource(AsyncLLM.__init__)
+    assert relay_module.GENERATION_TASKS == GENERATION_TASKS
 
 
 class FakeCore:
@@ -224,6 +226,23 @@ def test_a_session_takes_turns_until_its_last_and_is_aborted_with_its_connection
         assert not relay.requests
 
     asyncio.run(scenario())
+
+
+def test_a_connection_adds_more_requests_to_a_model_that_only_pools():
+    async def most(tasks, name: str) -> int:
+        engine = fake_engine()
+        _, writer, served = await connect(Relay(engine, tasks), 1)
+        request, encoder = requests()[name], MsgpackEncoder()
+        for index in range(relay_module.MAX_POOLING_REQUESTS + 1):
+            request.request_id = f"request-{index}"
+            wire.write_frame(writer, wire.ADD, encoder.encode(_with_packed_prompt(request)))
+        await asyncio.wait_for(served, 30)
+        writer.close()
+        return len(engine.engine_core.added)
+
+    assert asyncio.run(most(("generate",), "text")) == relay_module.MAX_CONNECTION_REQUESTS
+    assert asyncio.run(most(("generate", "classify"), "pooling")) == relay_module.MAX_CONNECTION_REQUESTS
+    assert asyncio.run(most(("embed",), "pooling")) == relay_module.MAX_POOLING_REQUESTS
 
 
 def unread(numbers, cap: int) -> tuple[list, list]:
