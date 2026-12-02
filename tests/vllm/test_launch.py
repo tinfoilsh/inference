@@ -21,6 +21,11 @@ HOPPER_BACKEND = ["--attention-backend", "FLASH_ATTN"]
 B300_BACKEND = ["--attention-backend", "TRITON_FLASHINFER"]
 REALTIME_TABLE = json.loads(Path("/opt/tinfoil/models/voxtral-mini-4b-realtime/hardware.json").read_text())
 REALTIME_ARGUMENTS = ["/tinfoil/models/voxtral-mini-4b-realtime", "--served-model-name", "voxtral-mini-4b-realtime"]
+DEEPSEEK_TABLE = json.loads(Path("/opt/tinfoil/models/deepseek-v4-1-flash/hardware.json").read_text())
+DEEPSEEK_ARGUMENTS = ["/tinfoil/mpk/x", "--served-model-name", "deepseek-v4-1-flash", "--tensor-parallel-size", "4"]
+GRAPHS_FLAG = "--compilation-config"
+DECODE_GRAPHS = '{"mode":0,"cudagraph_mode":"FULL_DECODE_ONLY","pass_config":{"fuse_allreduce_rms":false}}'
+B200_PREFILL_GRAPH_SIZES = [512, 1024, 2048, 4096, 8192]
 
 
 @pytest.mark.parametrize("capability,added", [
@@ -94,6 +99,40 @@ def test_the_realtime_encoder_supports_the_backend_named_for_blackwell():
     assert class_name(launch.gpu_value(REALTIME_TABLE["defaults"][0]["by_gpu"], B300)) in supported
     # vLLM's first choice on compute capability 10.x. Once the encoder supports it, the table can go.
     assert class_name("FLASHINFER") not in supported
+
+
+def graph_settings(capability):
+    """The compilation config vLLM reads from what the launcher adds for deepseek-v4-1-flash on a GPU."""
+    from vllm.entrypoints.common.cli_args import make_arg_parser
+    from vllm.utils.argparse_utils import FlexibleArgumentParser
+
+    added = launch.serving_command(DEEPSEEK_ARGUMENTS, DEEPSEEK_TABLE, capability)[len(BASE_COMMAND) + len(DEEPSEEK_ARGUMENTS):]
+    assert added[0] == GRAPHS_FLAG and len(added) == 2
+    return added[1], make_arg_parser(FlexibleArgumentParser()).parse_args(added).compilation_config
+
+
+@pytest.mark.parametrize("capability", [HOPPER, B300])
+def test_deepseek_keeps_decode_graphs_only_off_b200(capability):
+    value, settings = graph_settings(capability)
+    assert value == DECODE_GRAPHS
+    assert settings.cudagraph_mode.name == "FULL_DECODE_ONLY"
+    assert settings.prefill_cudagraph_capture_token_sizes is None
+
+
+def test_deepseek_captures_prefill_graphs_on_b200():
+    value, settings = graph_settings(B200)
+    assert {**json.loads(value), **json.loads(DECODE_GRAPHS)} == {
+        **json.loads(DECODE_GRAPHS), "prefill_cudagraph_capture_token_sizes": B200_PREFILL_GRAPH_SIZES
+    }
+    assert settings.cudagraph_mode.name == "FULL_AND_PIECEWISE"
+    assert settings.prefill_cudagraph_capture_token_sizes == B200_PREFILL_GRAPH_SIZES
+    assert settings.mode == 0 and settings.pass_config.fuse_allreduce_rms is False
+
+
+@pytest.mark.parametrize("capability", ALL_GPUS)
+def test_graph_settings_of_a_deepseek_config_are_kept(capability):
+    arguments = [*DEEPSEEK_ARGUMENTS, GRAPHS_FLAG, '{"mode":0,"max_cudagraph_capture_size":2048}']
+    assert launch.serving_command(arguments, DEEPSEEK_TABLE, capability) == [*BASE_COMMAND, *arguments]
 
 
 def test_a_value_that_looks_like_a_flag_name_is_not_a_flag():
