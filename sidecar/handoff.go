@@ -28,6 +28,7 @@ const (
 	maxFeatureFields       = 64
 	maxLayoutBatch         = 4096
 	maxConnectionRequests  = 256
+	maxPoolingRequests     = 2048
 	maxChoices             = 1024
 	maxChoiceBytes         = 1024
 	maxGrammarBytes        = 64 << 10
@@ -110,6 +111,9 @@ var (
 // realtimeTask is vLLM's task name for a model that takes its input in turns.
 const realtimeTask = "realtime"
 
+// generationTasks are vLLM's task names for a model that generates.
+var generationTasks = []string{"generate", "transcription", realtimeTask}
+
 // handoffLimits is what only the started engine knows about itself.
 type handoffLimits struct {
 	maxModelLen int64
@@ -121,6 +125,8 @@ type handoffLimits struct {
 	maxBannedTokens    int64
 	// realtime is set when the model takes input in turns on one request.
 	realtime bool
+	// generates is set when the model serves a task that generates.
+	generates bool
 	// regexConstraints is false when the server refuses regex constraints.
 	regexConstraints bool
 	// Unread output held per connection; bytes per scored token and position.
@@ -131,6 +137,15 @@ type handoffLimits struct {
 
 // needsToken reports whether a connection must show a token to add a request.
 func (l *handoffLimits) needsToken() bool { return !l.realtime }
+
+// connectionRequests is the most requests one connection may add: more to a
+// model that only pools, which answers each in one pass.
+func (l *handoffLimits) connectionRequests() int {
+	if l.generates {
+		return maxConnectionRequests
+	}
+	return maxPoolingRequests
+}
 
 // workerRequests is what the gate remembers about one worker's connection.
 type workerRequests struct {
@@ -195,7 +210,7 @@ func (l *handoffLimits) admitRequest(parts []framePart, now float64, worker *wor
 	for _, part := range parts {
 		size += part.size()
 	}
-	if err := worker.record(request.items[fieldRequestID].text(), size); err != nil {
+	if err := worker.record(request.items[fieldRequestID].text(), size, l.connectionRequests()); err != nil {
 		return nil, err
 	}
 	// Priority and cache salt are what the sidecar read, not what the worker sent.
@@ -211,10 +226,10 @@ func (l *handoffLimits) admitRequest(parts []framePart, now float64, worker *wor
 }
 
 // record counts a request of size bytes that a connection adds under an id.
-func (w *workerRequests) record(id string, size int64) error {
+func (w *workerRequests) record(id string, size int64, most int) error {
 	switch {
-	case !w.ids[id] && len(w.ids) >= maxConnectionRequests:
-		return refuseHandoff("a connection may add at most %d requests", maxConnectionRequests)
+	case !w.ids[id] && len(w.ids) >= most:
+		return refuseHandoff("a connection may add at most %d requests", most)
 	case size > maxFrameBytes-w.added:
 		return refuseHandoff("a connection may add at most %d bytes in all", int64(maxFrameBytes))
 	}

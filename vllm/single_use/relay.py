@@ -24,6 +24,8 @@ STALLED_OUTPUT_SECONDS = 10.0
 # Most requests one connection may add. A request for several sequences is
 # one engine request per sequence.
 MAX_CONNECTION_REQUESTS = 256
+# The same for a model that only pools, which answers each in one pass.
+MAX_POOLING_REQUESTS = 2048
 GENERATION_TASKS = ("generate", "transcription", "realtime")
 REGEX_SWITCH = "VLLM_DISABLE_STRUCTURED_OUTPUT_REGEX"
 
@@ -108,7 +110,7 @@ class _Connection(wire.FrameReceiver):
             if not request.resumable:
                 self.sessions.discard(name)
         else:
-            if len(self.added) >= MAX_CONNECTION_REQUESTS:
+            if len(self.added) >= relay.connection_requests:
                 raise Refused("too many requests on one connection")
             self.added.add(name)
             if request.resumable:
@@ -190,6 +192,7 @@ class Relay:
         self.numbers = itertools.count(1)
         self.generates = any(task in GENERATION_TASKS for task in supported_tasks)
         self.pooling_tasks = [task for task in supported_tasks if task not in GENERATION_TASKS]
+        self.connection_requests = MAX_CONNECTION_REQUESTS if self.generates else MAX_POOLING_REQUESTS
         self.output_cap = min(max(2 * self.largest_frame(), MIN_QUEUED_OUTPUT_BYTES), MAX_QUEUED_OUTPUT_BYTES)
         self.hello = msgspec.msgpack.encode(self.describe(supported_tasks))
         self.log_stages = wire.logs_stage_times()
