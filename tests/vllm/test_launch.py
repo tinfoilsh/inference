@@ -131,6 +131,7 @@ def test_deepseek_captures_prefill_graphs_on_b200():
         **json.loads(DECODE_GRAPHS),
         "cudagraph_mode": "FULL_AND_PIECEWISE",
         "prefill_cudagraph_capture_token_sizes": B200_PREFILL_GRAPH_SIZES,
+        "cudagraph_decode_attn_metadata": True,
     }
     assert settings.cudagraph_mode.name == "FULL_AND_PIECEWISE"
     assert settings.prefill_cudagraph_capture_token_sizes == B200_PREFILL_GRAPH_SIZES
