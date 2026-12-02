@@ -1,5 +1,5 @@
 {
-  "cvm-version": "0.15.5-rc.3+gpu@sha256:430c9e9bdcb9e9a8d5559127c4e23b2b9f0c9569f8bba9b61a9ae6dc141e0d35",
+  "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
   "cpus": 32,
   "memory": 524288,
   "gpus": 4,
@@ -14,7 +14,7 @@
   "containers": [
     {
       "name": "deepseek-v4-1-flash",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:548f40131f02ae1629d22476808138241c4f28ab5db91a9b7e9c7571bf1e27d3",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:0449276872de04bcf7251a0677cffc72f47010171936da7373c01a1ac9b418e8",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -114,8 +114,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.5",
-          "commit": "9c29b0637df59407c787315b0cc715617de375c1"
+          "ref": "refs/tags/v0.1.6",
+          "commit": "3126f77addd34de8524bc58a4e17163152fab1ba"
         }
       }
     }

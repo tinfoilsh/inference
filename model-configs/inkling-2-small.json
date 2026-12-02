@@ -1,5 +1,5 @@
 {
-  "cvm-version": "0.15.5-rc.3+gpu@sha256:430c9e9bdcb9e9a8d5559127c4e23b2b9f0c9569f8bba9b61a9ae6dc141e0d35",
+  "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
   "cpus": 32,
   "memory": 786432,
   "gpus": 4,
@@ -14,7 +14,7 @@
   "containers": [
     {
       "name": "inkling-2-small",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:3fd01f7e1afe56a759fbdb93f6cbcc69b83286f50a074b27802acfe81f364f16",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:334416d73ee4401b2218d71e80551f4241e8b1c67e47f9843e11c8843ae5c004",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -110,8 +110,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.5-v0.34.1rc0",
-          "commit": "f7729c3f5501406f701bbb7c656f25d78b58b19e"
+          "ref": "refs/tags/v0.1.6-v0.34.1rc0",
+          "commit": "c21965155526aafe7311d40c713eb1949f22d6bd"
         }
       }
     }
