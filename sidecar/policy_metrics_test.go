@@ -163,7 +163,7 @@ func TestCountOnlyForwardsEverythingAndCountsWhatItWouldRefuse(t *testing.T) {
 
 func TestStrictPolicyCountsWhatItRefuses(t *testing.T) {
 	server, observed := countingServer(t, policy.DefaultRoutes, defaultTestOptions)
-	if status := send(t, server, http.MethodPost, "/v1/chat/completions", "application/json", chatBody(`,"request_id":"x"`)); status != http.StatusBadRequest {
+	if status := send(t, server, http.MethodPost, "/v1/chat/completions", "application/json", chatBody(`,"vllm_xargs":{"a":1}`)); status != http.StatusBadRequest {
 		t.Fatalf("status %d", status)
 	}
 	if status := send(t, server, http.MethodPost, "/v1/chat/completions", "application/json", chatBody("")); status != http.StatusOK {
@@ -173,7 +173,7 @@ func TestStrictPolicyCountsWhatItRefuses(t *testing.T) {
 		t.Fatalf("%d requests reached the model server, want 1", len(received))
 	}
 	page := metricsPage(t, server)
-	if want := refusalsMetric + `{rule="` + ruleTrustedField + `.request_id",enforced="true"} 1` + "\n"; !strings.Contains(page, want) {
+	if want := refusalsMetric + `{rule="` + ruleTrustedField + `.vllm_xargs",enforced="true"} 1` + "\n"; !strings.Contains(page, want) {
 		t.Errorf("the metrics page lacks %q: %q", strings.TrimSpace(want), page)
 	}
 }

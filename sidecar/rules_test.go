@@ -131,8 +131,10 @@ func TestChatRequiresABooleanStream(t *testing.T) {
 		chatBody(`,"stream":null`):    http.StatusOK,
 		chatBody(`,"stream":1`):       http.StatusBadRequest,
 		chatBody(`,"stream":0`):       http.StatusBadRequest,
-		chatBody(`,"stream":"false"`): http.StatusBadRequest,
+		chatBody(`,"stream":"false"`): http.StatusOK,
+		chatBody(`,"stream":"True"`):  http.StatusOK,
 		chatBody(`,"stream":"yes"`):   http.StatusBadRequest,
+		chatBody(`,"stream":""`):      http.StatusBadRequest,
 		chatBody(`,"stream":[true]`):  http.StatusBadRequest,
 	} {
 		if got, _ := postJSON(t, policy.RouteChat, "/v1/chat/completions", body, defaultTestOptions); got != status {

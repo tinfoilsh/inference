@@ -31,6 +31,7 @@ const (
 	maxChoices             = 1024
 	maxChoiceBytes         = 1024
 	maxGrammarBytes        = 64 << 10
+	maxGrammarNesting      = 16
 	maxConstraintBytes     = 256 << 10
 	maxConstraintNesting   = 64
 	maxLogitBias           = 100.0

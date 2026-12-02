@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
@@ -30,7 +31,7 @@ const (
 	// Longest regular expression a request may carry, and how deeply its
 	// groups may nest.
 	maxPatternBytes   = 1024
-	maxPatternNesting = 16
+	maxPatternNesting = 64
 
 	inlineMediaScheme = "data:"
 
@@ -56,6 +57,9 @@ const (
 
 	constraintsField        = "structured_outputs"
 	processorArgumentsField = "mm_processor_kwargs"
+	imageArgumentsField     = "images_kwargs"
+	templateArgumentsField  = "chat_template_kwargs"
+	requestNameField        = "request_id"
 
 	audioURLPart        = "audio_url"
 	inputAudioPart      = "input_audio"
@@ -111,12 +115,23 @@ var refusedFields = []string{
 	"kv_transfer_params",
 	"media_io_kwargs",
 	"prompt_embeds",
-	"request_id",
 	"vllm_xargs",
 }
 
-// templateArguments are the chat_template_kwargs keys a caller may set.
-var templateArguments = []string{"enable_thinking", "reasoning_effort", "thinking"}
+// templateArguments are the chat_template_kwargs keys that reach the template,
+// each with the values it may hold. Any other key is left out of the request:
+// the model server drops the ones no template reads.
+var templateArguments = map[string]func(value any) bool{
+	"clear_thinking":    isBoolean,
+	"enable_thinking":   anyValue,
+	"preserve_thinking": isBoolean,
+	"reasoning_effort":  anyValue,
+	"thinking":          anyValue,
+	"tools":             isObjectList,
+}
+
+// refusedTemplateArguments are refused by the model server as well.
+var refusedTemplateArguments = []string{"chat_template", "tokenize"}
 
 // textPartTypes are the message part types every chat route accepts.
 var textPartTypes = []string{
@@ -382,9 +397,17 @@ func (rule chatRule) admit(request *http.Request) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := rule.inspect(body, document); err != nil {
+	rewritten, unlisted, err := rule.inspect(body, document)
+	if err != nil {
 		return nil, err
 	}
+	for name, value := range rewritten {
+		if set == nil {
+			set = map[string]string{}
+		}
+		set[name] = value
+	}
+	drop = append(drop, unlisted...)
 	if len(set) > 0 || len(drop) > 0 {
 		if body, err = editMembers(body, set, drop...); err != nil {
 			return nil, refuse(ruleJSON, "request body must be a JSON object")
@@ -438,86 +461,194 @@ func decodeObject(body []byte) (map[string]any, error) {
 	return document, nil
 }
 
-// inspect applies the chat field rules to a body and its decoded document.
-func (rule chatRule) inspect(body []byte, document map[string]any) error {
+// inspect applies the chat field rules to a body and its decoded document. It
+// returns the members to write anew and the members to leave out, so that an
+// argument the rules do not list never reaches the model server, and takes
+// them out of document, so that the rules that follow read what is forwarded.
+func (rule chatRule) inspect(body []byte, document map[string]any) (set map[string]string, drop []string, err error) {
 	for _, field := range refusedFields {
 		if _, present := document[field]; present {
-			return refuse(ruleTrustedField+"."+field, "field %q is not accepted", field)
+			return nil, nil, refuse(ruleTrustedField+"."+field, "field %q is not accepted", field)
 		}
 	}
-	if err := rule.inspectProcessorArguments(body, document); err != nil {
-		return err
+	set = map[string]string{}
+	if _, present := document[requestNameField]; present {
+		drop = append(drop, requestNameField)
+		delete(document, requestNameField)
 	}
-	if arguments, present := document["chat_template_kwargs"]; present && arguments != nil {
-		object, ok := arguments.(map[string]any)
-		if !ok {
-			return refuse(ruleTemplateArgument, "chat_template_kwargs must be an object")
-		}
-		for name := range object {
-			if !slices.Contains(templateArguments, name) {
-				return refuse(ruleTemplateArgument, "chat_template_kwargs.%s is not accepted", name)
-			}
+	arguments, err := rule.listedProcessorArguments(body, document)
+	if err != nil {
+		return nil, nil, err
+	}
+	template, err := listedTemplateArguments(body, document)
+	if err != nil {
+		return nil, nil, err
+	}
+	for field, listed := range map[string]*listedMembers{processorArgumentsField: arguments, templateArgumentsField: template} {
+		switch {
+		case listed == nil || listed.whole:
+		case len(listed.members) == 0:
+			drop = append(drop, field)
+			delete(document, field)
+		default:
+			set[field] = listed.object()
+			var kept any
+			_ = json.Unmarshal([]byte(set[field]), &kept)
+			document[field] = kept
 		}
 	}
 	if constraints, ok := document[constraintsField].(map[string]any); ok && rule.refuseRegex {
 		for _, field := range regexConstraints {
 			if constraints[field] != nil {
-				return refuse(ruleRegexConstraint, "%s.%s is not accepted", constraintsField, field)
+				return nil, nil, refuse(ruleRegexConstraint, "%s.%s is not accepted", constraintsField, field)
 			}
 		}
 	}
 	if stream, present := document[streamField]; present && stream != nil {
-		if _, isBoolean := stream.(bool); !isBoolean {
-			return refuse(ruleStreamType, "field %q must be true or false", streamField)
+		switch written := stream.(type) {
+		case bool:
+		case string:
+			// The model server reads these two words as the booleans.
+			word := strings.ToLower(written)
+			if word != "true" && word != "false" {
+				return nil, nil, refuse(ruleStreamType, "field %q must be true or false", streamField)
+			}
+			set[streamField] = word
+		default:
+			return nil, nil, refuse(ruleStreamType, "field %q must be true or false", streamField)
 		}
 	}
 	for _, list := range []string{"messages", "input"} {
 		if err := rule.inspectMessages(document[list]); err != nil {
-			return err
+			return nil, nil, err
 		}
 	}
 	if err := boundTokenLists(document); err != nil {
-		return err
+		return nil, nil, err
 	}
 	if err := boundChoices(document[choicesField]); err != nil {
-		return err
+		return nil, nil, err
 	}
 	if err := boundRepetitionDetection(document[repetitionField]); err != nil {
-		return err
+		return nil, nil, err
 	}
-	return inspectPatterns(document)
+	return set, drop, inspectPatterns(document)
 }
 
-// inspectProcessorArguments refuses arguments and values that are not listed.
-// A value is compared as written: vLLM reads 560.0 and "560" as other values than 560.
-func (rule chatRule) inspectProcessorArguments(body []byte, document map[string]any) error {
-	value, present := document[processorArgumentsField]
-	if !present {
+// listedMembers are the members of an argument object that reach the model
+// server, as the body writes them.
+type listedMembers struct {
+	members map[string]json.RawMessage
+	// whole is set when the request's object holds nothing else.
+	whole bool
+}
+
+// object returns the members as a JSON object, in name order.
+func (listed listedMembers) object() string {
+	var object strings.Builder
+	object.WriteByte('{')
+	for index, name := range slices.Sorted(maps.Keys(listed.members)) {
+		if index > 0 {
+			object.WriteByte(',')
+		}
+		quoted, _ := json.Marshal(name)
+		object.Write(quoted)
+		object.WriteByte(':')
+		object.Write(listed.members[name])
+	}
+	object.WriteByte('}')
+	return object.String()
+}
+
+// writtenMembers returns the members of the object a top-level field holds,
+// as the body writes them; nil when the field does not hold an object.
+func writtenMembers(body []byte, field string) map[string]json.RawMessage {
+	var fields, members map[string]json.RawMessage
+	_ = json.Unmarshal(body, &fields)
+	if json.Unmarshal(fields[field], &members) != nil {
 		return nil
 	}
+	return members
+}
+
+// listedProcessorArguments returns the processor arguments the config lists
+// and refuses a listed one whose value is not listed. A value is compared as
+// written: vLLM reads 560.0 and "560" as other values than 560. An argument
+// under images_kwargs moves to the top, where vLLM reads it first: the model
+// server has a processor ready for each listed set written that way.
+func (rule chatRule) listedProcessorArguments(body []byte, document map[string]any) (*listedMembers, error) {
+	value, present := document[processorArgumentsField]
+	if !present {
+		return nil, nil
+	}
 	if rule.processorArguments == nil {
-		return refuse(ruleTrustedField+"."+processorArgumentsField, "field %q is not accepted", processorArgumentsField)
+		return nil, refuse(ruleTrustedField+"."+processorArgumentsField, "field %q is not accepted", processorArgumentsField)
 	}
 	// vLLM reads null as an absent field.
 	if value == nil {
-		return nil
+		return nil, nil
 	}
-	// The values as the body writes them.
-	var members, arguments map[string]json.RawMessage
-	_ = json.Unmarshal(body, &members)
-	if json.Unmarshal(members[processorArgumentsField], &arguments) != nil || arguments == nil {
-		return refuse(ruleArgument, "%s must be an object", processorArgumentsField)
+	arguments := writtenMembers(body, processorArgumentsField)
+	if arguments == nil {
+		return nil, refuse(ruleArgument, "%s must be an object", processorArgumentsField)
 	}
-	for name, written := range arguments {
-		numbers, listed := rule.processorArguments[name]
-		if !listed {
-			return refuse(ruleArgument, "%s.%s is not accepted", processorArgumentsField, name)
+	listed := &listedMembers{members: map[string]json.RawMessage{}, whole: true}
+	var nested map[string]json.RawMessage
+	if json.Unmarshal(arguments[imageArgumentsField], &nested) != nil {
+		nested = nil
+	}
+	for _, group := range []map[string]json.RawMessage{nested, arguments} {
+		for name, written := range group {
+			numbers, known := rule.processorArguments[name]
+			if !known {
+				listed.whole = false
+				continue
+			}
+			if !slices.Contains(numbers, string(written)) {
+				return nil, refuse(ruleArgument+"."+name, "%s.%s must be one of %s", processorArgumentsField, name, strings.Join(numbers, ", "))
+			}
+			listed.members[name] = written
 		}
-		if !slices.Contains(numbers, string(written)) {
-			return refuse(ruleArgument+"."+name, "%s.%s must be one of %s", processorArgumentsField, name, strings.Join(numbers, ", "))
+	}
+	return listed, nil
+}
+
+// listedTemplateArguments returns the chat template arguments that reach the
+// template.
+func listedTemplateArguments(body []byte, document map[string]any) (*listedMembers, error) {
+	value, present := document[templateArgumentsField]
+	if !present || value == nil {
+		return nil, nil
+	}
+	object, ok := value.(map[string]any)
+	if !ok {
+		return nil, refuse(ruleTemplateArgument, "%s must be an object", templateArgumentsField)
+	}
+	written := writtenMembers(body, templateArgumentsField)
+	listed := &listedMembers{members: map[string]json.RawMessage{}, whole: true}
+	for name, argument := range object {
+		if slices.Contains(refusedTemplateArguments, name) {
+			return nil, refuse(ruleTemplateArgument, "%s.%s is not accepted", templateArgumentsField, name)
+		}
+		if accepts, known := templateArguments[name]; known && accepts(argument) {
+			listed.members[name] = written[name]
+		} else {
+			listed.whole = false
 		}
 	}
-	return nil
+	return listed, nil
+}
+
+// anyValue accepts every value.
+func anyValue(any) bool { return true }
+
+// isObjectList accepts a list of objects.
+func isObjectList(value any) bool {
+	list, ok := value.([]any)
+	return ok && !slices.ContainsFunc(list, func(element any) bool {
+		_, isObject := element.(map[string]any)
+		return !isObject
+	})
 }
 
 // boundChoices bounds the number of answers a request may ask for.
@@ -810,8 +941,8 @@ func boundNesting(pattern string) error {
 		switch character {
 		case '(', '[', '{':
 			depth++
-			if depth > maxPatternNesting {
-				return refuse(rulePatternNesting, "pattern nests deeper than %d levels", maxPatternNesting)
+			if depth > maxGrammarNesting {
+				return refuse(rulePatternNesting, "pattern nests deeper than %d levels", maxGrammarNesting)
 			}
 		case ')', ']', '}':
 			if depth > 0 {
