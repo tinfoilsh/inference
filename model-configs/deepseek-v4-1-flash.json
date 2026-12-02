@@ -1,7 +1,7 @@
 {
   "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
-  "cpus": 56,
-  "memory": 786432,
+  "cpus": 32,
+  "memory": 524288,
   "gpus": 4,
   "models": [
     {
@@ -18,7 +18,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
-      "memory": "704g",
+      "memory": "448g",
       "shm_size": "16g",
       "restart": "always",
       "env": [
