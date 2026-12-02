@@ -31,7 +31,7 @@ const (
 	// Longest regular expression a request may carry, and how deeply its
 	// groups may nest.
 	maxPatternBytes   = 1024
-	maxPatternNesting = 16
+	maxPatternNesting = 64
 
 	inlineMediaScheme = "data:"
 
