@@ -463,7 +463,8 @@ func decodeObject(body []byte) (map[string]any, error) {
 
 // inspect applies the chat field rules to a body and its decoded document. It
 // returns the members to write anew and the members to leave out, so that an
-// argument the rules do not list never reaches the model server.
+// argument the rules do not list never reaches the model server, and takes
+// them out of document, so that the rules that follow read what is forwarded.
 func (rule chatRule) inspect(body []byte, document map[string]any) (set map[string]string, drop []string, err error) {
 	for _, field := range refusedFields {
 		if _, present := document[field]; present {
@@ -473,6 +474,7 @@ func (rule chatRule) inspect(body []byte, document map[string]any) (set map[stri
 	set = map[string]string{}
 	if _, present := document[requestNameField]; present {
 		drop = append(drop, requestNameField)
+		delete(document, requestNameField)
 	}
 	arguments, err := rule.listedProcessorArguments(body, document)
 	if err != nil {
@@ -487,8 +489,12 @@ func (rule chatRule) inspect(body []byte, document map[string]any) (set map[stri
 		case listed == nil || listed.whole:
 		case len(listed.members) == 0:
 			drop = append(drop, field)
+			delete(document, field)
 		default:
 			set[field] = listed.object()
+			var kept any
+			_ = json.Unmarshal([]byte(set[field]), &kept)
+			document[field] = kept
 		}
 	}
 	if constraints, ok := document[constraintsField].(map[string]any); ok && rule.refuseRegex {
