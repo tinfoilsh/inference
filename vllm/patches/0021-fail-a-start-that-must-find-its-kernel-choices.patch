@@ -5,18 +5,19 @@ Subject: [PATCH] Fail a start that must find its FlashInfer autotune cache
 
 With VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE=1 the engine stops when a rank
 has no usable autotune cache file for its configuration, instead of
-autotuning at startup.
+autotuning at startup. A deployment that uses FlashInfer's managed cache
+has no such file and stops as well.
 
 Switch: VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE=1 (off by default).
 Upstream: not proposed yet.
 Drop when: upstream can refuse to autotune on a cache miss.
 ---
- vllm/envs.py                                | 8 ++++++++
- vllm/model_executor/warmup/kernel_warmup.py | 6 ++++++
- 2 files changed, 14 insertions(+)
+ vllm/envs.py                                |  8 ++++++++
+ vllm/model_executor/warmup/kernel_warmup.py | 11 +++++++++++
+ 2 files changed, 19 insertions(+)
 
 diff --git a/vllm/envs.py b/vllm/envs.py
-index 320732b..0e3d4ff 100644
+index 320732b..78ffbb0 100644
 --- a/vllm/envs.py
 +++ b/vllm/envs.py
 @@ -231,6 +231,7 @@ if TYPE_CHECKING:
@@ -31,9 +32,9 @@ index 320732b..0e3d4ff 100644
              if v.strip()
          ]
      ),
-+    # Fail the start instead of autotuning when the FlashInfer autotune cache
-+    # file of this configuration is missing or was written for another
-+    # environment.
++    # Fail the start instead of autotuning when the per-rank FlashInfer
++    # autotune cache file of this configuration is missing or was written for
++    # another environment, or when the managed cache is used instead of it.
 +    "VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE": lambda: bool(
 +        int(os.getenv("VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE", "0"))
 +    ),
@@ -49,10 +50,22 @@ index 320732b..0e3d4ff 100644
          "VLLM_HTTP_MAX_REQUEST_BODY_SIZE",
          "VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS",
 diff --git a/vllm/model_executor/warmup/kernel_warmup.py b/vllm/model_executor/warmup/kernel_warmup.py
-index bfb04f2..4aed46f 100644
+index bfb04f2..13768df 100644
 --- a/vllm/model_executor/warmup/kernel_warmup.py
 +++ b/vllm/model_executor/warmup/kernel_warmup.py
-@@ -606,6 +606,12 @@ def flashinfer_autotune(runner: "GPUModelRunner", *, skip_attn: bool = False) ->
+@@ -582,6 +582,11 @@ def flashinfer_autotune(runner: "GPUModelRunner", *, skip_attn: bool = False) ->
+         autotune_kwargs["skip_ops"] = skip_ops
+ 
+     use_autotune_v2 = use_flashinfer_autotune_v2(runner)
++    if use_autotune_v2 and envs.VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE:
++        raise RuntimeError(
++            "VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE is set, but this deployment "
++            "uses FlashInfer's managed autotune cache, not a per-rank cache file."
++        )
+     cache_hit = False
+     if use_autotune_v2:
+         from flashinfer import autotune_v2, autotune_v2_reload
+@@ -606,6 +611,12 @@ def flashinfer_autotune(runner: "GPUModelRunner", *, skip_attn: bool = False) ->
              )
  
          cache_hit = _load_shared_autotune_cache(cache_path, tuner, tune_group)
