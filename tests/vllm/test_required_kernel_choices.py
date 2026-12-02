@@ -6,6 +6,7 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+import torch
 import vllm.envs
 import vllm.utils.flashinfer
 from vllm.distributed import parallel_state
@@ -16,6 +17,7 @@ import launch
 CHOICES_FILE = "autotune_configs_dp0_rank0.json"
 SHIPPING_MODEL = ["/tinfoil/models/x", "--served-model-name", "deepseek-v4-1-flash", "--tensor-parallel-size", "4"]
 OTHER_MODEL = ["/tinfoil/models/x", "--served-model-name", "gpt-oss-120b"]
+B200 = (10, 0)
 
 
 @pytest.fixture
@@ -76,6 +78,7 @@ def launch_with(monkeypatch, tmp_path):
         environment = {"HOME": str(tmp_path), **environment}
         monkeypatch.setattr(os, "environ", environment)
         monkeypatch.setattr(os, "execv", lambda path, command: None)
+        monkeypatch.setattr(torch.cuda, "get_device_capability", lambda: B200)
         monkeypatch.setattr(sys, "argv", ["launch.py", *arguments])
         launch.main()
         return environment

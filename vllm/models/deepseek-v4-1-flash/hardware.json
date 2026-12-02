@@ -1,0 +1,11 @@
+{
+  "defaults": [
+    {
+      "flag": "--compilation-config",
+      "by_gpu": {
+        "default": "{\"mode\":0,\"cudagraph_mode\":\"FULL_DECODE_ONLY\",\"pass_config\":{\"fuse_allreduce_rms\":false}}",
+        "10.0": "{\"mode\":0,\"cudagraph_mode\":\"FULL_AND_PIECEWISE\",\"prefill_cudagraph_capture_token_sizes\":[512,1024,2048,4096,8192],\"pass_config\":{\"fuse_allreduce_rms\":false}}"
+      }
+    }
+  ]
+}
