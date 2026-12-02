@@ -1,6 +1,7 @@
 """Check that a model that ships kernel choices fails a start that finds none, before anything is measured."""
 
 import contextlib
+import os
 import sys
 from types import SimpleNamespace
 
@@ -13,8 +14,8 @@ from vllm.model_executor.warmup import kernel_warmup
 import launch
 
 CHOICES_FILE = "autotune_configs_dp0_rank0.json"
-SHIPPING_MODEL = "deepseek-v4-1-flash"
-OTHER_MODEL = "gemma4-31b"
+SHIPPING_MODEL = ["/tinfoil/models/x", "--served-model-name", "deepseek-v4-1-flash", "--tensor-parallel-size", "4"]
+OTHER_MODEL = ["/tinfoil/models/x", "--served-model-name", "gpt-oss-120b"]
 
 
 @pytest.fixture
@@ -32,12 +33,19 @@ def start(monkeypatch, tmp_path):
     monkeypatch.setattr(parallel_state, "get_world_group", lambda: group)
     monkeypatch.setattr(parallel_state, "get_pp_group", lambda: group)
     monkeypatch.setattr(kernel_warmup, "_flashinfer_autotune_skip_ops", lambda runner: None)
-    monkeypatch.setattr(kernel_warmup, "use_flashinfer_autotune_v2", lambda runner: False)
+    monkeypatch.setattr(kernel_warmup, "use_flashinfer_autotune_v2", lambda runner: managed)
     monkeypatch.setattr(kernel_warmup, "resolve_rank_flashinfer_autotune_file", lambda runner: tmp_path / CHOICES_FILE)
     monkeypatch.setattr(kernel_warmup, "_run_flashinfer_autotune_dummy_runs", lambda runner, **_: measured.append(runner))
     monkeypatch.setattr(kernel_warmup, "replayssm_autotune_warmup", lambda runner: None)
 
-    return SimpleNamespace(run=lambda: kernel_warmup.flashinfer_autotune(runner), measured=measured)
+    managed = False
+
+    def run(managed_cache=False):
+        nonlocal managed
+        managed = managed_cache
+        kernel_warmup.flashinfer_autotune(runner)
+
+    return SimpleNamespace(run=run, measured=measured)
 
 
 def test_a_start_that_requires_its_choices_fails_without_measuring(start, monkeypatch, tmp_path):
@@ -47,13 +55,44 @@ def test_a_start_that_requires_its_choices_fails_without_measuring(start, monkey
     assert not start.measured
 
 
+def test_a_start_that_requires_its_choices_fails_where_no_choice_file_is_read(start, monkeypatch):
+    monkeypatch.setenv(launch.REQUIRE_KERNEL_CHOICES, "1")
+    with pytest.raises(RuntimeError, match=launch.REQUIRE_KERNEL_CHOICES):
+        start.run(managed_cache=True)
+    assert not start.measured
+
+
 def test_a_start_that_does_not_require_them_measures(start, monkeypatch):
     monkeypatch.delenv(launch.REQUIRE_KERNEL_CHOICES, raising=False)
     start.run()
     assert len(start.measured) == 1
 
 
-def test_the_launcher_requires_the_choices_of_a_model_that_ships_some():
+@pytest.fixture
+def launch_with(monkeypatch, tmp_path):
+    """Run the launcher on an environment of its own, up to where it would start the server; returns that environment."""
+
+    def run(arguments, **environment):
+        environment = {"HOME": str(tmp_path), **environment}
+        monkeypatch.setattr(os, "environ", environment)
+        monkeypatch.setattr(os, "execv", lambda path, command: None)
+        monkeypatch.setattr(sys, "argv", ["launch.py", *arguments])
+        launch.main()
+        return environment
+
+    return run
+
+
+def test_the_launcher_requires_the_choices_of_a_model_that_ships_some(launch_with, tmp_path):
     assert launch.REQUIRE_KERNEL_CHOICES in vllm.envs.environment_variables
-    assert launch.ships_kernel_choices(launch.MODELS_DIRECTORY / SHIPPING_MODEL)
-    assert not launch.ships_kernel_choices(launch.MODELS_DIRECTORY / OTHER_MODEL)
+    assert launch_with(SHIPPING_MODEL)[launch.REQUIRE_KERNEL_CHOICES] == "1"
+    assert list(tmp_path.rglob("*_rank3.json"))
+
+
+def test_the_launcher_keeps_what_the_config_says_about_requiring_them(launch_with):
+    environment = launch_with(SHIPPING_MODEL, **{launch.REQUIRE_KERNEL_CHOICES: "0"})
+    assert environment[launch.REQUIRE_KERNEL_CHOICES] == "0"
+
+
+def test_the_launcher_requires_nothing_of_a_model_that_ships_none(launch_with):
+    assert launch.REQUIRE_KERNEL_CHOICES not in launch_with(OTHER_MODEL)

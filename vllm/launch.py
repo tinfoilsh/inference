@@ -131,11 +131,6 @@ def seed_cache(source, target, ranks=1):
     return written, errors
 
 
-def ships_kernel_choices(directory):
-    """Whether the model ships kernel choices, so that a start that finds none for its configuration must fail."""
-    return (directory / CACHE_FILES / KERNEL_CHOICES).is_dir()
-
-
 def main():
     arguments = sys.argv[1:]
     command = [*SIDECAR_COMMAND, *arguments]
@@ -145,7 +140,8 @@ def main():
         print(f"launch: {len(written)} cache files copied from {directory / CACHE_FILES}", flush=True)
         for error in errors:
             print(f"launch: a cache file was not copied: {error}", flush=True)
-        if ships_kernel_choices(directory):
+        if (directory / CACHE_FILES / KERNEL_CHOICES).is_dir():
+            # A start that finds no kernel choices for its configuration fails, unless the config says otherwise.
             os.environ.setdefault(REQUIRE_KERNEL_CHOICES, "1")
     path = table_path(arguments)
     if path is not None:

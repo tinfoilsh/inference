@@ -1,9 +1,9 @@
 # deepseek-v4-1-flash
 
 `vllm-cache/` holds the kernel choices FlashInfer measured on four B300 for the two B300 configs of this
-model. `vllm/launch.py` copies it into vLLM's cache directory when the container starts and sets
-`VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE=1`: a start that finds no usable file for its GPU architecture and
-configuration hash fails instead of measuring.
+model. `vllm/launch.py` copies it into vLLM's cache directory when the container starts and, unless the config
+sets the variable, sets `VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE=1`: a start that finds no usable file for its GPU
+architecture and configuration hash fails instead of measuring.
 
 | Config | Configuration hash |
 | --- | --- |
