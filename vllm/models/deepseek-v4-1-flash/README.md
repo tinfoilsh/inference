@@ -21,8 +21,9 @@ the `fa25…` file until the config drops the flag.
 `model-configs/deepseek-v4-1-flash.json` is meant for four B300 or four B200: it asks for the machine the B200
 hosts give (32 CPUs, 512 GiB, a 448g container). That machine has been booted and put under load on both. On
 four B300 a first comparison with the larger machine the config asked for before (56 CPUs, 768 GiB) showed no
-difference beyond the scatter between runs; the comparison is being repeated. The choices are kept per GPU
-architecture. The throughput config is for B300 and keeps the larger machine.
+difference beyond the scatter between runs; the comparison is being repeated. The configuration hash is the
+same on both; the choices are kept per GPU architecture. The throughput config is for B300 and keeps the larger
+machine.
 
 To regenerate a file, start its config once with `VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE=0` in the container's
 environment and copy what the server writes under
