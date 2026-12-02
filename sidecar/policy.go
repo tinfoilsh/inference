@@ -31,7 +31,7 @@ const (
 	// Longest regular expression a request may carry, and how deeply its
 	// groups may nest.
 	maxPatternBytes   = 1024
-	maxPatternNesting = 16
+	maxPatternNesting = 64
 
 	inlineMediaScheme = "data:"
 
@@ -941,8 +941,8 @@ func boundNesting(pattern string) error {
 		switch character {
 		case '(', '[', '{':
 			depth++
-			if depth > maxPatternNesting {
-				return refuse(rulePatternNesting, "pattern nests deeper than %d levels", maxPatternNesting)
+			if depth > maxGrammarNesting {
+				return refuse(rulePatternNesting, "pattern nests deeper than %d levels", maxGrammarNesting)
 			}
 		case ')', ']', '}':
 			if depth > 0 {
