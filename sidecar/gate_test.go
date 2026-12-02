@@ -303,6 +303,30 @@ func TestTheGreetingMustBeComplete(t *testing.T) {
 	}
 }
 
+func TestOnlyAModelThatDoesNotGenerateTakesMoreRequestsOfAConnection(t *testing.T) {
+	for _, test := range []struct {
+		tasks []string
+		most  int
+	}{
+		{[]string{"embed"}, maxPoolingRequests},
+		{[]string{"classify", "token_classify"}, maxPoolingRequests},
+		{[]string{"generate"}, maxConnectionRequests},
+		{[]string{"transcription"}, maxConnectionRequests},
+		{[]string{"embed", "realtime"}, maxConnectionRequests},
+	} {
+		tasks := make([]packValue, len(test.tasks))
+		for index, task := range test.tasks {
+			tasks[index] = packText(task)
+		}
+		greeting := testGreeting()
+		setKey(&greeting, "supported_tasks", packList(tasks...))
+		limits, err := readLimits(greeting)
+		if err != nil || limits.connectionRequests() != test.most {
+			t.Errorf("tasks %v: %d requests, %v", test.tasks, limits.connectionRequests(), err)
+		}
+	}
+}
+
 func TestAFaultInTheRulesCostsOneConnection(t *testing.T) {
 	address, _ := fakeEngine(t)
 	handoffGate := newGate(address, newAdmissions())
