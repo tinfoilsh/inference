@@ -22,7 +22,7 @@
         "gemma-4-31b",
         "gemma-4-31b-assistant"
       ],
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:0449276872de04bcf7251a0677cffc72f47010171936da7373c01a1ac9b418e8",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a5026ae46f87bb01635a5b424dd7d417ddc9fb2f43e999643ecd40079fcc97fc",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -124,8 +124,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.6",
-          "commit": "3126f77addd34de8524bc58a4e17163152fab1ba"
+          "ref": "refs/tags/v0.1.8",
+          "commit": "fb1d3b0e9dce00023d75074c20930b03394ec1a2"
         }
       }
     }
