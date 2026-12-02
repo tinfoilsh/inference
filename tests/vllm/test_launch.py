@@ -102,13 +102,13 @@ def test_the_realtime_encoder_supports_the_backend_named_for_blackwell():
 
 
 def graph_settings(capability):
-    """The compilation config vLLM reads from what the launcher adds for deepseek-v4-1-flash on a GPU."""
-    from vllm.entrypoints.common.cli_args import make_arg_parser
-    from vllm.utils.argparse_utils import FlexibleArgumentParser
+    """The compilation config vLLM builds from what the launcher adds for deepseek-v4-1-flash on a GPU."""
+    from vllm.config import CompilationConfig
 
     added = launch.serving_command(DEEPSEEK_ARGUMENTS, DEEPSEEK_TABLE, capability)[len(BASE_COMMAND) + len(DEEPSEEK_ARGUMENTS):]
     assert added[0] == GRAPHS_FLAG and len(added) == 2
-    return added[1], make_arg_parser(FlexibleArgumentParser()).parse_args(added).compilation_config
+    # Built from the value itself: vLLM's argument parser needs a device, which the image build has not.
+    return added[1], CompilationConfig(**json.loads(added[1]))
 
 
 @pytest.mark.parametrize("capability", [HOPPER, B300])
