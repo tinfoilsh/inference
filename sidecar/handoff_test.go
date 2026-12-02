@@ -762,6 +762,8 @@ func TestRequestsFollowWhatVLLMsOwnRequestHandlingProduces(t *testing.T) {
 		{"a white space pattern", testLimits, "schema", constraint("whitespace_pattern", packText("[ \n]*")), ""},
 		{"a white space pattern where patterns are off", withoutRegex, "schema", constraint("whitespace_pattern", packText("[ \n]*")), "is switched off"},
 		{"a blank grammar", testLimits, "schema", constraint("grammar", packText(" \n")), "must not be blank"},
+		{"a grammar at its nesting bound", testLimits, "schema", constraint("grammar", packText("root ::= "+strings.Repeat("(", maxGrammarNesting)+`"a"`+strings.Repeat(")", maxGrammarNesting))), ""},
+		{"a grammar past its nesting bound", testLimits, "schema", constraint("grammar", packText("root ::= "+strings.Repeat("(", maxGrammarNesting+1)+`"a"`+strings.Repeat(")", maxGrammarNesting+1))), "pattern nests deeper"},
 		{"nothing to choose from", testLimits, "schema", constraint("choice", packList()), "must not be empty"},
 
 		{"scored tokens and their number", testLimits, "text", both(
