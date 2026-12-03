@@ -1,0 +1,347 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Wed, 2 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Replay recorded attention-metadata builds on the stock
+ DeepSeek-V4.1 decode
+
+With compilation_config.cudagraph_decode_attn_metadata the DeepSeek-V4.1
+model state records, at CUDA graph capture, the attention-metadata build
+of every uniform decode batch shape that a FULL decode graph serves, and
+replays it on the steps of that shape in place of the host build. It is
+the specialized decode's metadata_graphs with the stock forward and the
+FlashMLA backend's metadata builders, whose build of such a batch is the
+one of the builders recorded there. A step without a recording builds on
+the host as before and is counted by reason. The field is left out of
+the compile factors: the forward, its graphs and its kernels are the
+same with it.
+
+On this vLLM base upstream records these builds itself for the stock
+decode on SM80 and SM90 (DeepseekV41MetadataGraphModelState); that choice
+stays in front of this one.
+
+Switch: compilation_config.cudagraph_decode_attn_metadata (off by default).
+Upstream: the mechanism is upstream's, used there by decode_backend=latency_specialized and, on this base, on SM80 and SM90; this use (FlashMLA builders on SM100 and SM103) is not proposed yet.
+Drop when: upstream records these builds for the stock decode on SM100 and SM103.
+---
+ vllm/config/compilation.py                         |   7 +
+ vllm/models/deepseek_v41/nvidia/model.py           |   9 +
+ .../deepseek_v41/nvidia/recorded_attn_metadata.py  | 259 ++++++++++++++++++++
+ 3 files changed, 275 insertions(+)
+
+diff --git a/vllm/config/compilation.py b/vllm/config/compilation.py
+index 27d12b007d..41b43ea9f7 100644
+--- a/vllm/config/compilation.py
++++ b/vllm/config/compilation.py
+@@ -686,6 +686,11 @@ class CompilationConfig:
+     breakable PIECEWISE graphs; off under LoRA, prompt embeddings and non-first
+     PP ranks."""
+ 
++    cudagraph_decode_attn_metadata: bool = False
++    """Record the attention-metadata builds of FULL decode steps in CUDA graphs of
++    their own and replay them in place of the host builds (DeepSeek-V4.1 on the
++    FlashMLA sparse backend). Steps without a recording build on the host."""
++
+     decoder_replay_cudagraph_capture_sizes: list[int] = field(default_factory=list)
+     """Decoder replay CUDA graph sizes for YOCO models (e.g. DeepSeek-V4.1), at
+     most max_num_batched_tokens. If empty: the powers of two below
+@@ -1006,6 +1011,8 @@ class CompilationConfig:
+             "enabled_custom_ops",
+             "disabled_custom_ops",
+             "static_forward_context",
++            # Replays the same metadata builds; the forward graphs are unchanged.
++            "cudagraph_decode_attn_metadata",
+         }
+ 
+         return get_compile_factors(self, ignored_factors)
+diff --git a/vllm/models/deepseek_v41/nvidia/model.py b/vllm/models/deepseek_v41/nvidia/model.py
+index 238b5c8534..cf93931438 100644
+--- a/vllm/models/deepseek_v41/nvidia/model.py
++++ b/vllm/models/deepseek_v41/nvidia/model.py
+@@ -1895,6 +1895,9 @@ class DeepseekV41LLMForCausalLM(
+         self.specialized_decode: SpecializedDecode | None = None
+         # SM80 and SM90 record the metadata builds of FULL decode steps.
+         self.records_decode_metadata = records_decode_metadata(vllm_config)
++        self.record_decode_attn_metadata = (
++            vllm_config.compilation_config.cudagraph_decode_attn_metadata
++        )
+         expert_dtype = getattr(config, "expert_dtype", "fp4")
+         self.hf_to_vllm_mapper = _make_deepseek_v4_weights_mapper(
+             expert_dtype, _linear_scale_param_name(vllm_config, expert_dtype)
+@@ -1993,6 +1996,12 @@ class DeepseekV41LLMForCausalLM(
+             )
+ 
+             return DeepseekV41MetadataGraphModelState
++        if self.record_decode_attn_metadata:
++            from .recorded_attn_metadata import (
++                DeepseekV41RecordedAttnMetadataModelState,
++            )
++
++            return DeepseekV41RecordedAttnMetadataModelState
+         from .model_state import DeepseekV41ModelState
+ 
+         return DeepseekV41ModelState
+diff --git a/vllm/models/deepseek_v41/nvidia/recorded_attn_metadata.py b/vllm/models/deepseek_v41/nvidia/recorded_attn_metadata.py
+new file mode 100644
+index 0000000000..ac8282831a
+--- /dev/null
++++ b/vllm/models/deepseek_v41/nvidia/recorded_attn_metadata.py
+@@ -0,0 +1,259 @@
++# SPDX-License-Identifier: Apache-2.0
++# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++"""The stock DeepSeek-V4.1 model state with recorded attention-metadata builds.
++
++``DeepseekV41RecordedAttnMetadataModelState`` is ``DeepseekV41ModelState`` plus
++two parts of the specialized decode's model state
++(``specialized_decode/runtime/model_state.py``), without its executor:
++
++- CUDA graphs of the attention metadata builds of FULL decode steps
++  (``metadata_graphs``), recorded with the inner CUDA graphs and replayed in
++  place of the host build;
++- no replay-start upload for decode steps whose starts are known to be zero.
++
++The forward and its CUDA graphs are the stock ones. A step without a recorded
++build builds its metadata on the host, as the stock state does, and is counted.
++Enabled with ``compilation_config.cudagraph_decode_attn_metadata``.
++"""
++
++from collections import Counter
++from dataclasses import replace
++from typing import Any
++
++import numpy as np
++import torch
++from torch import nn
++
++from vllm.config import CUDAGraphMode, VllmConfig
++from vllm.logger import init_logger
++from vllm.models.deepseek_v41.compressor import CompressorMetadataBuilder
++from vllm.models.deepseek_v41.sparse_mla import DeepseekV4FlashMLAMetadataBuilder
++from vllm.v1.attention.backends.mla.sparse_indexer import (
++    DeepseekV41SparseIndexerMetadataBuilder,
++)
++from vllm.v1.kv_cache_interface import KVCacheConfig
++from vllm.v1.worker.gpu.block_table import BlockTables
++from vllm.v1.worker.gpu.input_batch import InputBatch, InputBuffers
++from vllm.v1.worker.gpu.mm.encoder_cache import EncoderCache
++from vllm.v1.worker.utils import AttentionGroup
++
++from .flashmla import DeepseekSparseSWAFlashMLAMetadataBuilder
++from .model_state import DeepseekV41ModelState
++from .specialized_decode.runtime.metadata_graphs import (
++    AttnMetadataCudaGraphs,
++    GraphKey,
++)
++
++logger = init_logger(__name__)
++
++# The FlashMLA backend's builders. Their build() of a uniform decode batch of
++# the target model is the one of the builders metadata_graphs records.
++_RECORDABLE_BUILDERS = frozenset(
++    {
++        CompressorMetadataBuilder,
++        DeepseekSparseSWAFlashMLAMetadataBuilder,
++        DeepseekV41SparseIndexerMetadataBuilder,
++        DeepseekV4FlashMLAMetadataBuilder,
++    }
++)
++# Attention-metadata builds between two log lines of their counts.
++_REPORT_BUILDS = 1 << 16
++
++
++def padded_decode_batch(
++    key: GraphKey, input_buffers: InputBuffers, max_model_len: int
++) -> InputBatch:
++    """A dummy uniform decode batch padded like a runtime step of ``key``, as
++    in ``specialized_decode/runtime/model_state.py`` (not imported: that module
++    loads the executor)."""
++    num_reqs, num_reqs_padded, num_tokens, num_tokens_padded = key
++    input_batch = InputBatch.make_dummy(num_reqs, num_tokens, input_buffers)
++    # The padded requests are empty.
++    query_start_loc_np = np.full(num_reqs_padded + 1, num_tokens, dtype=np.int32)
++    query_start_loc_np[: num_reqs + 1] = input_batch.query_start_loc_np
++    return replace(
++        input_batch,
++        num_reqs_after_padding=num_reqs_padded,
++        num_tokens_after_padding=num_tokens_padded,
++        query_start_loc=input_buffers.query_start_loc[: num_reqs_padded + 1],
++        query_start_loc_np=query_start_loc_np,
++        seq_lens=input_buffers.seq_lens[:num_reqs_padded],
++        seq_lens_cpu_upper_bound=torch.full(
++            (num_reqs_padded,), max_model_len, dtype=torch.int32
++        ),
++        input_ids=input_buffers.input_ids[:num_tokens_padded],
++        positions=input_buffers.positions[:num_tokens_padded],
++        is_padding=input_buffers.is_padding[:num_tokens_padded],
++    )
++
++
++class FlashMLAAttnMetadataCudaGraphs(AttnMetadataCudaGraphs):
++    """``AttnMetadataCudaGraphs`` for the FlashMLA backend's builders."""
++
++    def can_record(self, attn_groups: list[list[AttentionGroup]]) -> bool:
++        if self._recordable is None:
++            # A micro-batch builds on a metadata builder of its own.
++            self._recordable = not (
++                self._vllm_config.parallel_config.use_ubatching
++            ) and all(
++                type(group.get_metadata_builder()) in _RECORDABLE_BUILDERS
++                for groups in attn_groups
++                for group in groups
++            )
++        return self._recordable
++
++    def replay(self, key: GraphKey) -> dict[str, Any] | None:
++        entry = self._graphs.get(key)
++        if entry is None:
++            return None
++        graph, attn_metadata = entry
++        graph.replay()
++        return attn_metadata
++
++
++class DeepseekV41RecordedAttnMetadataModelState(DeepseekV41ModelState):
++    def __init__(
++        self,
++        vllm_config: VllmConfig,
++        model: nn.Module,
++        encoder_cache: EncoderCache | None,
++        device: torch.device,
++    ):
++        super().__init__(vllm_config, model, encoder_cache, device)
++        self.graphs = FlashMLAAttnMetadataCudaGraphs(
++            vllm_config,
++            vllm_config.num_speculative_tokens + self.num_new_sampled_tokens_per_step,
++        )
++        # Leading rows of _replay_start known to hold zeros.
++        self._zero_replay_starts = 0
++        # The key whose metadata build capture_inner_cudagraphs records.
++        self._recording: GraphKey | None = None
++        # The attention groups the recordings build: the runner's own. Other
++        # callers (a speculator building on its draft's groups) build on the host.
++        self._recorded_groups: list[list[AttentionGroup]] | None = None
++        # Attention-metadata builds of real steps: replayed recordings
++        # ("recorded") and host builds by reason.
++        self.builds: Counter[str] = Counter()
++
++    def initialize_kv_cache(
++        self, kv_cache_config: KVCacheConfig, block_tables: BlockTables
++    ) -> None:
++        super().initialize_kv_cache(kv_cache_config, block_tables)
++        # Memory profiling's recordings wrote the builders of its KV cache.
++        self.graphs.release()
++        self._recorded_groups = None
++
++    def _upload_replay_start(self, values: np.ndarray, num_reqs: int) -> torch.Tensor:
++        # Decode steps upload only zeros; the capture's zeroing is the only
++        # other writer, and it writes zeros.
++        has_replay = bool(values.any())
++        if has_replay or num_reqs > self._zero_replay_starts:
++            super()._upload_replay_start(values, num_reqs)
++            self._zero_replay_starts = 0 if has_replay else num_reqs
++        return self._replay_start[:num_reqs]
++
++    def _replay_recorded(
++        self,
++        input_batch: InputBatch,
++        cudagraph_mode: CUDAGraphMode,
++        attn_groups: list[list[AttentionGroup]],
++        ubatch_idx: int,
++    ) -> tuple[dict[str, Any] | None, str]:
++        """Replay the recorded build of this step: its metadata, or None for a
++        step without one, and what to count the step as."""
++        if ubatch_idx != 0 or attn_groups is not self._recorded_groups:
++            return None, "host: attention groups without recordings"
++        if cudagraph_mode != CUDAGraphMode.FULL:
++            return None, f"host: {cudagraph_mode.name} step"
++        if input_batch.has_prefill:
++            return None, "host: FULL step with a prefill row"
++        key = self.graphs.key(input_batch, cudagraph_mode)
++        if key is None:
++            return None, "host: FULL step without uniform query lengths"
++        attn_metadata = self.graphs.replay(key)
++        if attn_metadata is None:
++            return None, "host: FULL step of a shape not recorded"
++        return attn_metadata, "recorded"
++
++    def _build_attn_metadata(
++        self,
++        input_batch: InputBatch,
++        cudagraph_mode: CUDAGraphMode,
++        block_tables: tuple[torch.Tensor, ...],
++        slot_mappings: torch.Tensor,
++        attn_groups: list[list[AttentionGroup]],
++        kv_cache_config: KVCacheConfig,
++        for_capture: bool = False,
++        ubatch_idx: int = 0,
++        **kwargs: Any,
++    ) -> dict[str, Any]:
++        build = super()._build_attn_metadata
++        if self._recording is not None:
++            return self.graphs.capture(
++                self._recording,
++                attn_groups,
++                block_tables,
++                lambda groups: build(
++                    input_batch,
++                    cudagraph_mode,
++                    block_tables,
++                    slot_mappings,
++                    groups,
++                    kv_cache_config,
++                    **kwargs,
++                ),
++            )
++        if not for_capture:
++            attn_metadata, outcome = self._replay_recorded(
++                input_batch, cudagraph_mode, attn_groups, ubatch_idx
++            )
++            self.builds[outcome] += 1
++            if self.builds.total() % _REPORT_BUILDS == 0:
++                logger.info("Attention-metadata builds: %s.", dict(self.builds))
++            if attn_metadata is not None:
++                return attn_metadata
++        return build(
++            input_batch,
++            cudagraph_mode,
++            block_tables,
++            slot_mappings,
++            attn_groups,
++            kv_cache_config,
++            for_capture=for_capture,
++            ubatch_idx=ubatch_idx,
++            **kwargs,
++        )
++
++    def capture_inner_cudagraphs(
++        self,
++        input_buffers: InputBuffers,
++        block_tables: BlockTables,
++        attn_groups: list[list[AttentionGroup]],
++        kv_cache_config: KVCacheConfig,
++        stream: torch.cuda.Stream | None = None,
++    ) -> None:
++        # Record the metadata build of every decode step the FULL decode graphs
++        # serve, on dummy batches of that step's shape.
++        self.graphs.release()
++        keys = self.graphs.capture_keys() if self.graphs.can_record(attn_groups) else []
++        self._recorded_groups = attn_groups if keys else None
++        for key in keys:
++            self._recording = key
++            try:
++                self.prepare_attn(
++                    padded_decode_batch(key, input_buffers, self.max_model_len),
++                    CUDAGraphMode.FULL,
++                    block_tables.get_dummy_block_tables(key[1]),
++                    block_tables.get_dummy_slot_mappings(key[3]),
++                    attn_groups,
++                    kv_cache_config,
++                )
++            finally:
++                self._recording = None
++        logger.info(
++            "Recorded the attention-metadata builds of %d decode step shapes.",
++            len(keys),
++        )
++        super().capture_inner_cudagraphs(
++            input_buffers, block_tables, attn_groups, kv_cache_config, stream
++        )
