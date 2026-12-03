@@ -84,6 +84,9 @@
           "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:False"
         },
         {
+          "PYTORCH_ALLOC_CONF": "expandable_segments:False"
+        },
+        {
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
@@ -118,7 +121,9 @@
         "--tensor-parallel-size",
         "8",
         "--decode-context-parallel-size",
-        "1",
+        "8",
+        "--dcp-comm-backend",
+        "a2a",
         "--load-format",
         "fastsafetensors",
         "--kv-cache-dtype",
