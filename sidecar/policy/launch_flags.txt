@@ -30,6 +30,7 @@ mm-encoder-tp-mode
 override-generation-config
 pooler-config
 port
+reasoning-effort-map
 reasoning-parser
 scheduling-policy
 seed

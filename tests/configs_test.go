@@ -247,9 +247,105 @@ func checkModelServer(t *testing.T, container tinfoilconfig.Container, environme
 	if err := policy.CheckServedModel(routes, policy.FlagValue(command, policy.ServedModelFlag)); err != nil {
 		t.Errorf("%s: %v", container.Name, err)
 	}
+	if err := checkEffortMap(command); err != nil {
+		t.Errorf("%s: %v", container.Name, err)
+	}
 	for gpu, defaults := range hardwareDefaults(t, container.Command) {
 		if err := policy.CheckLaunch(append(command, defaults...), environment); err != nil {
 			t.Errorf("%s with the defaults for GPU %s: %v", container.Name, gpu, err)
+		}
+	}
+}
+
+const effortMapFlag = "reasoning-effort-map"
+
+// requestEfforts are the reasoning efforts a request may name.
+var requestEfforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+
+// servedEfforts lists, by served name, the efforts a model serves as asked;
+// a model not listed serves every request effort. A listed model's effort map
+// must send every request effort to one of its own.
+var servedEfforts = map[string][]string{
+	"deepseek-v4-1-flash": {"none", "low", "high", "xhigh", "max"},
+	"kimi-k3-1-pro":       {"none", "low", "medium", "high", "max"},
+	// The template reads any other effort, none included, as max.
+	"glm-5-3":                {"low", "high", "max"},
+	"gpt-oss-120b":           {"low", "medium", "high"},
+	"gpt-oss-safeguard-120b": {"low", "medium", "high"},
+}
+
+// checkEffortMap reports a reasoning effort map that leaves a request effort
+// on one the model does not serve.
+func checkEffortMap(command []string) error {
+	set := false
+	for _, argument := range command {
+		name, _, _ := strings.Cut(strings.TrimPrefix(argument, "--"), "=")
+		name = strings.ReplaceAll(name, "_", "-")
+		if name == effortMapFlag {
+			set = true
+		} else if strings.HasPrefix(name, effortMapFlag+".") {
+			return fmt.Errorf("give --%s as one JSON object, so the whole map is checked", effortMapFlag)
+		}
+	}
+	if !set {
+		return nil
+	}
+	value := policy.FlagValue(command, effortMapFlag)
+	model := policy.FlagValue(command, policy.ServedModelFlag)
+	served, listed := servedEfforts[model]
+	if !listed {
+		return fmt.Errorf("--%s is set for %q, which serves every effort as asked", effortMapFlag, model)
+	}
+	var effortMap map[string]string
+	if err := json.Unmarshal([]byte(value), &effortMap); err != nil {
+		return fmt.Errorf("--%s must be a JSON object of efforts: %w", effortMapFlag, err)
+	}
+	for from := range effortMap {
+		if !slices.Contains(requestEfforts, from) {
+			return fmt.Errorf("--%s maps %q, which is not a request effort", effortMapFlag, from)
+		}
+		if slices.Contains(served, from) {
+			return fmt.Errorf("--%s maps %q, which %s serves as asked", effortMapFlag, from, model)
+		}
+	}
+	for _, effort := range requestEfforts {
+		if sent := cmp.Or(effortMap[effort], effort); !slices.Contains(served, sent) {
+			return fmt.Errorf("--%s sends %q to %q, which %s does not serve (it serves %v)", effortMapFlag, effort, sent, model, served)
+		}
+	}
+	return nil
+}
+
+func TestEffortMapsSendEveryEffortToAServedOne(t *testing.T) {
+	serving := func(model, effortMap string) []string {
+		return []string{"vllm", "serve", "/tinfoil/model", "--" + policy.ServedModelFlag, model, "--" + effortMapFlag, effortMap}
+	}
+	admitted := [][]string{
+		serving("deepseek-v4-1-flash", `{"minimal":"low","medium":"high"}`),
+		serving("kimi-k3-1-pro", `{"minimal":"low","xhigh":"max"}`),
+		serving("glm-5-3", `{"none":"low","minimal":"low","medium":"high","xhigh":"max"}`),
+		serving("gpt-oss-120b", `{"none":"low","minimal":"low","xhigh":"high","max":"high"}`),
+		{"vllm", "serve", "/tinfoil/model", "--" + policy.ServedModelFlag, "llama3-3-70b"},
+	}
+	for _, command := range admitted {
+		if err := checkEffortMap(command); err != nil {
+			t.Errorf("%q refused: %v", strings.Join(command, " "), err)
+		}
+	}
+	refused := map[string][]string{
+		"an effort left unserved":       serving("deepseek-v4-1-flash", `{"minimal":"low"}`),
+		"an effort sent to an unserved": serving("deepseek-v4-1-flash", `{"minimal":"low","medium":"medium"}`),
+		"a served effort remapped":      serving("deepseek-v4-1-flash", `{"minimal":"low","medium":"high","high":"max"}`),
+		"a key that is not an effort":   serving("gpt-oss-120b", `{"none":"low","minimal":"low","xhigh":"high","max":"high","off":"low"}`),
+		"a model not listed":            serving("inkling-2-small", `{"minimal":"low"}`),
+		"a map that is not an object":   serving("glm-5-3", `["low"]`),
+		"a map with no value":           serving("glm-5-3", ""),
+		"a map given key by key": {"vllm", "serve", "/tinfoil/model", "--" + policy.ServedModelFlag, "deepseek-v4-1-flash",
+			"--" + effortMapFlag + ".minimal=low", "--" + effortMapFlag + ".medium=high"},
+	}
+	for name, command := range refused {
+		if checkEffortMap(command) == nil {
+			t.Errorf("%s: %q was admitted", name, strings.Join(command, " "))
 		}
 	}
 }
