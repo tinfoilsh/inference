@@ -15,9 +15,13 @@ the host as before and is counted by reason. The field is left out of
 the compile factors: the forward, its graphs and its kernels are the
 same with it.
 
+On this vLLM base upstream records these builds itself for the stock
+decode on SM80 and SM90 (DeepseekV41MetadataGraphModelState); that choice
+stays in front of this one.
+
 Switch: compilation_config.cudagraph_decode_attn_metadata (off by default).
-Upstream: the mechanism is upstream's, used there by decode_backend=latency_specialized only; this use is not proposed yet.
-Drop when: upstream records these builds for the stock decode.
+Upstream: the mechanism is upstream's, used there by decode_backend=latency_specialized and, on this base, on SM80 and SM90; this use (FlashMLA builders on SM100 and SM103) is not proposed yet.
+Drop when: upstream records these builds for the stock decode on SM100 and SM103.
 ---
  vllm/config/compilation.py                         |   7 +
  vllm/models/deepseek_v41/nvidia/model.py           |   9 +
@@ -25,10 +29,10 @@ Drop when: upstream records these builds for the stock decode.
  3 files changed, 275 insertions(+)
 
 diff --git a/vllm/config/compilation.py b/vllm/config/compilation.py
-index e11f3bd..695cf38 100644
+index 27d12b007d..41b43ea9f7 100644
 --- a/vllm/config/compilation.py
 +++ b/vllm/config/compilation.py
-@@ -651,6 +651,11 @@ class CompilationConfig:
+@@ -686,6 +686,11 @@ class CompilationConfig:
      breakable PIECEWISE graphs; off under LoRA, prompt embeddings and non-first
      PP ranks."""
  
@@ -39,8 +43,8 @@ index e11f3bd..695cf38 100644
 +
      decoder_replay_cudagraph_capture_sizes: list[int] = field(default_factory=list)
      """Decoder replay CUDA graph sizes for YOCO models (e.g. DeepSeek-V4.1), at
-     most max_num_batched_tokens. If empty: multiples of sliding_window up to
-@@ -967,6 +972,8 @@ class CompilationConfig:
+     most max_num_batched_tokens. If empty: the powers of two below
+@@ -1006,6 +1011,8 @@ class CompilationConfig:
              "enabled_custom_ops",
              "disabled_custom_ops",
              "static_forward_context",
@@ -50,23 +54,23 @@ index e11f3bd..695cf38 100644
  
          return get_compile_factors(self, ignored_factors)
 diff --git a/vllm/models/deepseek_v41/nvidia/model.py b/vllm/models/deepseek_v41/nvidia/model.py
-index 6d190ff..4fad842 100644
+index 238b5c8534..cf93931438 100644
 --- a/vllm/models/deepseek_v41/nvidia/model.py
 +++ b/vllm/models/deepseek_v41/nvidia/model.py
-@@ -1637,6 +1637,9 @@ class DeepseekV41LLMForCausalLM(
-         # by the model state once the weights are loaded.
-         self.specialized_decode_config = specialized_decode_config(vllm_config)
+@@ -1895,6 +1895,9 @@ class DeepseekV41LLMForCausalLM(
          self.specialized_decode: SpecializedDecode | None = None
+         # SM80 and SM90 record the metadata builds of FULL decode steps.
+         self.records_decode_metadata = records_decode_metadata(vllm_config)
 +        self.record_decode_attn_metadata = (
 +            vllm_config.compilation_config.cudagraph_decode_attn_metadata
 +        )
          expert_dtype = getattr(config, "expert_dtype", "fp4")
          self.hf_to_vllm_mapper = _make_deepseek_v4_weights_mapper(
              expert_dtype, _linear_scale_param_name(vllm_config, expert_dtype)
-@@ -1715,6 +1718,12 @@ class DeepseekV41LLMForCausalLM(
+@@ -1993,6 +1996,12 @@ class DeepseekV41LLMForCausalLM(
              )
  
-             return DeepseekV41SpecializedDecodeModelState
+             return DeepseekV41MetadataGraphModelState
 +        if self.record_decode_attn_metadata:
 +            from .recorded_attn_metadata import (
 +                DeepseekV41RecordedAttnMetadataModelState,
@@ -78,7 +82,7 @@ index 6d190ff..4fad842 100644
          return DeepseekV41ModelState
 diff --git a/vllm/models/deepseek_v41/nvidia/recorded_attn_metadata.py b/vllm/models/deepseek_v41/nvidia/recorded_attn_metadata.py
 new file mode 100644
-index 0000000..ac82828
+index 0000000000..ac8282831a
 --- /dev/null
 +++ b/vllm/models/deepseek_v41/nvidia/recorded_attn_metadata.py
 @@ -0,0 +1,259 @@
