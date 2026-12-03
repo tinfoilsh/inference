@@ -148,6 +148,8 @@
         "priority",
         "--allowed-media-domains",
         "disabled.invalid",
+        "--gpu-memory-utilization",
+        "0.95",
         "--max-model-len",
         "1048576",
         "--max-num-seqs",
