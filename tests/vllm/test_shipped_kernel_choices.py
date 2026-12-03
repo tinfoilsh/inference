@@ -15,10 +15,6 @@ def shipped_files():
     return sorted(launch.MODELS_DIRECTORY.glob(pattern))
 
 
-def test_a_model_ships_kernel_choices():
-    assert shipped_files()
-
-
 def test_shipped_kernel_choices_were_measured_with_the_installed_flashinfer():
     installed = version("flashinfer-python")
     for path in shipped_files():

@@ -11,20 +11,20 @@ Switch: --hf-overrides '{"moe_router_batch_invariant": true}' (off by default).
 Upstream: related to vllm-project/vllm#59985; not proposed yet.
 Drop when: upstream routes glm_moe_dsa in FP32 for every batch size.
 ---
- .../layers/fused_moe/router/gate_linear.py         | 24 ++++++++++++++++++++-
+ .../layers/fused_moe/router/gate_linear.py         | 24 +++++++++++++++++++++-
  vllm/model_executor/models/deepseek_v2.py          |  1 +
  2 files changed, 24 insertions(+), 1 deletion(-)
 
 diff --git a/vllm/model_executor/layers/fused_moe/router/gate_linear.py b/vllm/model_executor/layers/fused_moe/router/gate_linear.py
-index cadb648..7123df6 100644
+index ffac461506..41a04495dd 100644
 --- a/vllm/model_executor/layers/fused_moe/router/gate_linear.py
 +++ b/vllm/model_executor/layers/fused_moe/router/gate_linear.py
 @@ -48,6 +48,11 @@ class GateLinear(ReplicatedLinear):
  
-     ``VLLM_BATCH_INVARIANT`` also disables tiers 1-5: they pick kernels and
+     `VLLM_BATCH_INVARIANT` also disables tiers 1-5: they pick kernels and
      split-K from the token count and skip the batch-invariant linear path.
 +
-+    ``batch_invariant=True`` makes this one gate batch invariant without the
++    `batch_invariant=True` makes this one gate batch invariant without the
 +    global mode: its weight is kept in fp32 and every batch size goes through
 +    the batch-invariant fp32 matmul, so the experts a token is routed to do
 +    not depend on the other rows of the batch.
@@ -48,17 +48,17 @@ index cadb648..7123df6 100644
 +
          is_hopper = current_platform.is_device_capability((9, 0))
          is_blackwell = current_platform.is_device_capability_family(100)
-         is_gfx950 = False
+         cdna_version = 0
 @@ -83,7 +98,7 @@ class GateLinear(ReplicatedLinear):
-             from vllm.platforms.rocm import on_gfx950
+             from vllm.platforms.rocm import get_cdna_version
  
-             is_gfx950 = on_gfx950()
+             cdna_version = get_cdna_version()
 -        batch_invariant = envs.VLLM_BATCH_INVARIANT
 +        batch_invariant = envs.VLLM_BATCH_INVARIANT or batch_invariant
          can_use_specialized_kernels = (
              current_platform.is_cuda()
              and (is_hopper or is_blackwell)
-@@ -301,6 +316,13 @@ class GateLinear(ReplicatedLinear):
+@@ -302,6 +317,13 @@ class GateLinear(ReplicatedLinear):
      def forward(
          self, x: torch.Tensor
      ) -> torch.Tensor | tuple[torch.Tensor, Parameter | None]:
@@ -73,10 +73,10 @@ index cadb648..7123df6 100644
          # any dims w/ K divisible by 8)
          if (
 diff --git a/vllm/model_executor/models/deepseek_v2.py b/vllm/model_executor/models/deepseek_v2.py
-index c3befbc..6e9234a 100644
+index 6e7eac1f04..9fe1e52da5 100644
 --- a/vllm/model_executor/models/deepseek_v2.py
 +++ b/vllm/model_executor/models/deepseek_v2.py
-@@ -322,6 +322,7 @@ class DeepseekV2MoE(nn.Module):
+@@ -325,6 +325,7 @@ class DeepseekV2MoE(nn.Module):
              config.hidden_size,
              config.n_routed_experts,
              out_dtype=self.router_dtype,

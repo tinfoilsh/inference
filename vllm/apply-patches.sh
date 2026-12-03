@@ -14,9 +14,9 @@ for patch in "$patches"/*.patch; do
     roots="$(sed -n 's|^+++ b/\([^/]*\)/.*|\1|p; s|^--- a/\([^/]*\)/.*|\1|p' "$patch" | sort -u)"
     case "$roots" in
         vllm | flashinfer) directory="$(dirname "$package")" ;;
-        examples) directory=/vllm-workspace ;;
+        examples | csrc) directory=/vllm-workspace ;;
         *)
-            echo "$patch must touch only one of vllm/, flashinfer/ or examples/" >&2
+            echo "$patch must touch only one of vllm/, flashinfer/, examples/ or csrc/" >&2
             exit 1
             ;;
     esac

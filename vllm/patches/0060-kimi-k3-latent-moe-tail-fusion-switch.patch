@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Thu, 26 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Add a switch for the fused tail of Kimi K3's latent MoE
+
+VLLM_KIMI_K3_LATENT_MOE_TAIL_FUSION=0 selects the default path of Kimi K3's
+latent MoE instead of the fused tail, for deployments whose TP ranks cannot
+share its workspace. The manual normalization takes FlashInfer's fused
+all-reduce only when VLLM_ALLREDUCE_USE_FLASHINFER allows it.
+
+Switch: VLLM_KIMI_K3_LATENT_MOE_TAIL_FUSION=0; the fused tail stays the default.
+Upstream: not proposed yet.
+Drop when: upstream falls back on its own where the workspace cannot be shared.
+---
+ vllm/envs.py                                    | 7 +++++++
+ vllm/models/kimi_k3/nvidia/latent_moe_runner.py | 8 ++++++--
+ 2 files changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/vllm/envs.py b/vllm/envs.py
+index fc86863..498888c 100644
+--- a/vllm/envs.py
++++ b/vllm/envs.py
+@@ -229,6 +229,7 @@ if TYPE_CHECKING:
+     VLLM_KIMI_K3_SHARD_SP_SHARED_EXPERT: bool = False
+     VLLM_KIMI_K3_AUX_ATTN_RES_STREAM: bool = False
+     VLLM_KIMI_K3_GEMM_AR: bool = True
++    VLLM_KIMI_K3_LATENT_MOE_TAIL_FUSION: bool = True
+     VLLM_ENABLE_GEMM_RS: bool = False
+     VLLM_BLOCKSCALE_FP8_GEMM_FLASHINFER: bool = True
+     VLLM_USE_FLASHINFER_MOE_INT4: bool = False
+@@ -1788,6 +1789,12 @@ environment_variables: dict[str, Callable[[], Any]] = {
+     # Use the SM100 BF16 GEMM-AR kernel for eligible Kimi-K3 row-parallel
+     # attention projections. All TP ranks must belong to one NVLink domain.
+     "VLLM_KIMI_K3_GEMM_AR": lambda: bool(int(os.getenv("VLLM_KIMI_K3_GEMM_AR", "1"))),
++    # Whether Kimi K3's latent MoE may take its fused tail, whose kernels
++    # write through a workspace the TP ranks share. Set to 0 where the ranks
++    # cannot share one, such as under confidential computing.
++    "VLLM_KIMI_K3_LATENT_MOE_TAIL_FUSION": lambda: bool(
++        int(os.getenv("VLLM_KIMI_K3_LATENT_MOE_TAIL_FUSION", "1"))
++    ),
+     # Fuse eligible sequence-parallel row-parallel projections with their TP
+     # reduce-scatter using the SM100 BF16/MXFP8 GEMM-RS kernel (Kimi-K3
+     # attention/shared-expert projections, DeepSeek-V4.1 ``wo_b``). All TP
+diff --git a/vllm/models/kimi_k3/nvidia/latent_moe_runner.py b/vllm/models/kimi_k3/nvidia/latent_moe_runner.py
+index 724bfcb..88ca228 100644
+--- a/vllm/models/kimi_k3/nvidia/latent_moe_runner.py
++++ b/vllm/models/kimi_k3/nvidia/latent_moe_runner.py
+@@ -79,7 +79,8 @@ class LatentMoERunner(MoERunner):
+         # SM100 NVIDIA device; the runner falls back to the default latent
+         # MoE path everywhere else.
+         self.enable_k3_latent_moe_tail_fusion = (
+-            current_platform.is_cuda()
++            envs.VLLM_KIMI_K3_LATENT_MOE_TAIL_FUSION
++            and current_platform.is_cuda()
+             and current_platform.is_device_capability_family(100)
+         )
+         # Overlap the shared-expert all-reduce with the tier-1 up-projection.
+@@ -410,7 +411,10 @@ class LatentMoERunner(MoERunner):
+         if self.moe_config.tp_size == 1:
+             return norm(hidden_states)
+ 
+-        if flashinfer_trtllm_fused_allreduce_norm is not None:
++        if (
++            envs.VLLM_ALLREDUCE_USE_FLASHINFER
++            and flashinfer_trtllm_fused_allreduce_norm is not None
++        ):
+             ok, max_token_num = _can_use_flashinfer(
+                 hidden_states, self.moe_config.tp_size
+             )

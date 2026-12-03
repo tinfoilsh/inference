@@ -2,10 +2,10 @@
 #
 # The serving stack on vLLM's CPU image, for the end-to-end tests. It is
 # built by `docker buildx bake e2e` and never published.
-ARG VLLM_CPU_IMAGE=vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4
+ARG VLLM_CPU_IMAGE=vllm/vllm-openai-cpu:nightly-f2f9edcac30d128bc090a3c032e4ba125716a641@sha256:283f7b07dc34e8508b7d9e69949668715178660bd159d10ed5c5688782936478
 FROM ${VLLM_CPU_IMAGE}
 
-ARG VLLM_VERSION=0.34.0
+ARG VLLM_VERSION=0.34.0rc1.dev1235
 RUN python3 -c "import vllm; assert vllm.__version__.split('+')[0] == '${VLLM_VERSION}', vllm.__version__"
 
 RUN apt-get update && apt-get install --yes --no-install-recommends patch && rm -rf /var/lib/apt/lists/*

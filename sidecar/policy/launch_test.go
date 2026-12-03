@@ -90,7 +90,7 @@ func TestLaunchRefusesCommands(t *testing.T) {
 		"abbreviation of another":                serve("--trust-remote"),
 		"underscore spelling":                    serve("--trust_remote_code"),
 		"value form":                             serve("--middleware=evil.module"),
-		"dotted key path":                        serve("--attention-config.backend", "TRITON_ATTN"),
+		"dotted key path":                        serve("--kv-transfer-config.kv_connector", "NixlConnector"),
 		"config file":                            serve("--config", "/tmp/args.yaml"),
 		"short flag":                             serve("-tp", "2"),
 		"bare dashes":                            serve("--"),

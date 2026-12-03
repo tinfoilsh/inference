@@ -9,14 +9,14 @@ renumbered query ranges in fresh host memory instead of one kept buffer.
 Upstream's change to mla/indexer.py, without its GPU test.
 
 Switch: none; it applies to sparse MLA models served with tensor parallelism.
-Upstream: vllm-project/vllm#66052, merged 2026-11-24 (12eb1d4eec), after v0.34.0.
+Upstream: vllm-project/vllm#66052, merged 2026-11-24 (12eb1d4eec), after this branch's base commit.
 Drop when: the base image contains that commit.
 ---
  vllm/v1/attention/backends/mla/indexer.py | 52 +++++++++++++-----------------
  1 file changed, 22 insertions(+), 30 deletions(-)
 
 diff --git a/vllm/v1/attention/backends/mla/indexer.py b/vllm/v1/attention/backends/mla/indexer.py
-index 17038da..e612d51 100644
+index e417129400..47d1d49024 100644
 --- a/vllm/v1/attention/backends/mla/indexer.py
 +++ b/vllm/v1/attention/backends/mla/indexer.py
 @@ -48,14 +48,13 @@ from vllm.v1.attention.backends.utils import (
@@ -35,7 +35,7 @@ index 17038da..e612d51 100644
  
  logger = init_logger(__name__)
  
-@@ -969,6 +968,24 @@ def _use_flattening(vllm_config: VllmConfig) -> bool:
+@@ -978,6 +977,24 @@ def _use_flattening(vllm_config: VllmConfig) -> bool:
      )
  
  
@@ -60,8 +60,8 @@ index 17038da..e612d51 100644
  class DeepseekV32IndexerMetadataBuilder(AttentionMetadataBuilder):
      # The indexer opts out of the shared reorder-threshold vote (see __init__),
      # so this is None; its own split uses self.decode_threshold.
-@@ -1000,15 +1017,6 @@ class DeepseekV32IndexerMetadataBuilder(AttentionMetadataBuilder):
-         self.use_shardq = any(
+@@ -1011,15 +1028,6 @@ class DeepseekV32IndexerMetadataBuilder(AttentionMetadataBuilder):
+         self.use_shardq = self.dcp_world_size == 1 and any(
              getattr(layers.get(name), "use_shardq", False) for name in self.layer_names
          )
 -        if self.use_shardq:
@@ -76,7 +76,7 @@ index 17038da..e612d51 100644
          # KV compression (DeepseekV4). Default to 1 for no compression.
          self.compress_ratio = 1
          if isinstance(self.kv_cache_spec, MLAAttentionSpec):
-@@ -1557,18 +1565,8 @@ class DeepseekV32IndexerMetadataBuilder(AttentionMetadataBuilder):
+@@ -1593,18 +1601,8 @@ class DeepseekV32IndexerMetadataBuilder(AttentionMetadataBuilder):
                  # Every rank scores every decode token in place, then its own
                  # tokens compactly, in the order the token-sharded attention
                  # reads them.
@@ -97,7 +97,7 @@ index 17038da..e612d51 100644
                  )
                  # Chunk only these tokens, each at its position, and renumber
                  # the requests' query ranges (the decodes' stay put).
-@@ -1580,13 +1578,7 @@ class DeepseekV32IndexerMetadataBuilder(AttentionMetadataBuilder):
+@@ -1616,13 +1614,7 @@ class DeepseekV32IndexerMetadataBuilder(AttentionMetadataBuilder):
                      + seq_lens[token_to_req]
                      - query_start_loc[token_to_req + 1]
                  )

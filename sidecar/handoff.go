@@ -48,7 +48,7 @@ const (
 	engineAllowedTokens = 1024
 	engineBiasedTokens  = 1024
 	engineStopTokens    = 128
-	engineScoredTokens  = 128
+	engineScoredTokens  = 256
 )
 
 // digestSlots bounds how many blocks are digested at once, across requests.
@@ -891,12 +891,14 @@ var samplingFields = map[string]fieldCheck{
 	"_eos_token_id":                 plain,
 	"_all_stop_token_ids":           listOf(engineStopTokens, logitID),
 	"_watermarking_skipped":         plain,
+	"_stop_token_ids_set":           listOf(engineStopTokens, logitID),
 	"structured_outputs":            nilOr(structuredOutputs),
 	"logit_bias":                    nilOr(logitBias),
 	"allowed_token_ids":             nilOr(allowedTokens),
 	"extra_args":                    nilOr(emptyMap),
 	"bad_words":                     plain,
 	"_bad_words_token_ids":          nilOr(bannedSequences),
+	"_detokenize_logprobs":          plain,
 	"skip_reading_prefix_cache":     plain,
 	"thinking_token_budget":         plain,
 	"repetition_detection":          nilOr(repetitionDetection),

@@ -14,10 +14,10 @@ Drop when: the pinned FlashInfer release includes the fix.
  1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/flashinfer/utils.py b/flashinfer/utils.py
-index 52f666c..aec910c 100644
+index f24e332..5a7d0a6 100644
 --- a/flashinfer/utils.py
 +++ b/flashinfer/utils.py
-@@ -1786,12 +1786,12 @@ def get_globaltimer_kernel():
+@@ -1814,12 +1814,12 @@
  
      _GLOBALTIMER_KERNEL_CU = r"""
      #include <torch/extension.h>
