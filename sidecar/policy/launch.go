@@ -63,6 +63,12 @@ var refusedVariables = []string{
 // requiredVariables must be set and not empty.
 var requiredVariables = []string{"PYTHONNOUSERSITE"}
 
+// fixedVariables must have exactly these values.
+var fixedVariables = map[string]string{
+	// vLLM sends usage statistics to its developers unless this is "1".
+	"VLLM_NO_USAGE_STATS": "1",
+}
+
 // CheckLaunch reports why the sidecar must not start command with
 // environment, given as "NAME=value" entries where a later entry wins.
 func CheckLaunch(command, environment []string) error {
@@ -222,6 +228,11 @@ func checkEnvironment(values map[string]string) error {
 	for _, name := range requiredVariables {
 		if values[name] == "" {
 			return fmt.Errorf("environment variable %s must be set", name)
+		}
+	}
+	for name, value := range fixedVariables {
+		if values[name] != value {
+			return fmt.Errorf("environment variable %s must be %q", name, value)
 		}
 	}
 	return nil

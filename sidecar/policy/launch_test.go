@@ -12,7 +12,7 @@ const (
 	shippedDeployConfigs = "../../omni/deploy/*.yaml"
 )
 
-var baseEnvironment = []string{"PATH=/usr/bin", "PYTHONNOUSERSITE=1"}
+var baseEnvironment = []string{"PATH=/usr/bin", "PYTHONNOUSERSITE=1", "VLLM_NO_USAGE_STATS=1"}
 
 func serve(arguments ...string) []string {
 	return append([]string{"vllm", "serve", testModel}, arguments...)
@@ -120,6 +120,8 @@ func TestLaunchChecksTheEnvironment(t *testing.T) {
 		"plugin selection":         {append(slices.Clone(baseEnvironment), "VLLM_PLUGINS="), false},
 		"user site enabled again":  {append(slices.Clone(baseEnvironment), "PYTHONNOUSERSITE="), false},
 		"user site never disabled": {[]string{"PATH=/usr/bin"}, false},
+		"usage stats turned on":    {append(slices.Clone(baseEnvironment), "VLLM_NO_USAGE_STATS=0"), false},
+		"usage stats never off":    {[]string{"PATH=/usr/bin", "PYTHONNOUSERSITE=1"}, false},
 	}
 	for name, test := range cases {
 		err := CheckLaunch(serve(), test.environment)

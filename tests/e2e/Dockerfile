@@ -24,6 +24,7 @@ COPY hostile_worker.py realtime_session.py /opt/tests/e2e/
 COPY --from=checks confinement_probe.py /opt/tests/e2e/confinement_probe.py
 
 ENV PYTHONNOUSERSITE=1
+ENV VLLM_NO_USAGE_STATS=1
 
 # The CPU image sets LD_PRELOAD, which the launch rules refuse.
 ENTRYPOINT ["env", "--unset=LD_PRELOAD", "python3", "-I", "/opt/tinfoil/launch.py"]
