@@ -11,6 +11,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -365,6 +366,7 @@ func readLimits(described packValue) (handoffLimits, error) {
 			return handoffLimits{}, errors.New("engine greeting lists a task that is not a name")
 		}
 		limits.realtime = limits.realtime || task.text() == realtimeTask
+		limits.generates = limits.generates || slices.Contains(generationTasks, task.text())
 	}
 	regex, _ := described.lookup("regex_constraints")
 	if regex.kind != packBool {

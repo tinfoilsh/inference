@@ -24,7 +24,7 @@
         "kimi-k3-1-pro",
         "kimi-k3-1-pro-dspark"
       ],
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:334416d73ee4401b2218d71e80551f4241e8b1c67e47f9843e11c8843ae5c004",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:d6fc2a490d3a27bb1ec6c3719d3ec9a72b076c97d3771eb67e6229dae77f6c3f",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -84,6 +84,9 @@
           "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:False"
         },
         {
+          "PYTORCH_ALLOC_CONF": "expandable_segments:False"
+        },
+        {
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
@@ -118,7 +121,9 @@
         "--tensor-parallel-size",
         "8",
         "--decode-context-parallel-size",
-        "1",
+        "8",
+        "--dcp-comm-backend",
+        "a2a",
         "--load-format",
         "fastsafetensors",
         "--kv-cache-dtype",
@@ -127,6 +132,8 @@
         "FLASHINFER_MLA_SPARSE",
         "--attention-config",
         "{\"indexer_kv_dtype\":\"fp8\",\"use_prefill_query_quantization\":true}",
+        "--kernel-config",
+        "{\"flashinfer_sparse_mla_kernel\":\"trtllm\"}",
         "--disable-custom-all-reduce",
         "--mm-encoder-tp-mode",
         "data",
@@ -148,11 +155,11 @@
         "--max-num-batched-tokens",
         "16384",
         "--enable-prefix-caching",
+        "--prefix-match-unit",
+        "128",
         "--mamba-ssm-cache-dtype",
         "float32",
         "--no-enable-flashinfer-autotune",
-        "--gpu-memory-utilization",
-        "0.90",
         "--compilation-config",
         "{\"pass_config\":{\"fuse_allreduce_rms\":false},\"cudagraph_capture_sizes\":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,18,20,24,25,30,32,35,36,40,42,45,48,50,54,55,60,64,65,66,70,72,75,78,80,84,85,90,95,96,100,102,105,108,110,114,115,120,125,126,128,130,132,135,138,140,144,145,150,155,156,160,162,168,174,180,186,192],\"max_cudagraph_capture_size\":192}",
         "--additional-config",
@@ -182,8 +189,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.6-v0.34.1rc0",
-          "commit": "c21965155526aafe7311d40c713eb1949f22d6bd"
+          "ref": "refs/tags/v0.1.12-v0.34.1rc0",
+          "commit": "ceb1f270b5f401fa6f1976511008223f03674a0e"
         }
       }
     }

@@ -6,7 +6,7 @@ from importlib.metadata import version
 
 import launch
 
-CACHE_NAME = "flashinfer_autotune_cache"
+CACHE_NAME = launch.KERNEL_CHOICES
 PINNED_PACKAGE = re.compile(r"([A-Za-z0-9_.-]+)==([^:;]+)")
 
 
