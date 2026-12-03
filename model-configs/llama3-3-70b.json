@@ -82,11 +82,13 @@
     "authenticated": true,
     "authenticated-endpoints": [
       "/v1/chat/completions",
+      "/v1/responses",
       "/tokenize",
       "/metrics"
     ],
     "paths": [
       "/v1/chat/completions",
+      "/v1/responses",
       "/tokenize",
       "/metrics",
       "/health"
