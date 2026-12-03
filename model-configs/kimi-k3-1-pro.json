@@ -132,6 +132,8 @@
         "FLASHINFER_MLA_SPARSE",
         "--attention-config",
         "{\"indexer_kv_dtype\":\"fp8\",\"use_prefill_query_quantization\":true}",
+        "--kernel-config",
+        "{\"flashinfer_sparse_mla_kernel\":\"trtllm\"}",
         "--disable-custom-all-reduce",
         "--mm-encoder-tp-mode",
         "data",
