@@ -88,12 +88,14 @@
       "/v1/audio/transcriptions",
       "/v1/audio/translations",
       "/v1/chat/completions",
+      "/v1/responses",
       "/metrics"
     ],
     "paths": [
       "/v1/audio/transcriptions",
       "/v1/audio/translations",
       "/v1/chat/completions",
+      "/v1/responses",
       "/health",
       "/metrics"
     ],
