@@ -39,6 +39,7 @@ override-generation-config
 pooler-config
 port
 prefix-match-unit
+reasoning-effort-map
 reasoning-parser
 scheduling-policy
 seed

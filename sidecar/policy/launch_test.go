@@ -26,6 +26,7 @@ func TestLaunchAdmitsAnAllowedCommand(t *testing.T) {
 		"--gpu_memory_utilization", "0.95",
 		"--no-enable-prompt-tokens-details",
 		"--speculative-config.num_speculative_tokens", "4",
+		"--reasoning-effort-map", `{"none":"low","xhigh":"high"}`,
 		"--port", "8001",
 	)
 	if err := CheckLaunch(command, baseEnvironment); err != nil {
