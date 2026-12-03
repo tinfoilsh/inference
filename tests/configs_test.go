@@ -397,10 +397,12 @@ var (
 	// a share of the weights, and of a request's cache.
 	kimiRankFlags = []string{"tensor-parallel-size", "decode-context-parallel-size"}
 
-	// kimiCacheFlags are the exchange between the shares of a cache and the
-	// longest request they are sized for, in tokens.
+	// kimiCacheFlags are the exchange between the shares of a cache, the
+	// attention kernel that reads them and the longest request they are sized
+	// for, in tokens.
 	kimiCacheFlags = map[string]string{
 		"dcp-comm-backend": "a2a",
+		"kernel-config":    `{"flashinfer_sparse_mla_kernel":"trtllm"}`,
 		"max-model-len":    "1048576",
 	}
 
