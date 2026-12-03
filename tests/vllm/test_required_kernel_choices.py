@@ -28,7 +28,8 @@ def start(monkeypatch, tmp_path):
     tuner = SimpleNamespace(_dirty=False)
     autotuner = SimpleNamespace(AutoTuner=SimpleNamespace(get=lambda: tuner), set_autotune_process_group=lambda group: None)
     runner = SimpleNamespace(
-        vllm_config=SimpleNamespace(attention_config=SimpleNamespace(hisparse_config=None)), get_model=lambda: None
+        # An empty model: a base with Kimi's kernels walks its modules once another test has loaded them.
+        vllm_config=SimpleNamespace(attention_config=SimpleNamespace(hisparse_config=None)), get_model=torch.nn.Module
     )
     monkeypatch.setitem(sys.modules, "flashinfer.autotuner", autotuner)
     monkeypatch.setattr(vllm.utils.flashinfer, "autotune", lambda **_: contextlib.nullcontext())
