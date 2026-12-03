@@ -155,6 +155,8 @@
         "--max-num-batched-tokens",
         "16384",
         "--enable-prefix-caching",
+        "--prefix-match-unit",
+        "128",
         "--mamba-ssm-cache-dtype",
         "float32",
         "--no-enable-flashinfer-autotune",
