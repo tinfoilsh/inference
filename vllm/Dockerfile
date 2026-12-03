@@ -40,5 +40,8 @@ FROM patched
 # import packages from it.
 ENV PYTHONNOUSERSITE=1
 
+# vLLM reports usage statistics to its developers unless this is set.
+ENV VLLM_NO_USAGE_STATS=1
+
 COPY --from=sidecar /inference-sidecar /opt/tinfoil/inference-sidecar
 ENTRYPOINT ["python3", "-I", "/opt/tinfoil/launch.py"]
