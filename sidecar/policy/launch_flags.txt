@@ -22,6 +22,7 @@ engram-config
 gpu-memory-utilization
 hf-overrides
 ignore-patterns
+kernel-config
 kv-cache-dtype
 kv-cache-memory-bytes
 kv-cache-metrics
@@ -37,6 +38,7 @@ mm-encoder-tp-mode
 override-generation-config
 pooler-config
 port
+prefix-match-unit
 reasoning-parser
 scheduling-policy
 seed
