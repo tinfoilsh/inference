@@ -15,7 +15,7 @@ from vllm.model_executor.warmup import kernel_warmup
 import launch
 
 CHOICES_FILE = "autotune_configs_dp0_rank0.json"
-SHIPPING_MODEL = ["/tinfoil/models/x", "--served-model-name", "deepseek-v4-1-flash", "--tensor-parallel-size", "4"]
+SHIPPING_MODEL = ["/tinfoil/models/x", "--served-model-name", "ships-choices", "--tensor-parallel-size", "4"]
 OTHER_MODEL = ["/tinfoil/models/x", "--served-model-name", "gpt-oss-120b"]
 B200 = (10, 0)
 
@@ -38,6 +38,8 @@ def start(monkeypatch, tmp_path):
     monkeypatch.setattr(kernel_warmup, "use_flashinfer_autotune_v2", lambda runner: managed)
     monkeypatch.setattr(kernel_warmup, "resolve_rank_flashinfer_autotune_file", lambda runner: tmp_path / CHOICES_FILE)
     monkeypatch.setattr(kernel_warmup, "_run_flashinfer_autotune_dummy_runs", lambda runner, **_: measured.append(runner))
+    # Newer vLLM bases also measure the multimodal encoder on a miss.
+    monkeypatch.setattr(kernel_warmup, "_run_flashinfer_autotune_mm_encoder", lambda runner: None, raising=False)
     monkeypatch.setattr(kernel_warmup, "replayssm_autotune_warmup", lambda runner: None)
 
     managed = False
@@ -72,7 +74,14 @@ def test_a_start_that_does_not_require_them_measures(start, monkeypatch):
 
 @pytest.fixture
 def launch_with(monkeypatch, tmp_path):
-    """Run the launcher on an environment of its own, up to where it would start the server; returns that environment."""
+    """Run the launcher on an environment of its own, up to where it would start the server; returns that environment.
+
+    The models directory is the test's too, with one model that ships a kernel choice file: an image built on
+    another vLLM base ships none of them."""
+    choices = tmp_path / "models" / SHIPPING_MODEL[2] / launch.CACHE_FILES / launch.KERNEL_CHOICES / "0.7.3" / "100a" / "hash"
+    choices.mkdir(parents=True)
+    (choices / f"autotune_configs_dp0_rank{launch.RANK}.json").write_text("{}")
+    monkeypatch.setattr(launch, "MODELS_DIRECTORY", tmp_path / "models")
 
     def run(arguments, **environment):
         environment = {"HOME": str(tmp_path), **environment}

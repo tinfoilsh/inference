@@ -186,7 +186,10 @@ def test_the_padded_batch_is_built_as_upstream_builds_it():
     (False, DeepseekV41ModelState),
 ])
 def test_the_switch_selects_the_model_state(switch, expected):
-    model = SimpleNamespace(specialized_decode_config=None, record_decode_attn_metadata=switch)
+    # records_decode_metadata: newer vLLM bases record on their own on some GPUs; not here.
+    model = SimpleNamespace(
+        specialized_decode_config=None, records_decode_metadata=False, record_decode_attn_metadata=switch
+    )
     assert DeepseekV41LLMForCausalLM.get_model_state_cls(model) is expected
 
 
