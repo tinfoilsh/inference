@@ -55,9 +55,8 @@ var (
 	// sharedParserContainers is every container that opts out of single-use
 	// request workers, as "<config file>/<container>", with the reason.
 	sharedParserContainers = map[string]string{
-		"small-models.json/qwen3-tts":      speechServerReason,
-		"small-models.json/qwen3-tts-base": speechServerReason,
-		"small-models.json/voxtral-tts":    speechServerReason,
+		"small-models.json/qwen3-tts":   speechServerReason,
+		"small-models.json/voxtral-tts": speechServerReason,
 	}
 
 	// processorArguments is every container whose callers may set processor

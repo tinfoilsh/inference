@@ -21,11 +21,6 @@
       "mpk": "6d350aa3684da02b2f59157fc11b7c5ea487fa265e98ca1c1dd74cf31ac2fa7e_4520226816_7dc41474-aac5-50bd-bcd5-ffff26ccad57"
     },
     {
-      "name": "qwen3-tts-base",
-      "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-Base@fd4b254389122332181a7c3db7f27e918eec64e3",
-      "mpk": "ce67733eb8d1e56eaedbd9f88bcd8ed4711adf148581249f1e0d01bfdb0e26de_4544237568_2af3bfc9-3240-5bee-9abb-b8560b277ac6"
-    },
-    {
       "name": "voxtral-tts",
       "repo": "mistralai/Voxtral-4B-TTS-2603@b81be46c3777f88621676791b512bb01dc1cb970",
       "mpk": "8f7b7407c2bd621160a89d5c3ed845baecd2912850aceca2ad264f06442f471b_8037642240_6b9c8976-212b-5927-b9ff-945a64178b46"
@@ -64,13 +59,13 @@
         },
         "DOMAIN",
         {
-          "SIDECAR_BACKENDS": "qwen3-tts=http://qwen3-tts:8505,qwen3-tts-base=http://qwen3-tts-base:8506,voxtral-tts=http://voxtral-tts:8605,voxtral-mini-4b-realtime=http://voxtral-mini-4b-realtime:8401,whisper-large-v3-turbo=http://whisper-large-v3-turbo:8001,nomic-embed-text=http://nomic-embed-text:8701"
+          "SIDECAR_BACKENDS": "qwen3-tts=http://qwen3-tts:8505,voxtral-tts=http://voxtral-tts:8605,voxtral-mini-4b-realtime=http://voxtral-mini-4b-realtime:8401,whisper-large-v3-turbo=http://whisper-large-v3-turbo:8001,nomic-embed-text=http://nomic-embed-text:8701"
         },
         {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
-          "SIDECAR_BACKEND_ROUTES": "qwen3-tts=speech,qwen3-tts-base=speech-clone,voxtral-tts=speech,voxtral-mini-4b-realtime=transcription+realtime,whisper-large-v3-turbo=transcription,nomic-embed-text=embeddings"
+          "SIDECAR_BACKEND_ROUTES": "qwen3-tts=speech,voxtral-tts=speech,voxtral-mini-4b-realtime=transcription+realtime,whisper-large-v3-turbo=transcription,nomic-embed-text=embeddings"
         },
         {
           "SIDECAR_REALTIME_SESSION_KEY": "/run/tinfoil/keys/realtime-session/private_key.pem"
@@ -141,73 +136,6 @@
           "curl",
           "-sf",
           "http://localhost:8505/health"
-        ],
-        "interval": "30s",
-        "timeout": "5s",
-        "start_period": "15m"
-      },
-      "provenance": {
-        "github": {
-          "repository": "tinfoilsh/inference",
-          "repository_id": "1478504472",
-          "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.10",
-          "commit": "615a0154bc41710fd7547b187e43f8d869369b66"
-        }
-      }
-    },
-    {
-      "name": "qwen3-tts-base",
-      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:961d00bde858412572a53e57c39e2b8ca22fb98401cb9714f67c17a4b98feb7b",
-      "runtime": "nvidia",
-      "user": "65534:65534",
-      "gpus": "all",
-      "restart": "always",
-      "env": [
-        {
-          "HOME": "/home/model"
-        },
-        {
-          "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
-        },
-        {
-          "FLASHINFER_NO_DOWNLOAD": "1"
-        },
-        {
-          "SIDECAR_REQUEST_POLICY": "strict"
-        },
-        {
-          "SIDECAR_REQUEST_ROUTES": "speech-clone"
-        },
-        {
-          "SIDECAR_REQUEST_WORKERS": "shared"
-        }
-      ],
-      "command": [
-        "/tinfoil/mpk/mpk-ce67733eb8d1e56eaedbd9f88bcd8ed4711adf148581249f1e0d01bfdb0e26de",
-        "--served-model-name",
-        "qwen3-tts-base",
-        "--omni",
-        "--deploy-config",
-        "/opt/tinfoil/omni/deploy/qwen3_tts.yaml",
-        "--allowed-media-domains",
-        "disabled.invalid",
-        "--port",
-        "8506"
-      ],
-      "tmpfs": {
-        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
-        "/tmp": "size=512m,mode=1777,exec"
-      },
-      "networks": [
-        "models"
-      ],
-      "healthcheck": {
-        "test": [
-          "CMD",
-          "curl",
-          "-sf",
-          "http://localhost:8506/health"
         ],
         "interval": "30s",
         "timeout": "5s",
