@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] Preserve the native predicate question and true-probability order
+
+Use the native yes/no question instead of a generic false/true choice. D3
+then renders No / false and Yes / true. The adapter must take the true
+probability from the native question's first option, not its second.
+
+Switch: none; applies to /v1/decisions predicate adaptation.
+Upstream: equivalent to vllm-project/vllm#68917, after the pinned v0.34.0.
+Drop when: the upstream adapter uses noul and its matching answer order.
+---
+ vllm/entrypoints/openai/decisions/adapters.py | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/vllm/entrypoints/openai/decisions/adapters.py b/vllm/entrypoints/openai/decisions/adapters.py
+index 449eded..03271ee 100644
+--- a/vllm/entrypoints/openai/decisions/adapters.py
++++ b/vllm/entrypoints/openai/decisions/adapters.py
+@@ -20,6 +20,7 @@ from .question_types import (
+     Question,
+     StructuredDecisionError,
+     argmax,
++    build_question,
+ )
+ from .question_types import (
+     ChoiceQuestion as LabelQuestion,
+@@ -30,8 +31,11 @@ def make_read_question(
+     index: int, question: DecisionQuestion, max_options: int = len(LABELS)
+ ) -> Question:
+     if isinstance(question, PredicateQuestion):
+-        options = [Option("false"), Option("true")]
+-    elif isinstance(question, ChoiceQuestion):
++        # Match the model's native yes/no read, including its option order.
++        return build_question(
++            str(index), "noul", question.instructions, None, max_options
++        )
++    if isinstance(question, ChoiceQuestion):
+         options = [
+             Option(json.dumps(c.value, ensure_ascii=False), c.description)
+             for c in question.choices
+@@ -56,7 +60,7 @@ def make_answer(
+     question: DecisionQuestion, probs: list[float], label_mass: float
+ ) -> DecisionAnswer:
+     if isinstance(question, PredicateQuestion):
+-        return PredicateAnswer(name=question.name, probability=probs[1])
++        return PredicateAnswer(name=question.name, probability=probs[0])
+     top = argmax(probs)
+     confidence = probs[top] * label_mass
+     if isinstance(question, ChoiceQuestion):
