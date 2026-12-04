@@ -93,6 +93,8 @@
         "{\"temperature\":1.0,\"top_p\":1.0}",
         "--stream-interval",
         "16",
+        "--reasoning-effort-map",
+        "{\"minimal\":\"low\",\"medium\":\"high\"}",
         "--port",
         "8001"
       ],
