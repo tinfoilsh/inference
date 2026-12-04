@@ -9,9 +9,14 @@ Switch: none; applies to /v1/decisions predicate adaptation.
 Upstream: equivalent to vllm-project/vllm#68917, after the pinned v0.34.0.
 Drop when: the upstream adapter uses noul and its matching answer order.
 ---
+ vllm/entrypoints/openai/decisions/adapters.py | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/vllm/entrypoints/openai/decisions/adapters.py b/vllm/entrypoints/openai/decisions/adapters.py
+index 449eded..03271ee 100644
 --- a/vllm/entrypoints/openai/decisions/adapters.py
 +++ b/vllm/entrypoints/openai/decisions/adapters.py
-@@ -20,6 +20,7 @@
+@@ -20,6 +20,7 @@ from .question_types import (
      Question,
      StructuredDecisionError,
      argmax,
@@ -19,7 +24,7 @@ Drop when: the upstream adapter uses noul and its matching answer order.
  )
  from .question_types import (
      ChoiceQuestion as LabelQuestion,
-@@ -30,8 +31,11 @@
+@@ -30,8 +31,11 @@ def make_read_question(
      index: int, question: DecisionQuestion, max_options: int = len(LABELS)
  ) -> Question:
      if isinstance(question, PredicateQuestion):
@@ -33,7 +38,7 @@ Drop when: the upstream adapter uses noul and its matching answer order.
          options = [
              Option(json.dumps(c.value, ensure_ascii=False), c.description)
              for c in question.choices
-@@ -56,7 +60,7 @@
+@@ -56,7 +60,7 @@ def make_answer(
      question: DecisionQuestion, probs: list[float], label_mass: float
  ) -> DecisionAnswer:
      if isinstance(question, PredicateQuestion):

@@ -10,9 +10,15 @@ Upstream: vllm-project/vllm#70020 preserves the type, but its D3 score path
 still drops descriptions. Keep the description handling until that is fixed.
 Drop when: upstream preserves score type, descriptions and distinct level text.
 ---
+ vllm/entrypoints/openai/decisions/adapters.py   | 11 +++++------
+ vllm/entrypoints/openai/decisions/strategies.py | 12 +++++++++++-
+ 2 files changed, 16 insertions(+), 7 deletions(-)
+
+diff --git a/vllm/entrypoints/openai/decisions/adapters.py b/vllm/entrypoints/openai/decisions/adapters.py
+index 03271ee..620e7f1 100644
 --- a/vllm/entrypoints/openai/decisions/adapters.py
 +++ b/vllm/entrypoints/openai/decisions/adapters.py
-@@ -21,9 +21,7 @@
+@@ -21,9 +21,7 @@ from .question_types import (
      StructuredDecisionError,
      argmax,
      build_question,
@@ -23,7 +29,7 @@ Drop when: upstream preserves score type, descriptions and distinct level text.
  )
  
  
-@@ -42,17 +40,18 @@
+@@ -42,17 +40,18 @@ def make_read_question(
          ]
      else:
          options = [Option(level.label, level.description) for level in question.levels]
@@ -45,9 +51,11 @@ Drop when: upstream preserves score type, descriptions and distinct level text.
      )
  
  
+diff --git a/vllm/entrypoints/openai/decisions/strategies.py b/vllm/entrypoints/openai/decisions/strategies.py
+index e321eda..d837988 100644
 --- a/vllm/entrypoints/openai/decisions/strategies.py
 +++ b/vllm/entrypoints/openai/decisions/strategies.py
-@@ -1037,7 +1037,17 @@
+@@ -1265,7 +1265,17 @@ class D3Strategy(ReadStrategy):
                      f"question {q.id!r}: a score has 2 to {self.MAX_SCORE_LEVELS} "
                      "non-empty levels"
                  )
