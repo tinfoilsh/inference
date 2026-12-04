@@ -486,6 +486,62 @@ func TestSidecarSettingsMustBeReadableFromTheConfig(t *testing.T) {
 	}
 }
 
+const kimiConfig = "../model-configs/kimi-k3-1-pro.json"
+
+var (
+	// kimiRankFlags must each name every GPU of the config: all of them hold
+	// a share of the weights, and of a request's cache.
+	kimiRankFlags = []string{"tensor-parallel-size", "decode-context-parallel-size"}
+
+	// kimiCacheFlags are the exchange between the shares of a cache, the
+	// attention kernel that reads them and the longest request they are sized
+	// for, in tokens.
+	kimiCacheFlags = map[string]string{
+		"dcp-comm-backend": "a2a",
+		"kernel-config":    `{"flashinfer_sparse_mla_kernel":"trtllm"}`,
+		"max-model-len":    "1048576",
+	}
+
+	// kimiCacheVariables keep PyTorch's standard allocator, under either name
+	// it reads, and keep the shares out of memory the GPUs would share.
+	kimiCacheVariables = map[string]string{
+		"PYTORCH_ALLOC_CONF":            "expandable_segments:False",
+		"PYTORCH_CUDA_ALLOC_CONF":       "expandable_segments:False",
+		"VLLM_USE_DIRECT_DCP_A2A":       "0",
+		"VLLM_USE_DIRECT_DCP_Q_GATHER":  "0",
+		"VLLM_USE_DIRECT_DCP_KV_GATHER": "0",
+	}
+)
+
+// TestKimiSpreadsARequestsCacheOverItsGPUs keeps the settings with which
+// kimi-k3-1-pro holds requests up to its context limit.
+func TestKimiSpreadsARequestsCacheOverItsGPUs(t *testing.T) {
+	_, config := readConfig(t, kimiConfig)
+	if len(config.Containers) != 1 {
+		t.Fatalf("%d containers, want the model server alone", len(config.Containers))
+	}
+	container := config.Containers[0]
+	for _, flag := range kimiRankFlags {
+		if set := policy.FlagValue(container.Command, flag); set != fmt.Sprint(config.GPUs) {
+			t.Errorf("--%s is %q, want the config's %d GPUs", flag, set, config.GPUs)
+		}
+	}
+	for flag, want := range kimiCacheFlags {
+		if set := policy.FlagValue(container.Command, flag); set != want {
+			t.Errorf("--%s is %q, want %q", flag, set, want)
+		}
+	}
+	environment, err := containerEnvironment(container, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range kimiCacheVariables {
+		if set := variable(environment, name); set != want {
+			t.Errorf("%s is %q, want %q", name, set, want)
+		}
+	}
+}
+
 // configFiles returns the path of every model config.
 func configFiles(t *testing.T) []string {
 	t.Helper()
