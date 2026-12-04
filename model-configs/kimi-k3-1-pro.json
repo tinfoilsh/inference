@@ -24,7 +24,7 @@
         "kimi-k3-1-pro",
         "kimi-k3-1-pro-dspark"
       ],
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:b1acebe21a1aa223fd0acc4567608ff6df5ededc1f306f124c97ebd7d82a7e6f",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:d6fc2a490d3a27bb1ec6c3719d3ec9a72b076c97d3771eb67e6229dae77f6c3f",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -84,6 +84,9 @@
           "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:False"
         },
         {
+          "PYTORCH_ALLOC_CONF": "expandable_segments:False"
+        },
+        {
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
@@ -118,7 +121,9 @@
         "--tensor-parallel-size",
         "8",
         "--decode-context-parallel-size",
-        "1",
+        "8",
+        "--dcp-comm-backend",
+        "a2a",
         "--load-format",
         "fastsafetensors",
         "--kv-cache-dtype",
@@ -127,6 +132,8 @@
         "FLASHINFER_MLA_SPARSE",
         "--attention-config",
         "{\"indexer_kv_dtype\":\"fp8\",\"use_prefill_query_quantization\":true}",
+        "--kernel-config",
+        "{\"flashinfer_sparse_mla_kernel\":\"trtllm\"}",
         "--disable-custom-all-reduce",
         "--mm-encoder-tp-mode",
         "data",
@@ -182,8 +189,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.9-v0.34.1rc0",
-          "commit": "c3d3d368b5a3b814d151abe3788102b0c3780391"
+          "ref": "refs/tags/v0.1.12-v0.34.1rc0",
+          "commit": "ceb1f270b5f401fa6f1976511008223f03674a0e"
         }
       }
     }
