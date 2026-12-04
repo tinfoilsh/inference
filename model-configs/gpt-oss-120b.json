@@ -48,6 +48,8 @@
         "priority",
         "--enable-prompt-tokens-details",
         "--enable-force-include-usage",
+        "--reasoning-effort-map",
+        "{\"none\":\"low\",\"minimal\":\"low\",\"xhigh\":\"high\",\"max\":\"high\"}",
         "--port",
         "8001"
       ],
