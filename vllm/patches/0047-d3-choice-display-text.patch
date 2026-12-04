@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] Keep D3 choice display text separate from generic JSON names
+
+Show nonempty string choices as their original text. Keep JSON names for
+other strategies and for mixed-type or empty-string choices, so bool true
+and string "true" remain distinct. Do not strip literal user quotes.
+
+Preserve omitted versus explicitly empty descriptions. The display fields
+are internal only; the public request schema and response values do not change.
+
+Switch: none; only the D3 renderer uses the added display metadata.
+Upstream: not proposed yet.
+Drop when: upstream has equivalent D3 display and typed-value preservation.
+---
+--- a/vllm/entrypoints/openai/decisions/adapters.py
++++ b/vllm/entrypoints/openai/decisions/adapters.py
+@@ -34,8 +34,20 @@
+             str(index), "noul", question.instructions, None, max_options
+         )
+     if isinstance(question, ChoiceQuestion):
++        # Native D3 choice names are nonempty strings. For mixed types or
++        # empty strings, retain JSON spelling so values remain distinct.
++        string_names = all(
++            isinstance(c.value, str) and c.value != "" for c in question.choices
++        )
+         options = [
+-            Option(json.dumps(c.value, ensure_ascii=False), c.description)
++            Option(
++                json.dumps(c.value, ensure_ascii=False),
++                c.description,
++                display_name=(
++                    c.value if string_names and isinstance(c.value, str) else None
++                ),
++                description_omitted="description" not in c.model_fields_set,
++            )
+             for c in question.choices
+         ]
+     else:
+--- a/vllm/entrypoints/openai/decisions/question_types.py
++++ b/vllm/entrypoints/openai/decisions/question_types.py
+@@ -27,6 +27,10 @@
+ class Option:
+     name: str
+     description: str | None = None
++    # Optional API display metadata. Keep name/description unchanged for
++    # strategies that use the existing generic option representation.
++    display_name: str | None = None
++    description_omitted: bool = False
+ 
+ 
+ @dataclass(frozen=True)
+--- a/vllm/entrypoints/openai/decisions/strategies.py
++++ b/vllm/entrypoints/openai/decisions/strategies.py
+@@ -1020,13 +1020,19 @@
+             ]
+             return texts, [1, 0]
+         if q.type.name == "choice":
+-            if any(not o.name for o in q.options):
++            names = [
++                o.name if o.display_name is None else o.display_name for o in q.options
++            ]
++            if any(not name for name in names):
+                 raise StructuredDecisionError(
+                     f"question {q.id!r}: option names must be non-empty"
+                 )
++            descriptions = [
++                None if o.description_omitted else o.description for o in q.options
++            ]
+             texts = [
+-                o.name if o.description is None else f"{o.name}: {o.description}"
+-                for o in q.options
++                name if description is None else f"{name}: {description}"
++                for name, description in zip(names, descriptions)
+             ]
+             return texts, list(range(len(texts)))
+         if q.type.name == "score":

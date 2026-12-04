@@ -1,0 +1,125 @@
+{
+  "input": "A sample is marked blue.",
+  "cases": [
+    {
+      "id": "customer-score-labels",
+      "question": {"type": "score", "name": "specificity", "instructions": "How specific is the color label?", "levels": [{"label": "Low"}, {"label": "High"}]},
+      "expected": {"options": ["Low", "High"], "basis": "native", "native": {"type": "score", "criteria": ["Low", "High"]}}
+    },
+    {
+      "id": "score-empty-descriptions",
+      "question": {"type": "score", "instructions": "How specific is the color label?", "levels": [{"label": "Low", "description": ""}, {"label": "High", "description": ""}]},
+      "expected": {"options": ["Low", "High"], "basis": "native", "native": {"type": "score", "criteria": ["Low", "High"]}}
+    },
+    {
+      "id": "score-null-description",
+      "question": {"type": "score", "instructions": "How specific is the color label?", "levels": [{"label": "Low", "description": null}, {"label": "High"}]},
+      "expected": {"reject": true, "basis": "existing API schema: description is a string; fixing omitted labels does not require accepting null"}
+    },
+    {
+      "id": "score-use-descriptions",
+      "question": {"type": "score", "instructions": "How specific is the color label?", "levels": [{"label": "Low", "description": "vague"}, {"label": "High", "description": "precise"}]},
+      "expected": {"options": ["Low: vague", "High: precise"], "basis": "proposed API-to-D3 mapping: preserve supplied descriptions as native level text", "native": {"type": "score", "criteria": ["Low: vague", "High: precise"]}}
+    },
+    {
+      "id": "score-same-label-distinct-descriptions",
+      "question": {"type": "score", "instructions": "How bad is the damage?", "levels": [{"label": "damage", "description": "cosmetic"}, {"label": "damage", "description": "unusable"}]},
+      "expected": {"options": ["damage: cosmetic", "damage: unusable"], "basis": "proposed API-to-D3 mapping: do not discard the information that separates levels", "native": {"type": "score", "criteria": ["damage: cosmetic", "damage: unusable"]}}
+    },
+    {
+      "id": "score-identical-levels",
+      "question": {"type": "score", "instructions": "How bad is the damage?", "levels": [{"label": "damage"}, {"label": "damage"}]},
+      "expected": {"reject": true, "basis": "native D3 rejects identical level texts", "native": {"type": "score", "criteria": ["damage", "damage"]}}
+    },
+    {
+      "id": "score-rendered-text-collision",
+      "question": {"type": "score", "instructions": "How bad is the damage?", "levels": [{"label": "damage: cosmetic"}, {"label": "damage", "description": "cosmetic"}]},
+      "expected": {"reject": true, "basis": "proposed description-preserving mapping must reject indistinguishable rendered levels", "native": {"type": "score", "criteria": ["damage: cosmetic", "damage: cosmetic"]}}
+    },
+    {
+      "id": "score-preserve-unicode-and-space",
+      "question": {"type": "score", "instructions": "Pick a level.", "levels": [{"label": "  blå "}, {"label": "赤\nnext"}]},
+      "expected": {"options": ["  blå ", "赤\nnext"], "basis": "native: no trimming, quoting, or Unicode normalization", "native": {"type": "score", "criteria": ["  blå ", "赤\nnext"]}}
+    },
+    {
+      "id": "score-empty-label",
+      "question": {"type": "score", "instructions": "Pick a level.", "levels": [{"label": ""}, {"label": "High"}]},
+      "expected": {"reject": true, "basis": "native D3 requires nonempty levels", "native": {"type": "score", "criteria": ["", "High"]}}
+    },
+    {
+      "id": "predicate-default",
+      "question": {"type": "predicate", "name": "blue", "instructions": "Is the sample blue?"},
+      "expected": {"options": ["No / false", "Yes / true"], "basis": "native", "native": {"type": "noul"}}
+    },
+    {
+      "id": "predicate-empty-instructions",
+      "question": {"type": "predicate", "instructions": ""},
+      "expected": {"options": ["No / false", "Yes / true"], "basis": "native default instruction", "native": {"type": "noul"}}
+    },
+    {
+      "id": "choice-missing-descriptions",
+      "question": {"type": "choice", "instructions": "Which color?", "choices": [{"value": "blue"}, {"value": "red"}]},
+      "expected": {"options": ["blue", "red"], "basis": "native: omitted description maps to no description", "native": {"type": "choice", "criteria": {"blue": null, "red": null}}}
+    },
+    {
+      "id": "choice-explicit-empty-descriptions",
+      "question": {"type": "choice", "instructions": "Which color?", "choices": [{"value": "blue", "description": ""}, {"value": "red", "description": ""}]},
+      "expected": {"options": ["blue: ", "red: "], "basis": "native choice deliberately distinguishes explicit empty from absent; this is not the score default case", "native": {"type": "choice", "criteria": {"blue": "", "red": ""}}}
+    },
+    {
+      "id": "choice-use-descriptions",
+      "question": {"type": "choice", "instructions": "Which color?", "choices": [{"value": "blue", "description": "cool color"}, {"value": "red", "description": "warm color"}]},
+      "expected": {"options": ["blue: cool color", "red: warm color"], "basis": "native", "native": {"type": "choice", "criteria": {"blue": "cool color", "red": "warm color"}}}
+    },
+    {
+      "id": "choice-null-description",
+      "question": {"type": "choice", "instructions": "Which color?", "choices": [{"value": "blue", "description": null}, {"value": "red"}]},
+      "expected": {"reject": true, "basis": "existing public API schema, even though native SystemOne permits null descriptions"}
+    },
+    {
+      "id": "choice-unicode-quotes-newline",
+      "question": {"type": "choice", "instructions": "Which exact text?", "choices": [{"value": "blå \"blue\"\nnext"}, {"value": "赤"}]},
+      "expected": {"options": ["blå \"blue\"\nnext", "赤"], "basis": "native: preserve literal string bytes", "native": {"type": "choice", "criteria": {"blå \"blue\"\nnext": null, "赤": null}}}
+    },
+    {
+      "id": "choice-case-and-whitespace",
+      "question": {"type": "choice", "instructions": "Which exact text?", "choices": [{"value": " Blue "}, {"value": "blue"}]},
+      "expected": {"options": [" Blue ", "blue"], "basis": "native: no case folding or trimming", "native": {"type": "choice", "criteria": {" Blue ": null, "blue": null}}}
+    },
+    {
+      "id": "choice-booleans",
+      "question": {"type": "choice", "instructions": "Which typed value?", "choices": [{"value": false}, {"value": true}]},
+      "expected": {"options": ["false", "true"], "basis": "proposed typed-value extension: JSON boolean spelling, not predicate wording", "native": {"type": "choice", "criteria": {"false": null, "true": null}}}
+    },
+    {
+      "id": "choice-boolean-and-string-true",
+      "question": {"type": "choice", "instructions": "Which typed value?", "choices": [{"value": true}, {"value": "true"}, {"value": false}]},
+      "expected": {"options": ["true", "\"true\"", "false"], "basis": "proposed typed-value extension: retain JSON spelling for mixed types to keep true distinct from string true", "native": {"type": "choice", "criteria": {"true": null, "\"true\"": null, "false": null}}}
+    },
+    {
+      "id": "choice-duplicate-values",
+      "question": {"type": "choice", "instructions": "Which color?", "choices": [{"value": "blue"}, {"value": "blue"}]},
+      "expected": {"reject": true, "basis": "existing API requires distinct typed choice values"}
+    },
+    {
+      "id": "choice-numeric-value",
+      "question": {"type": "choice", "instructions": "Which value?", "choices": [{"value": 1}, {"value": 2}]},
+      "expected": {"reject": true, "basis": "existing API accepts only strings and booleans"}
+    },
+    {
+      "id": "score-numeric-label",
+      "question": {"type": "score", "instructions": "Pick a level.", "levels": [{"label": 1}, {"label": "High"}]},
+      "expected": {"reject": true, "basis": "existing API requires string labels"}
+    },
+    {
+      "id": "score-one-level",
+      "question": {"type": "score", "instructions": "Pick a level.", "levels": [{"label": "Only"}]},
+      "expected": {"reject": true, "basis": "existing API and native D3 require at least two score levels"}
+    },
+    {
+      "id": "choice-one-option",
+      "question": {"type": "choice", "instructions": "Pick.", "choices": [{"value": "Only"}]},
+      "expected": {"reject": true, "basis": "existing public API requires at least two choices (native D3 is more permissive)"}
+    }
+  ]
+}

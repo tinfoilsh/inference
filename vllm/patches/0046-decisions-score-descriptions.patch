@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] Preserve score questions without losing their level descriptions
+
+Keep the score question type and its labels. D3 uses a bare level name when
+there is no description, and name: description when one was supplied.
+Reject levels whose full rendered text would be identical.
+
+Switch: none; score adaptation plus the D3 score renderer.
+Upstream: vllm-project/vllm#70020 preserves the type, but its D3 score path
+still drops descriptions. Keep the description handling until that is fixed.
+Drop when: upstream preserves score type, descriptions and distinct level text.
+---
+--- a/vllm/entrypoints/openai/decisions/adapters.py
++++ b/vllm/entrypoints/openai/decisions/adapters.py
+@@ -21,9 +21,7 @@
+     StructuredDecisionError,
+     argmax,
+     build_question,
+-)
+-from .question_types import (
+-    ChoiceQuestion as LabelQuestion,
++    get_question_type,
+ )
+ 
+ 
+@@ -42,17 +40,18 @@
+         ]
+     else:
+         options = [Option(level.label, level.description) for level in question.levels]
+-    limit = min(max_options, len(LABELS))
++    qtype = get_question_type(question.type)
++    limit = min(max_options, len(qtype.label_set))
+     if len(options) > limit:
+         raise StructuredDecisionError(
+             f"This model supports at most {limit} choices per question"
+         )
+     return Question(
+         id=str(index),
+-        type=LabelQuestion(),
++        type=qtype,
+         instructions=question.instructions,
+         options=tuple(options),
+-        labels=LABELS[: len(options)],
++        labels=qtype.label_set[: len(options)],
+     )
+ 
+ 
+--- a/vllm/entrypoints/openai/decisions/strategies.py
++++ b/vllm/entrypoints/openai/decisions/strategies.py
+@@ -1037,7 +1037,17 @@
+                     f"question {q.id!r}: a score has 2 to {self.MAX_SCORE_LEVELS} "
+                     "non-empty levels"
+                 )
+-            return [o.name for o in q.options], list(range(len(q.options)))
++            # OpenAI score levels can carry descriptions; native SystemOne
++            # levels already contain their full text and have no description.
++            texts = [
++                f"{o.name}: {o.description}" if o.description else o.name
++                for o in q.options
++            ]
++            if len(set(texts)) != len(texts):
++                raise StructuredDecisionError(
++                    f"question {q.id!r}: score levels must have distinct rendered text"
++                )
++            return texts, list(range(len(texts)))
+         raise StructuredDecisionError(
+             f"question {q.id!r}: this model does not answer {q.type.name!r} questions"
+         )
