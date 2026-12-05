@@ -96,7 +96,7 @@ type modelStandIn struct {
 	works   atomic.Bool
 	// bare is set for a server whose metrics page has no engine counters.
 	bare atomic.Bool
-	// starting is set for a server whose own health check does not pass yet.
+	// starting is set for a server whose own health check does not pass.
 	starting atomic.Bool
 	status   atomic.Int64
 	steps    atomic.Int64
@@ -131,6 +131,11 @@ func newModelStandIn(t *testing.T) *modelStandIn {
 			}
 			_, _ = io.WriteString(writer, engineCounters(model.steps.Load()))
 		case healthPath:
+			body, _ := io.ReadAll(request.Body)
+			select {
+			case model.requests <- probeSent{request.Method, request.Header.Clone(), body}:
+			default:
+			}
 			if model.starting.Load() {
 				writer.WriteHeader(http.StatusServiceUnavailable)
 			}
@@ -409,7 +414,7 @@ func TestProbeIsOfAKindTheCallersMayAskFor(t *testing.T) {
 		}
 		return paths
 	}
-	if paths := asked(probesFor(requestPolicy{})); !slices.Equal(paths, []string{text, pooling, transcription}) {
+	if paths := asked(probesFor(requestPolicy{})); !slices.Equal(paths, []string{text, pooling, transcription, healthPath}) {
 		t.Errorf("with the request policy off the probes are %v", paths)
 	}
 	for _, test := range []struct {
@@ -426,39 +431,82 @@ func TestProbeIsOfAKindTheCallersMayAskFor(t *testing.T) {
 		{[]string{policy.RouteSpeech}, []string{}},
 		{[]string{policy.RouteSpeechClone}, []string{}},
 	} {
+		// The server's own health answer is the last probe of every server.
+		test.probes = append(test.probes, healthPath)
 		admitted := newRequestPolicy(test.routes, modelServer{}, policy.Options{})
 		if paths := asked(probesFor(admitted)); !slices.Equal(paths, test.probes) {
 			t.Errorf("routes %v: the probes are %v, not %v", test.routes, paths, test.probes)
 		}
 	}
 	counted := newRequestPolicy([]string{policy.RouteSpeech}, modelServer{}, policy.Options{CountOnly: true})
-	if paths := asked(probesFor(counted)); len(paths) != 0 {
+	if paths := asked(probesFor(counted)); !slices.Equal(paths, []string{healthPath}) {
 		t.Errorf("a policy that only counts: the probes are %v", paths)
 	}
 }
 
-func TestAServerWhoseCallersAskForNoProbeIsNotProbed(t *testing.T) {
+func TestAServerWhoseCallersAskForNoProbeIsAskedForItsHealth(t *testing.T) {
 	// A text-to-speech server has a route for text.
-	model := newModelStandIn(t)
-	live := probing(t, model, "")
-	live.kinds = probesFor(newRequestPolicy([]string{policy.RouteSpeech}, modelServer{}, policy.Options{}))
-	done := make(chan struct{})
-	go func() {
-		live.watch(context.Background(), make(chan string, 1))
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(testPatience):
-		t.Fatal("the watch went on")
-	}
-	if asked := model.probes.Load(); asked != 0 {
-		t.Errorf("the server was asked %d times", asked)
-	}
+	speech := newRequestPolicy([]string{policy.RouteSpeech}, modelServer{}, policy.Options{})
 	own := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) { writer.WriteHeader(http.StatusTeapot) })
-	if status, _ := healthOf(t, live.health(own)); status != http.StatusTeapot {
-		t.Errorf("health said %d", status)
-	}
+
+	t.Run("a healthy server", func(t *testing.T) {
+		model := newModelStandIn(t)
+		live := probing(t, model, "")
+		live.kinds = probesFor(speech)
+		// A worker is not taken to read the server's health.
+		live.workers = &requestWorkers{}
+		stopped := watching(t, live)
+		answeredOnce(t, live)
+		if request := <-model.requests; request.method != http.MethodGet || len(request.body) != 0 || request.header.Get(handoffTokenHeader) != "" {
+			t.Errorf("the probe was %s with %d bytes and token %q", request.method, len(request.body), request.header.Get(handoffTokenHeader))
+		}
+		select {
+		case reason := <-stopped:
+			t.Errorf("a healthy server was ended: %s", reason)
+		case <-time.After(testPatience):
+		}
+		if status, _ := healthOf(t, live.health(own)); status != http.StatusTeapot {
+			t.Errorf("health said %d", status)
+		}
+	})
+
+	t.Run("a server that says it is unhealthy", func(t *testing.T) {
+		model := newModelStandIn(t)
+		live := probing(t, model, "")
+		live.kinds = probesFor(speech)
+		stopped := watching(t, live)
+		answeredOnce(t, live)
+		began := time.Now()
+		model.starting.Store(true)
+		select {
+		case reason := <-stopped:
+			// The time runs from the last healthy answer, shortly before began.
+			if !strings.Contains(reason, "answered none of") || time.Since(began) < testStoppedTime/2 {
+				t.Errorf("ended after %s: %s", time.Since(began), reason)
+			}
+		case <-time.After(testPatience):
+			t.Fatal("a server that stayed unhealthy was not ended")
+		}
+		// Its own answer is newer than the last probe.
+		if status, _ := healthOf(t, live.health(own)); status != http.StatusTeapot {
+			t.Errorf("health said %d", status)
+		}
+	})
+
+	t.Run("an unhealthy server whose engine works", func(t *testing.T) {
+		model := newModelStandIn(t)
+		live := probing(t, model, "")
+		live.kinds = probesFor(speech)
+		stopped := watching(t, live)
+		answeredOnce(t, live)
+		model.works.Store(true)
+		model.starting.Store(true)
+		select {
+		case reason := <-stopped:
+			t.Errorf("a server whose engine works was ended: %s", reason)
+		case <-time.After(testPatience):
+		}
+	})
 }
 
 func TestProbeThroughAWorkerCarriesAToken(t *testing.T) {
@@ -632,9 +680,24 @@ func TestHealthOfTheServerItselfHasATimeLimit(t *testing.T) {
 	}
 }
 
-func TestAModelThatRefusesEveryProbeIsNotProbed(t *testing.T) {
+func TestAModelThatRefusesEveryOtherProbeIsAskedForItsHealth(t *testing.T) {
 	model := newModelStandIn(t)
 	model.serves.Store("/v1/audio/speech")
+	live := probing(t, model, "")
+	stopped := watching(t, live)
+	answeredOnce(t, live)
+	if len(stopped) != 0 || live.kinds[live.kind].path != healthPath {
+		t.Errorf("stopped=%d after probes up to kind %d", len(stopped), live.kind)
+	}
+	own := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) { writer.WriteHeader(http.StatusTeapot) })
+	if status, _ := healthOf(t, live.health(own)); status != http.StatusTeapot {
+		t.Errorf("health said %d", status)
+	}
+}
+
+func TestAServerWithNoRouteForAnyProbeIsNotProbed(t *testing.T) {
+	model := &modelStandIn{Server: httptest.NewServer(http.NotFoundHandler())}
+	t.Cleanup(model.Close)
 	live := probing(t, model, "")
 	stopped := make(chan string, 1)
 	done := make(chan struct{})
@@ -647,7 +710,7 @@ func TestAModelThatRefusesEveryProbeIsNotProbed(t *testing.T) {
 	case <-time.After(testPatience):
 		t.Fatal("the watch went on probing")
 	}
-	if len(stopped) != 0 || live.kind != len(probeKinds)-1 {
+	if len(stopped) != 0 || live.kind != len(live.kinds)-1 {
 		t.Errorf("stopped=%d after probes up to kind %d", len(stopped), live.kind)
 	}
 	own := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) { writer.WriteHeader(http.StatusTeapot) })
