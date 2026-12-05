@@ -48,6 +48,11 @@ const (
 	// stoppedExitStatus is the status the sidecar ends with then.
 	stoppedExitStatus = 124
 
+	// startLimitVariable is how many minutes the model server may take to
+	// answer its own health check for the first time; unset, any time.
+	startLimitVariable = "SIDECAR_START_LIMIT_MINUTES"
+	startAskInterval   = 10 * time.Second
+
 	healthLate = "the model server did not answer in time\n"
 
 	// chatCompletionsPath is where a container's callers ask its model for text.
@@ -224,6 +229,61 @@ func newLiveness(server modelServer, workers *requestWorkers, admitted requestPo
 		return nil, fmt.Errorf("%s must be 0 or 1", livenessExitVariable)
 	}
 	return live, nil
+}
+
+// startLimitFrom reads startLimitVariable's value; none means no limit.
+func startLimitFrom(value string) (time.Duration, error) {
+	if value == "" {
+		return 0, nil
+	}
+	minutes, err := strconv.Atoi(value)
+	if err != nil || minutes < 1 {
+		return 0, fmt.Errorf("%s must be a number of minutes, 1 or more", startLimitVariable)
+	}
+	return time.Duration(minutes) * time.Minute, nil
+}
+
+// awaitStart asks the model server's own health check at interval until it
+// answers, and reports a server that has not answered when limit has passed.
+func (l *liveness) awaitStart(ctx context.Context, limit, interval time.Duration, stopped chan<- string) {
+	began := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
+		if l.started(ctx) {
+			log.Printf("liveness: the model server started in %s", time.Since(began).Round(time.Second))
+			return
+		}
+		if time.Since(began) < limit {
+			continue
+		}
+		reason := fmt.Sprintf("the model server has not started in %s (%s)", limit, startLimitVariable)
+		if l.exits {
+			stopped <- reason
+		} else {
+			log.Printf("liveness: %s; %s=0 keeps the container running", reason, livenessExitVariable)
+		}
+		return
+	}
+}
+
+// started reports whether the model server answers its own health check.
+func (l *liveness) started(ctx context.Context) bool {
+	limited, cancel := context.WithTimeout(ctx, l.asks)
+	defer cancel()
+	request, err := http.NewRequestWithContext(limited, http.MethodGet, l.server.upstream.JoinPath(healthPath).String(), nil)
+	if err != nil {
+		return false
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return false
+	}
+	_ = response.Body.Close()
+	return response.StatusCode == http.StatusOK
 }
 
 // ask sends a probe, moving to the next kind while the server has no route.

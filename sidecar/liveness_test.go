@@ -95,10 +95,12 @@ type modelStandIn struct {
 	answers atomic.Bool
 	works   atomic.Bool
 	// bare is set for a server whose metrics page has no engine counters.
-	bare   atomic.Bool
-	status atomic.Int64
-	steps  atomic.Int64
-	probes atomic.Int64
+	bare atomic.Bool
+	// starting is set for a server whose own health check does not pass yet.
+	starting atomic.Bool
+	status   atomic.Int64
+	steps    atomic.Int64
+	probes   atomic.Int64
 	// serves is the path of the one kind of probe the model has a route for.
 	serves   atomic.Value
 	requests chan probeSent
@@ -128,6 +130,10 @@ func newModelStandIn(t *testing.T) *modelStandIn {
 				return
 			}
 			_, _ = io.WriteString(writer, engineCounters(model.steps.Load()))
+		case healthPath:
+			if model.starting.Load() {
+				writer.WriteHeader(http.StatusServiceUnavailable)
+			}
 		case model.serves.Load():
 			model.probes.Add(1)
 			body, _ := io.ReadAll(request.Body)
@@ -202,6 +208,109 @@ func probing(t *testing.T, model *modelStandIn, exit string) *liveness {
 	live.interval, live.limit, live.asks = testProbeInterval, testProbeLimit, testProbeLimit
 	live.rule = stoppedRule{probes: testStoppedProbes, period: testStoppedTime}
 	return live
+}
+
+func TestStartLimitSetting(t *testing.T) {
+	for setting, limit := range map[string]time.Duration{"": 0, "1": time.Minute, "90": 90 * time.Minute} {
+		if got, err := startLimitFrom(setting); err != nil || got != limit {
+			t.Errorf("%q: %s (%v)", setting, got, err)
+		}
+	}
+	for _, setting := range []string{"0", "-5", "1.5", "90m", "none"} {
+		if _, err := startLimitFrom(setting); err == nil {
+			t.Errorf("%q was accepted", setting)
+		}
+	}
+}
+
+// awaiting runs live's awaitStart for the test and returns where it reports.
+func awaiting(t *testing.T, live *liveness, limit time.Duration) (stopped chan string, done chan struct{}) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped, done = make(chan string, 1), make(chan struct{})
+	go func() {
+		live.awaitStart(ctx, limit, testProbeInterval, stopped)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	return stopped, done
+}
+
+func TestStartLimitEndsAServerThatDoesNotStart(t *testing.T) {
+	const limit = 100 * time.Millisecond
+
+	t.Run("a server that starts in time", func(t *testing.T) {
+		model := newModelStandIn(t)
+		model.starting.Store(true)
+		stopped, done := awaiting(t, probing(t, model, ""), time.Minute)
+		time.Sleep(limit)
+		model.starting.Store(false)
+		select {
+		case <-done:
+		case <-time.After(testPatience):
+			t.Fatal("the wait went on after the server had started")
+		}
+		if len(stopped) != 0 {
+			t.Errorf("a started server was ended: %s", <-stopped)
+		}
+	})
+
+	t.Run("a server that starts", func(t *testing.T) {
+		model := newModelStandIn(t)
+		stopped, done := awaiting(t, probing(t, model, ""), limit)
+		<-done
+		time.Sleep(2 * limit)
+		if len(stopped) != 0 {
+			t.Errorf("a server that had started was ended later: %s", <-stopped)
+		}
+	})
+
+	t.Run("a server that does not start", func(t *testing.T) {
+		model := newModelStandIn(t)
+		model.starting.Store(true)
+		began := time.Now()
+		stopped, _ := awaiting(t, probing(t, model, ""), limit)
+		select {
+		case reason := <-stopped:
+			if !strings.Contains(reason, "has not started") || time.Since(began) < limit {
+				t.Errorf("ended after %s: %s", time.Since(began), reason)
+			}
+		case <-time.After(testPatience):
+			t.Fatal("a server that did not start was not ended")
+		}
+	})
+
+	t.Run("a server that is not there", func(t *testing.T) {
+		live := probing(t, newModelStandIn(t), "")
+		gone, err := url.Parse("http://127.0.0.1:1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		live.server.upstream = gone
+		stopped, _ := awaiting(t, live, limit)
+		select {
+		case <-stopped:
+		case <-time.After(testPatience):
+			t.Fatal("a server that listens nowhere was not ended")
+		}
+	})
+
+	t.Run("with the exit turned off", func(t *testing.T) {
+		model := newModelStandIn(t)
+		model.starting.Store(true)
+		stopped, done := awaiting(t, probing(t, model, "0"), limit)
+		select {
+		case <-done:
+		case <-time.After(testPatience):
+			t.Fatal("the wait did not end at the limit")
+		}
+		if len(stopped) != 0 {
+			t.Errorf("the container was ended: %s", <-stopped)
+		}
+	})
 }
 
 func TestLivenessExitSetting(t *testing.T) {
