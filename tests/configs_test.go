@@ -473,6 +473,30 @@ func TestConfigsPinOneBuild(t *testing.T) {
 	}
 }
 
+// smallModelsConfig holds five model servers in one guest.
+const smallModelsConfig = "../model-configs/small-models.json"
+
+// TestSmallModelServersCannotTakeEachOthersMemory keeps a memory limit on
+// every model server of small-models, and their sum inside the guest.
+func TestSmallModelServersCannotTakeEachOthersMemory(t *testing.T) {
+	_, config := readConfig(t, smallModelsConfig)
+	servers, total := 0, 0
+	for _, container := range config.Containers {
+		if container.Runtime == "" {
+			continue
+		}
+		servers++
+		var limit int
+		if _, err := fmt.Sscanf(container.Memory, "%dg", &limit); err != nil || container.Memory != fmt.Sprintf("%dg", limit) || limit < 1 {
+			t.Errorf("%s: memory limit %q, want whole GiB", container.Name, container.Memory)
+		}
+		total += limit
+	}
+	if guest := config.Memory / 1024; servers < 2 || total >= guest {
+		t.Errorf("%d model servers may take %d GiB of the guest's %d", servers, total, guest)
+	}
+}
+
 func TestSidecarSettingsMustBeReadableFromTheConfig(t *testing.T) {
 	visible := tinfoilconfig.Container{Env: []any{map[string]any{requestWorkersVariable: sharedRequestParser}, "DOMAIN"}}
 	environment, err := containerEnvironment(visible, nil)
