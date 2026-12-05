@@ -177,6 +177,8 @@ type modelServer struct {
 	model string
 	// connect, when set, opens the sidecar's own connections to the server.
 	connect func(ctx context.Context) (net.Conn, error)
+	// issue, set with connect, returns the token such a connection shows the gate.
+	issue func(asked admission) (string, func())
 	// sessionKey, when set, is the key of the Noise channels its realtime route accepts.
 	sessionKey *noise.DHKey
 }
@@ -225,6 +227,7 @@ func newRequestPolicy(routes []string, server modelServer, options policy.Option
 		if route == policy.RouteRealtime {
 			gateway := newRealtimeGateway(server.upstream, server.model, defaultRealtimeLimits)
 			gateway.connect = server.connect
+			gateway.issue = server.issue
 			gateway.sessionKey = server.sessionKey
 			selected.realtime = gateway
 			continue
