@@ -248,18 +248,20 @@ func checkDiarizationServer(t *testing.T, container tinfoilconfig.Container, env
 	}
 }
 
-// checkDiarizationRoutes requires a routing sidecar that gives each
-// diarization server the diarization route and no other: that policy is all
-// that stands in front of the server.
+// checkDiarizationRoutes requires a routing sidecar that enforces its request
+// policy and gives each diarization server the diarization route and no
+// other: that policy is all that stands in front of the server.
 func checkDiarizationRoutes(t *testing.T, config *tinfoilconfig.Config, baseline []string) {
 	t.Helper()
-	routes := map[string][]string{}
+	routes, mode := map[string][]string{}, ""
 	for _, container := range config.Containers {
 		if !strings.HasPrefix(container.Image, routingSidecar) {
 			continue
 		}
 		if environment, err := containerEnvironment(container, baseline); err == nil {
-			routes, _ = requestSettings(environment).RoutingRoutes()
+			settings := requestSettings(environment)
+			routes, _ = settings.RoutingRoutes()
+			mode = settings.Policy
 		}
 	}
 	for _, container := range config.Containers {
@@ -269,6 +271,9 @@ func checkDiarizationRoutes(t *testing.T, config *tinfoilconfig.Config, baseline
 		name := policy.FlagValue(container.Command, strings.TrimPrefix(servedNameFlag, "--"))
 		if admitted := routes[name]; !slices.Equal(admitted, []string{policy.RouteDiarization}) {
 			t.Errorf("%s: the routing sidecar gives %q the routes %v, want only %s", container.Name, name, admitted, policy.RouteDiarization)
+		}
+		if mode != policy.PolicyStrict {
+			t.Errorf("%s: the routing sidecar runs with %s=%q, want %s", container.Name, policy.RequestPolicyVariable, mode, policy.PolicyStrict)
 		}
 	}
 }
