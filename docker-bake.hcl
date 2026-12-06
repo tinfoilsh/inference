@@ -11,7 +11,7 @@ variable "REVISION" {
 }
 
 group "default" {
-  targets = ["sidecar", "vllm", "omni"]
+  targets = ["sidecar", "vllm", "omni", "diarize"]
 }
 
 target "_labels" {
@@ -43,6 +43,15 @@ target "omni" {
     vllm = "target:vllm"
   }
   tags = ["${REGISTRY}/omni:${TAG}"]
+}
+
+target "diarize" {
+  inherits = ["_labels"]
+  context  = "diarize"
+  contexts = {
+    vllm = "target:vllm"
+  }
+  tags = ["${REGISTRY}/diarize:${TAG}"]
 }
 
 target "vllm-test" {

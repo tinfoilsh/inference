@@ -6,6 +6,7 @@ Container images and enclave configs for the models Tinfoil serves.
 | --- | --- |
 | `vllm/` | The vLLM image all models share: a pinned upstream base, a patch queue, per-model files, request workers. |
 | `omni/` | The text-to-speech image: vllm-omni on top of the vLLM image. |
+| `diarize/` | The speaker diarization image: a server for Nemotron 3 Diarization on top of the vLLM image. |
 | `sidecar/` | The HTTP front end that runs in front of every model server. |
 | `model-configs/` | One enclave config per model. |
 | `tests/` | Config checks, image tests and end-to-end tests. |
@@ -27,6 +28,8 @@ The gateway or router in front of the enclave sets a request's priority and limi
 | `X-Tinfoil-Max-Output-Tokens` | Replaces the output token limit of a chat completion or response. |
 | `X-Tinfoil-Model` | Picks the model server where an enclave has several. Without it the host name or the body's `model` does. |
 
+The diarization server is not vLLM and has no sidecar of its own. A routing sidecar with the `diarization` route ends each client WebSocket at `/v1/audio/diarization` and opens its own to the server: audio goes up as 16 kHz PCM in binary messages, and one event for each step comes back with the activity of up to eight speakers per 10 ms.
+
 `/health` reports a small request the sidecar sends along the same path every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route to probe keeps its own health answer.
 
 ## Configs
@@ -40,7 +43,7 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 | Variable | Values | Effect |
 | --- | --- | --- |
 | `SIDECAR_REQUEST_POLICY` | `off`, `count`, `strict` | Refuse requests outside the policy, or only count them. |
-| `SIDECAR_REQUEST_ROUTES` | `chat`, `decisions`, `embeddings`, `realtime`, `speech`, `speech-clone`, `transcription` | Routes the container serves. |
+| `SIDECAR_REQUEST_ROUTES` | `chat`, `decisions`, `diarization`, `embeddings`, `realtime`, `speech`, `speech-clone`, `transcription` | Routes the container serves. |
 | `SIDECAR_REQUEST_MEDIA` | `none`, `image`, `audio` | Media a chat request may carry. |
 | `SIDECAR_REGEX_CONSTRAINTS` | `refuse` | Refuse regular expressions as output constraints. |
 | `SIDECAR_PROCESSOR_ARGUMENTS` | `name=1,2,3` | Processor arguments a request may set, and to what. Its other processor arguments are left out. |
@@ -63,7 +66,7 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 ```sh
 (cd sidecar && go vet ./... && go test -race ./...)
 (cd tests && go test -count=1 ./...)
-docker buildx bake vllm-test vllm omni
+docker buildx bake vllm-test vllm omni diarize
 docker buildx bake e2e --load && tests/e2e/run.sh /path/for/test/models
 ```
 
