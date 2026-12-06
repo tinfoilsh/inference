@@ -94,19 +94,20 @@ class Server:
             return web.json_response({"error": f"latency must be one of {', '.join(MODES)}"}, status=400)
         if self.open >= self.options.max_sessions:
             return web.json_response({"error": "too many sessions"}, status=503)
-        sizes = self.engine.sizes[latency]
-        socket = web.WebSocketResponse(max_msg_size=MAX_MESSAGE_BYTES, heartbeat=HEARTBEAT_SECONDS)
-        await socket.prepare(request)
+        # The place is taken before the handshake, during which other requests arrive.
         self.open += 1
-        self.sessions += 1
         try:
-            await self.session(socket, sizes)
-        except (ConnectionError, asyncio.CancelledError):
-            pass
+            socket = web.WebSocketResponse(max_msg_size=MAX_MESSAGE_BYTES, heartbeat=HEARTBEAT_SECONDS)
+            await socket.prepare(request)
+            self.sessions += 1
+            try:
+                await self.session(socket, self.engine.sizes[latency])
+            except (ConnectionError, asyncio.CancelledError):
+                pass
+            await socket.close()
+            return socket
         finally:
             self.open -= 1
-            await socket.close()
-        return socket
 
     async def session(self, socket, sizes):
         await socket.send_json({"type": "ready", "model": self.options.served_model_name, "sample_rate": SAMPLE_RATE,
