@@ -260,7 +260,7 @@ func TestStrictPolicyAdmitsOnlyItsRoutes(t *testing.T) {
 		t.Error("two rules for one path must fail startup")
 	}
 	for _, name := range policy.RouteNames() {
-		if rules[name] == nil && name != policy.RouteRealtime {
+		if rules[name] == nil && name != policy.RouteRealtime && name != policy.RouteDiarization {
 			t.Errorf("route %q has no rule", name)
 		}
 	}

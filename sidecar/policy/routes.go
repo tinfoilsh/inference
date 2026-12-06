@@ -15,6 +15,7 @@ import (
 const (
 	RouteChat          = "chat"
 	RouteDecisions     = "decisions"
+	RouteDiarization   = "diarization"
 	RouteEmbeddings    = "embeddings"
 	RouteRealtime      = "realtime"
 	RouteSpeech        = "speech"
@@ -22,6 +23,7 @@ const (
 	RouteTranscription = "transcription"
 
 	DecisionsPath      = "/v1/decisions"
+	DiarizationPath    = "/v1/audio/diarization"
 	EmbeddingsPath     = "/v1/embeddings"
 	RealtimePath       = "/v1/realtime"
 	SpeechPath         = "/v1/audio/speech"
@@ -389,6 +391,7 @@ var DefaultRoutes = []string{RouteChat}
 var routePaths = map[string][]string{
 	RouteChat:          {"/v1/chat/completions", "/v1/responses", "/tokenize"},
 	RouteDecisions:     {DecisionsPath},
+	RouteDiarization:   {DiarizationPath},
 	RouteEmbeddings:    {EmbeddingsPath},
 	RouteRealtime:      {RealtimePath},
 	RouteSpeech:        {SpeechPath},
