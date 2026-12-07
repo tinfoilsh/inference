@@ -44,6 +44,11 @@
       "name": "nemotron-3-diarization",
       "repo": "nvidia/Nemotron-3-Diarization@52a432672732425e4c19765b9fec9b5810e6f4ba",
       "mpk": "3e4e8960ea293480746e68b23c73e69cc3cf912a03fabe5bf1fb0ad13e6524bd_709861376_57300ac1-b731-523b-8169-057069b163b8"
+    },
+    {
+      "name": "qwen-embed-text",
+      "repo": "Qwen/Qwen3-Embedding-0.6B@97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "mpk": "9874e3a418e1fc79f6f26edfe9ef472bd3b397b0f78c335ca6c619b5ca3be304_1207492608_5be92739-18cb-56be-8171-5ef408d80bb4"
     }
   ],
   "containers": [
@@ -64,13 +69,13 @@
         },
         "DOMAIN",
         {
-          "SIDECAR_BACKENDS": "qwen3-tts=http://qwen3-tts:8505,voxtral-tts=http://voxtral-tts:8605,voxtral-mini-4b-realtime=http://voxtral-mini-4b-realtime:8401,whisper-large-v3-turbo=http://whisper-large-v3-turbo:8001,nomic-embed-text=http://nomic-embed-text:8701,nemotron-3-diarization=http://nemotron-3-diarization:8801"
+          "SIDECAR_BACKENDS": "qwen3-tts=http://qwen3-tts:8505,voxtral-tts=http://voxtral-tts:8605,voxtral-mini-4b-realtime=http://voxtral-mini-4b-realtime:8401,whisper-large-v3-turbo=http://whisper-large-v3-turbo:8001,nomic-embed-text=http://nomic-embed-text:8701,nemotron-3-diarization=http://nemotron-3-diarization:8801,qwen-embed-text=http://qwen-embed-text:8901"
         },
         {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
-          "SIDECAR_BACKEND_ROUTES": "qwen3-tts=speech,voxtral-tts=speech,voxtral-mini-4b-realtime=transcription+realtime,whisper-large-v3-turbo=transcription,nomic-embed-text=embeddings,nemotron-3-diarization=diarization"
+          "SIDECAR_BACKEND_ROUTES": "qwen3-tts=speech,voxtral-tts=speech,voxtral-mini-4b-realtime=transcription+realtime,whisper-large-v3-turbo=transcription,nomic-embed-text=embeddings,nemotron-3-diarization=diarization,qwen-embed-text=embeddings"
         },
         {
           "SIDECAR_REALTIME_SESSION_KEY": "/run/tinfoil/keys/realtime-session/private_key.pem"
@@ -508,6 +513,81 @@
           "curl",
           "-sf",
           "http://localhost:8801/health"
+        ],
+        "interval": "30s",
+        "timeout": "5s",
+        "start_period": "10m"
+      },
+      "provenance": {
+        "github": {
+          "repository": "tinfoilsh/inference",
+          "repository_id": "1478504472",
+          "workflow": "containers.yml",
+          "ref": "refs/tags/v0.1.14",
+          "commit": "db7068d0b422e6ac516c52afabd9e1989e1e5e24"
+        }
+      }
+    },
+    {
+      "name": "qwen-embed-text",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:393ec92020db18ca5e270790de0dd4d915bb932fc8ff12c707c7b1e05eab1248",
+      "runtime": "nvidia",
+      "user": "65534:65534",
+      "gpus": "all",
+      "memory": "6g",
+      "restart": "always",
+      "env": [
+        {
+          "HOME": "/home/model"
+        },
+        {
+          "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
+        },
+        {
+          "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
+          "SIDECAR_REQUEST_POLICY": "strict"
+        },
+        {
+          "SIDECAR_REQUEST_ROUTES": "embeddings"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
+        }
+      ],
+      "command": [
+        "/tinfoil/mpk/mpk-9874e3a418e1fc79f6f26edfe9ef472bd3b397b0f78c335ca6c619b5ca3be304",
+        "--served-model-name",
+        "qwen-embed-text",
+        "--max-model-len",
+        "4096",
+        "--max-num-batched-tokens",
+        "4096",
+        "--max-num-seqs",
+        "16",
+        "--gpu-memory-utilization",
+        "0.05",
+        "--no-enable-prefix-caching",
+        "--port",
+        "8901"
+      ],
+      "tmpfs": {
+        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
+        "/tmp": "size=512m,mode=1777,exec"
+      },
+      "networks": [
+        "models"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "curl",
+          "-sf",
+          "http://localhost:8901/health"
         ],
         "interval": "30s",
         "timeout": "5s",

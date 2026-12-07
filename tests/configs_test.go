@@ -561,7 +561,7 @@ func TestConfigsPinOneBuild(t *testing.T) {
 	}
 }
 
-// smallModelsConfig holds five model servers in one guest.
+// smallModelsConfig holds the model servers that share one guest.
 const smallModelsConfig = "../model-configs/small-models.json"
 
 // TestSmallModelServersCannotTakeEachOthersMemory keeps a memory limit on
@@ -582,6 +582,42 @@ func TestSmallModelServersCannotTakeEachOthersMemory(t *testing.T) {
 	}
 	if guest := config.Memory / 1024; servers < 2 || total >= guest {
 		t.Errorf("%d model servers may take %d GiB of the guest's %d", servers, total, guest)
+	}
+}
+
+func TestSmallModelsRouteEmbeddingsToTheirServers(t *testing.T) {
+	_, config := readConfig(t, smallModelsConfig)
+	containers := map[string]tinfoilconfig.Container{}
+	for _, container := range config.Containers {
+		containers[container.Name] = container
+	}
+	environment, err := containerEnvironment(containers["router"], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := requestSettings(environment)
+	backends, err := settings.RoutedBackends()
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes, err := settings.RoutingRoutes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"nomic-embed-text", "qwen-embed-text"} {
+		container, found := containers[name]
+		if !found {
+			t.Fatalf("model server %s is missing", name)
+		}
+		port := policy.FlagValue(container.Command, strings.TrimPrefix(portFlag, "--"))
+		address := "http://" + name + ":" + port
+		index := slices.IndexFunc(backends, func(backend policy.Backend) bool { return backend.Name == name })
+		if index < 0 || backends[index].URL.String() != address {
+			t.Errorf("%s: routing sidecar does not target %s", name, address)
+		}
+		if !slices.Equal(routes[name], []string{policy.RouteEmbeddings}) {
+			t.Errorf("%s: routes %v, want only %s", name, routes[name], policy.RouteEmbeddings)
+		}
 	}
 }
 
