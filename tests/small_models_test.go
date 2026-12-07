@@ -61,7 +61,17 @@ func TestSmallModelsAddsQwenWithoutReplacingABackend(t *testing.T) {
 	if len(container.Command) == 0 || container.Command[0] != "/tinfoil/mpk/mpk-"+root {
 		t.Fatalf("Qwen command does not mount its pinned pack: %v", container.Command)
 	}
-	if !slices.Contains(container.Command, "--no-enable-prefix-caching") {
+	prefixCachingDisabled := false
+	for _, argument := range container.Command {
+		flag, _, _ := strings.Cut(argument, "=")
+		switch strings.ReplaceAll(flag, "_", "-") {
+		case "--enable-prefix-caching":
+			prefixCachingDisabled = false
+		case "--no-enable-prefix-caching":
+			prefixCachingDisabled = true
+		}
+	}
+	if !prefixCachingDisabled {
 		t.Error("Qwen must not reuse request prefixes in this initial profile")
 	}
 	nomic := containers["nomic-embed-text"]
