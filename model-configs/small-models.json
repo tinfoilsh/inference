@@ -49,7 +49,7 @@
   "containers": [
     {
       "name": "router",
-      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:d724e15d5e97762e7e171f801f004176d976e74749824d398f582aeb431f3898",
+      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:46bc4ed01be44156b43050a118b66b621061579dc6554ff204df640fa3be0fea",
       "user": "65534:65534",
       "keys": [
         "realtime-session"
@@ -84,14 +84,14 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.13",
-          "commit": "e43e9d69df01ed170c55b1f9b23e8d539c06d021"
+          "ref": "refs/tags/v0.1.14",
+          "commit": "db7068d0b422e6ac516c52afabd9e1989e1e5e24"
         }
       }
     },
     {
       "name": "qwen3-tts",
-      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:c49edfa3646bd6a211d95d30e99810d47e9c3da609b060377af96347b590b5fc",
+      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:1f9ffe01c4f39d90ed5d3bc8e0eb184503035ee54f14813edfd5956e7c6eb11d",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -159,14 +159,14 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.13",
-          "commit": "e43e9d69df01ed170c55b1f9b23e8d539c06d021"
+          "ref": "refs/tags/v0.1.14",
+          "commit": "db7068d0b422e6ac516c52afabd9e1989e1e5e24"
         }
       }
     },
     {
       "name": "voxtral-tts",
-      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:c49edfa3646bd6a211d95d30e99810d47e9c3da609b060377af96347b590b5fc",
+      "image": "ghcr.io/tinfoilsh/inference/omni@sha256:1f9ffe01c4f39d90ed5d3bc8e0eb184503035ee54f14813edfd5956e7c6eb11d",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -234,14 +234,14 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.13",
-          "commit": "e43e9d69df01ed170c55b1f9b23e8d539c06d021"
+          "ref": "refs/tags/v0.1.14",
+          "commit": "db7068d0b422e6ac516c52afabd9e1989e1e5e24"
         }
       }
     },
     {
       "name": "voxtral-mini-4b-realtime",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:7e32288966702dba3a3663352730d9d348896ccb68bb99f9560675e286ed8481",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:393ec92020db18ca5e270790de0dd4d915bb932fc8ff12c707c7b1e05eab1248",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -322,14 +322,14 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.13",
-          "commit": "e43e9d69df01ed170c55b1f9b23e8d539c06d021"
+          "ref": "refs/tags/v0.1.14",
+          "commit": "db7068d0b422e6ac516c52afabd9e1989e1e5e24"
         }
       }
     },
     {
       "name": "whisper-large-v3-turbo",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:7e32288966702dba3a3663352730d9d348896ccb68bb99f9560675e286ed8481",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:393ec92020db18ca5e270790de0dd4d915bb932fc8ff12c707c7b1e05eab1248",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -396,14 +396,14 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.13",
-          "commit": "e43e9d69df01ed170c55b1f9b23e8d539c06d021"
+          "ref": "refs/tags/v0.1.14",
+          "commit": "db7068d0b422e6ac516c52afabd9e1989e1e5e24"
         }
       }
     },
     {
       "name": "nomic-embed-text",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:7e32288966702dba3a3663352730d9d348896ccb68bb99f9560675e286ed8481",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:393ec92020db18ca5e270790de0dd4d915bb932fc8ff12c707c7b1e05eab1248",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -470,14 +470,14 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.13",
-          "commit": "e43e9d69df01ed170c55b1f9b23e8d539c06d021"
+          "ref": "refs/tags/v0.1.14",
+          "commit": "db7068d0b422e6ac516c52afabd9e1989e1e5e24"
         }
       }
     },
     {
       "name": "nemotron-3-diarization",
-      "image": "ghcr.io/tinfoilsh/inference/diarize@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "image": "ghcr.io/tinfoilsh/inference/diarize@sha256:150150c0ce75de9195d8ca543da18a387f43b0aa4bb4da69bd0079045f8af64f",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -512,6 +512,15 @@
         "interval": "30s",
         "timeout": "5s",
         "start_period": "10m"
+      },
+      "provenance": {
+        "github": {
+          "repository": "tinfoilsh/inference",
+          "repository_id": "1478504472",
+          "workflow": "containers.yml",
+          "ref": "refs/tags/v0.1.14",
+          "commit": "db7068d0b422e6ac516c52afabd9e1989e1e5e24"
+        }
       }
     }
   ],
