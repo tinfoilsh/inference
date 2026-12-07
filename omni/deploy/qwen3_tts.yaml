@@ -20,6 +20,8 @@ connectors:
 stages:
   - stage_id: 0
     trust_remote_code: false
+    # As many sequences as the pool below holds at full length.
+    max_num_seqs: 8
     gpu_memory_utilization: 0.10
     kv_cache_memory_bytes: 4294967296
   - stage_id: 1
