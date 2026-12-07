@@ -30,7 +30,7 @@ RUN set -eu; \
     rm -rf /tmp/patches
 
 # The server must import, each deploy config must resolve against the one
-# upstream ships, and the two launch flags must still be vllm-omni options.
+# upstream ships, and the launch flags must still be vllm-omni options.
 COPY deploy/ /opt/tinfoil/omni/deploy/
 COPY check.py /tmp/check.py
 RUN python3 -I /tmp/check.py /opt/tinfoil/omni/deploy && rm /tmp/check.py

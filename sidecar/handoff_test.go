@@ -23,7 +23,6 @@ var testLimits = handoffLimits{
 	vocabularySize:     49280,
 	maxBannedSequences: 128,
 	maxBannedTokens:    1024,
-	realtime:           true,
 	generates:          true,
 	regexConstraints:   true,
 	outputCap:          256 << 20,
@@ -580,6 +579,7 @@ func TestPatternConstraintsFollowTheServersSwitch(t *testing.T) {
 func TestSessionsAndRepeatedRequestIDs(t *testing.T) {
 	// The turns of a session arrive under one id.
 	session := newWorkerRequests()
+	session.bound = true
 	for turn := range 3 {
 		if _, err := testLimits.admitRequest(fixture(t, "text"), testArrival, session); err != nil {
 			t.Fatalf("turn %d of a session was refused: %v", turn, err)
@@ -599,6 +599,7 @@ func TestSessionsAndRepeatedRequestIDs(t *testing.T) {
 		{pooling, "pooling", maxPoolingRequests},
 	} {
 		crowded := newWorkerRequests()
+		crowded.bound = true
 		for index := range engine.most + 1 {
 			parts := altered(t, engine.fixture, func(request *packValue) {
 				request.items[fieldRequestID] = packText("request-" + strconv.Itoa(index))
@@ -801,22 +802,17 @@ func TestRequestsFollowWhatVLLMsOwnRequestHandlingProduces(t *testing.T) {
 }
 
 func TestAConnectionShowsItsTokenBeforeItAdds(t *testing.T) {
-	withoutSessions := testLimits
-	withoutSessions.realtime = false
-	if _, err := withoutSessions.admitRequest(fixture(t, "text"), testArrival, newWorkerRequests()); err == nil ||
+	// testLimits serves realtime sessions too: no engine takes a request with no token.
+	if _, err := testLimits.admitRequest(fixture(t, "text"), testArrival, newWorkerRequests()); err == nil ||
 		!strings.Contains(err.Error(), "no token") {
 		t.Errorf("a request on a connection that showed no token: %v", err)
 	}
-	if _, err := admitOnce(withoutSessions, fixture(t, "text")); err != nil {
+	if _, err := admitOnce(testLimits, fixture(t, "text")); err != nil {
 		t.Errorf("a request on a connection that showed its token was refused: %v", err)
 	}
-	// The sidecar's realtime gateway opens its sessions with no token.
-	if _, err := testLimits.admitRequest(fixture(t, "text"), testArrival, newWorkerRequests()); err != nil {
-		t.Errorf("a realtime model's request with no token was refused: %v", err)
-	}
 	// A request is checked before its token is asked for.
-	broken := altered(t, "text", promptOf(withoutSessions.maxModelLen+1))
-	if _, err := withoutSessions.admitRequest(broken, testArrival, newWorkerRequests()); err == nil ||
+	broken := altered(t, "text", promptOf(testLimits.maxModelLen+1))
+	if _, err := testLimits.admitRequest(broken, testArrival, newWorkerRequests()); err == nil ||
 		strings.Contains(err.Error(), "no token") {
 		t.Errorf("a request that breaks a rule, with no token: %v", err)
 	}

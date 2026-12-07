@@ -30,7 +30,7 @@ The gateway or router in front of the enclave sets a request's priority and limi
 
 The diarization server is not vLLM and has no sidecar of its own. A routing sidecar with the `diarization` route ends each client WebSocket at `/v1/audio/diarization` and opens its own to the server: audio goes up as 16 kHz mono PCM, signed 16-bit little-endian, in binary messages of whole samples, and one event for each step comes back with the activity of up to eight speakers per 10 ms. A client sends the audio as it was recorded, without silence of its own in the gaps: after audio that is quieter than the room the model tells speakers apart worse.
 
-`/health` reports a small request the sidecar sends along the same path every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route to probe keeps its own health answer.
+`/health` reports a small request the sidecar sends along the same path every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route for such a request, or whose callers may send none (text to speech), is asked for its own health answer instead, under the same rule; its `/health` stays that answer.
 
 ## Configs
 
@@ -55,6 +55,7 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 | `SIDECAR_WORKERS_MEMORY_MB` | half of the free memory | Memory all workers may hold together. |
 | `SIDECAR_WORKERS_HUGE_PAGES`, `SINGLE_USE_HUGE_PAGES` | `0` | Turn off huge pages for workers. |
 | `SIDECAR_LIVENESS_EXIT` | `0` | Do not end a model server that stopped answering. |
+| `SIDECAR_START_LIMIT_MINUTES` | minutes | End a model server that has not answered its own health check after that long, so that the container starts again. Unset: no limit. With `SIDECAR_LIVENESS_EXIT=0` it is only logged. |
 | `SIDECAR_BACKENDS`, `SIDECAR_ROUTED_PATHS`, `SIDECAR_BACKEND_ROUTES`, `SIDECAR_ROUTE_BY` | | Route between several model servers in one enclave: by the `X-Tinfoil-Model` header, else by `model` field or `subdomain`. |
 | `SIDECAR_REALTIME_SESSION_KEY` | key file | Attested key for realtime sessions inside a Noise channel. |
 | `SIDECAR_QUIRKS` | rule names | Rewrites for known client incompatibilities (`sidecar/quirks.go`). |

@@ -8,8 +8,12 @@ from vllm_omni.config.stage_config import load_deploy_config
 from vllm_omni.entrypoints.cli.serve import OmniServeCommand
 from vllm_omni.utils.tracking_parser import TrackingArgumentParser
 
-LAUNCH_FLAGS = ("--omni", "--deploy-config")
+LAUNCH_FLAGS = ("--omni", "--deploy-config", "--stage-init-timeout", "--init-timeout")
 TRUST_SETTING = "trust_remote_code"
+POOL_SETTING = "kv_cache_memory_bytes"
+FIRST_STAGE = 0
+# Tokens the first stage's KV pool holds per GiB of its budget (the engine's log line "GPU KV cache size").
+POOL_TOKENS_PER_GIB = {"qwen3_tts.yaml": 9360, "voxtral_tts.yaml": 10080}
 
 
 def check_launch_flags() -> None:
@@ -27,6 +31,11 @@ def check_deploy_config(path: Path) -> None:
     assert deploy.trust_remote_code is False and not trusting, f"{path}: remote code is not turned off (stages {trusting})"
     unnamed = [name for name, connector in (deploy.connectors or {}).items() if not connector.get("name")]
     assert deploy.connectors and not unnamed, f"{path}: connectors {unnamed} lost upstream's definition"
+    first = next(stage for stage in deploy.stages if stage.stage_id == FIRST_STAGE)
+    assert path.name in POOL_TOKENS_PER_GIB, f"{path}: measure its first stage's KV pool and list it"
+    held = POOL_TOKENS_PER_GIB[path.name] * first.engine_extras[POOL_SETTING] // 2**30
+    asked = first.max_num_seqs * first.max_model_len
+    assert asked <= held, f"{path}: the first stage admits {asked} tokens of sequences, its pool holds {held}"
 
 
 def main(directory: str) -> None:

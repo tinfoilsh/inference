@@ -365,7 +365,6 @@ func readLimits(described packValue) (handoffLimits, error) {
 		if task.kind != packString {
 			return handoffLimits{}, errors.New("engine greeting lists a task that is not a name")
 		}
-		limits.realtime = limits.realtime || task.text() == realtimeTask
 		limits.generates = limits.generates || slices.Contains(generationTasks, task.text())
 	}
 	regex, _ := described.lookup("regex_constraints")
@@ -452,7 +451,7 @@ func (g *gate) relay(worker, engine net.Conn, requests *workerRequests) bool {
 		return false
 	}
 	// A request larger than a chunk needs its token before it is read.
-	if kind == frameAdd && frameSize(sizes) > frameChunkBytes && !requests.bound && g.needsToken() {
+	if kind == frameAdd && frameSize(sizes) > frameChunkBytes && !requests.bound {
 		log.Printf("hand-off refused: %v", errNoToken)
 		return false
 	}
@@ -484,12 +483,6 @@ func (g *gate) relay(worker, engine net.Conn, requests *workerRequests) bool {
 			requests.id, held.bytes, milliseconds(began, read), milliseconds(read, checked), milliseconds(checked, time.Now()))
 	}
 	return passedOn
-}
-
-// needsToken reports whether a connection must show a token to add a request.
-func (g *gate) needsToken() bool {
-	limits := g.limits.Load()
-	return limits == nil || limits.needsToken()
 }
 
 // admit returns the parts to forward for a frame a worker sent.

@@ -305,9 +305,24 @@ func variable(environment []string, name string) string {
 	return value
 }
 
+// switchedOnVariables must be "1" for every model server, with why.
+var switchedOnVariables = map[string]string{
+	// Left unset, vLLM asks the driver whether the GPU is in confidential
+	// mode and takes a failed query for "no", which turns the copy paths of
+	// an ordinary GPU back on.
+	"VLLM_CONFIDENTIAL_COMPUTE": "the server must not depend on detecting the GPU's confidential mode",
+	// FlashInfer fetches prebuilt kernels from the network unless this is set.
+	"FLASHINFER_NO_DOWNLOAD": "kernels come from the image only",
+}
+
 func checkModelServer(t *testing.T, container tinfoilconfig.Container, environment []string) {
 	t.Helper()
 	checkHome(t, container, environment)
+	for name, reason := range switchedOnVariables {
+		if set := variable(environment, name); set != "1" {
+			t.Errorf("%s: %s is %q, want \"1\": %s", container.Name, name, set, reason)
+		}
+	}
 	command := append(append([]string{}, imageCommand...), container.Command...)
 	if err := policy.CheckLaunch(command, environment); err != nil {
 		t.Errorf("%s: %v", container.Name, err)
@@ -543,6 +558,30 @@ func TestConfigsPinOneBuild(t *testing.T) {
 				t.Errorf("%s: %s is pinned to %d builds: %v", filepath.Base(path), name, len(digests), digests)
 			}
 		}
+	}
+}
+
+// smallModelsConfig holds five model servers in one guest.
+const smallModelsConfig = "../model-configs/small-models.json"
+
+// TestSmallModelServersCannotTakeEachOthersMemory keeps a memory limit on
+// every model server of small-models, and their sum inside the guest.
+func TestSmallModelServersCannotTakeEachOthersMemory(t *testing.T) {
+	_, config := readConfig(t, smallModelsConfig)
+	servers, total := 0, 0
+	for _, container := range config.Containers {
+		if container.Runtime == "" {
+			continue
+		}
+		servers++
+		var limit int
+		if _, err := fmt.Sscanf(container.Memory, "%dg", &limit); err != nil || container.Memory != fmt.Sprintf("%dg", limit) || limit < 1 {
+			t.Errorf("%s: memory limit %q, want whole GiB", container.Name, container.Memory)
+		}
+		total += limit
+	}
+	if guest := config.Memory / 1024; servers < 2 || total >= guest {
+		t.Errorf("%d model servers may take %d GiB of the guest's %d", servers, total, guest)
 	}
 }
 

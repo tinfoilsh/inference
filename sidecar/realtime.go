@@ -106,6 +106,8 @@ type realtimeGateway struct {
 	limits   realtimeLimits
 	sessions chan struct{}
 	upgrader websocket.Upgrader
+	// issue, set with connect, returns the token each such connection shows the gate.
+	issue func(asked admission) (string, func())
 	// sessionKey, when set, is the key of the Noise channels clients may ask for.
 	sessionKey *noise.DHKey
 }
@@ -187,10 +189,21 @@ func (g *realtimeGateway) dial() (*websocket.Conn, error) {
 		ReadBufferSize:   realtimeBufferBytes,
 		WriteBufferSize:  realtimeBufferBytes,
 	}
+	var header http.Header
 	if g.connect != nil {
-		dialer.NetDialContext = func(ctx context.Context, _, _ string) (net.Conn, error) { return g.connect(ctx) }
+		// The gate may read the token after Dial returns: it is forgotten when the connection closes.
+		token, forget := g.issue(admission{})
+		header = http.Header{handoffTokenHeader: {token}}
+		dialer.NetDialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			connection, err := g.connect(ctx)
+			if err != nil {
+				forget()
+				return nil, err
+			}
+			return &heldConnection{Conn: connection, release: forget}, nil
+		}
 	}
-	backend, _, err := dialer.Dial(target.String(), nil)
+	backend, _, err := dialer.Dial(target.String(), header)
 	if err != nil {
 		return nil, err
 	}

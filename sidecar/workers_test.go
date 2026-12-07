@@ -136,7 +136,8 @@ func TestOnlyUncontrolledRoutesReachTheLongLivedServer(t *testing.T) {
 
 func TestTheRealtimeGatewayReachesTheServerThroughAWorker(t *testing.T) {
 	upstream, _ := url.Parse("http://127.0.0.1:1")
-	server := modelServer{upstream: upstream, model: "lab"}
+	issued := newAdmissions()
+	server := modelServer{upstream: upstream, model: "lab", issue: issued.issue}
 	connected := 0
 	server.connect = func(context.Context) (net.Conn, error) {
 		connected++
@@ -149,6 +150,49 @@ func TestTheRealtimeGatewayReachesTheServerThroughAWorker(t *testing.T) {
 	}
 	if _, err := gateway.dial(); err == nil || connected != 1 {
 		t.Errorf("the gateway dialed the server itself (connect calls: %d, error: %v)", connected, err)
+	}
+	if len(issued.pending) != 0 {
+		t.Error("the token of a session that found no worker was kept")
+	}
+}
+
+func TestARealtimeSessionShowsTheGateItsToken(t *testing.T) {
+	worker := newFakeModelServer(t)
+	upstream, _ := url.Parse(worker.URL)
+	issued := newAdmissions()
+	gateway := newRealtimeGateway(upstream, realtimeTestModel, testRealtimeLimits())
+	gateway.issue = issued.issue
+	gateway.connect = func(ctx context.Context) (net.Conn, error) {
+		var dialer net.Dialer
+		return dialer.DialContext(ctx, "tcp", worker.Listener.Addr().String())
+	}
+	// open starts a session and returns the token its worker was sent, and what ends it.
+	open := func() (string, func() error) {
+		backend, err := gateway.dial()
+		if err != nil {
+			t.Fatal(err)
+		}
+		worker.mu.Lock()
+		defer worker.mu.Unlock()
+		return worker.headers[len(worker.headers)-1].Get(handoffTokenHeader), backend.Close
+	}
+
+	// The worker's gate connection shows the token once the session is open.
+	token, end := open()
+	defer end()
+	session := newWorkerRequests()
+	if err := newGate("", issued).bind(wholeParts([]byte(token)), session); err != nil || session.asked != (admission{}) {
+		t.Fatalf("the gate did not bind the session to token %q: %v, %+v", token, err, session.asked)
+	}
+	if _, err := testLimits.admitRequest(fixture(t, "text"), testArrival, session); err != nil {
+		t.Errorf("a request of the session was refused: %v", err)
+	}
+
+	// A token that no worker showed is forgotten when its connection closes.
+	token, end = open()
+	_ = end()
+	if _, known := issued.claim(token); known || token == "" {
+		t.Errorf("token %q outlived its session", token)
 	}
 }
 

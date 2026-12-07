@@ -72,6 +72,9 @@
         },
         {
           "SIDECAR_REQUEST_ROUTES": "decisions"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
@@ -139,6 +142,9 @@
         },
         {
           "SIDECAR_REQUEST_ROUTES": "decisions"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
@@ -206,6 +212,9 @@
         },
         {
           "SIDECAR_REQUEST_ROUTES": "decisions"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [

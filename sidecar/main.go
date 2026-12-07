@@ -83,11 +83,16 @@ func main() {
 	if err != nil {
 		log.Fatalf("%s: %v", requestWorkersVariable, err)
 	}
+	startLimit, err := startLimitFrom(os.Getenv(startLimitVariable))
+	if err != nil {
+		log.Fatal(err)
+	}
 	server := modelServer{upstream: upstreamURL(upstreamPort), model: servedModelName(child)}
 	var workers *requestWorkers
 	if singleUse {
 		// workers is set further down, before anything is served.
 		server.connect = func(ctx context.Context) (net.Conn, error) { return workers.connect(ctx) }
+		server.issue = func(asked admission) (string, func()) { return workers.issued.issue(asked) }
 	}
 	policy, err := selectPolicy(policy.SettingsFrom(os.Getenv), server)
 	if err != nil {
@@ -155,9 +160,13 @@ func main() {
 			exited <- command
 		}()
 	}
-	// A model server that has stopped without exiting ends it too.
-	stopped := make(chan string, 1)
+	// A model server that has stopped without exiting ends it too, and so
+	// does one that has not started within the limit a config sets.
+	stopped := make(chan string, 2)
 	go live.watch(context.Background(), stopped)
+	if startLimit > 0 {
+		go live.awaitStart(context.Background(), startLimit, startAskInterval, stopped)
+	}
 	var first *exec.Cmd
 	select {
 	case first = <-exited:

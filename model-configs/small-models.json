@@ -95,6 +95,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "24g",
       "restart": "always",
       "env": [
         {
@@ -107,6 +108,9 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
@@ -114,6 +118,9 @@
         },
         {
           "SIDECAR_REQUEST_WORKERS": "shared"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
@@ -146,6 +153,7 @@
         "timeout": "5s",
         "start_period": "15m"
       },
+      "pids_limit": 4096,
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
@@ -162,6 +170,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "24g",
       "restart": "always",
       "env": [
         {
@@ -174,6 +183,9 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
@@ -181,6 +193,9 @@
         },
         {
           "SIDECAR_REQUEST_WORKERS": "shared"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
@@ -213,6 +228,7 @@
         "timeout": "5s",
         "start_period": "15m"
       },
+      "pids_limit": 4096,
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
@@ -229,6 +245,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "32g",
       "restart": "always",
       "env": [
         {
@@ -241,10 +258,16 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
           "SIDECAR_REQUEST_ROUTES": "transcription,realtime"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
@@ -310,6 +333,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "16g",
       "restart": "always",
       "env": [
         {
@@ -322,10 +346,16 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
           "SIDECAR_REQUEST_ROUTES": "transcription"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
@@ -377,6 +407,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "16g",
       "restart": "always",
       "env": [
         {
@@ -389,10 +420,16 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
           "SIDECAR_REQUEST_ROUTES": "embeddings"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [

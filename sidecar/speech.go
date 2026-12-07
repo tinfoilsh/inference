@@ -27,6 +27,9 @@ const (
 	speechMaxTranscriptBytes  = 4000
 	speechMaxTokens           = 1 << 20
 	speechMaxSampleRate       = 48000
+	// The speeds the speech server's request model accepts.
+	speechMinSpeed = 0.25
+	speechMaxSpeed = 4.0
 
 	// The task each kind of checkpoint serves, as the speech server names it.
 	speechTaskPreset = "CustomVoice"
@@ -42,6 +45,12 @@ const (
 	inlineAudioPrefix = "data:audio/"
 	base64Marker      = ";base64,"
 	dataURLSeparators = ";,"
+)
+
+// The formats the speech server's request model accepts.
+var (
+	speechAudioFormats  = []string{"wav", "pcm", "flac", "mp3", "opus"}
+	speechStreamFormats = []string{"sse", "audio"}
 )
 
 // speechRule is the request shape of one kind of speech checkpoint.
@@ -60,11 +69,11 @@ var speechFields = map[string]func(value any) bool{
 	"language":        textWithin(speechMaxNameBytes),
 	"max_new_tokens":  countWithin(speechMaxTokens),
 	"model":           textWithin(speechMaxNameBytes),
-	"response_format": textWithin(speechMaxNameBytes),
+	"response_format": oneOf(speechAudioFormats),
 	"sample_rate":     countWithin(speechMaxSampleRate),
-	"speed":           isNumber,
+	"speed":           numberWithin(speechMinSpeed, speechMaxSpeed),
 	"stream":          isBoolean,
-	"stream_format":   textWithin(speechMaxNameBytes),
+	"stream_format":   oneOf(speechStreamFormats),
 	"voice":           isVoice,
 }
 
@@ -180,9 +189,20 @@ func isBoolean(value any) bool {
 	return ok
 }
 
-func isNumber(value any) bool {
-	_, ok := value.(float64)
-	return ok
+// oneOf accepts one of the listed texts.
+func oneOf(texts []string) func(value any) bool {
+	return func(value any) bool {
+		text, ok := value.(string)
+		return ok && slices.Contains(texts, text)
+	}
+}
+
+// numberWithin accepts a number from least to most.
+func numberWithin(least, most float64) func(value any) bool {
+	return func(value any) bool {
+		number, ok := value.(float64)
+		return ok && number >= least && number <= most
+	}
 }
 
 // countWithin accepts a positive whole number up to limit.
