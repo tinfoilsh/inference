@@ -25,6 +25,7 @@ const (
 	imageDefinition = "../vllm/Dockerfile"
 	hardwareTables  = "../vllm/models/%s/hardware.json"
 	servedNameFlag  = "--served-model-name"
+	portFlag        = "--port"
 
 	// Containers in a model config must come from this repository's builds.
 	imageRepository = "ghcr.io/tinfoilsh/inference/"
@@ -222,7 +223,7 @@ func checkRoutingSidecar(t *testing.T, container tinfoilconfig.Container, enviro
 }
 
 // diarizationFlags are the flags a config may pass to the diarization server.
-var diarizationFlags = []string{servedNameFlag, "--port"}
+var diarizationFlags = []string{servedNameFlag, portFlag}
 
 // checkDiarizationServer covers the diarization server's own launch.
 func checkDiarizationServer(t *testing.T, container tinfoilconfig.Container, environment []string) {
@@ -249,11 +250,12 @@ func checkDiarizationServer(t *testing.T, container tinfoilconfig.Container, env
 }
 
 // checkDiarizationRoutes requires a routing sidecar that enforces its request
-// policy and gives each diarization server the diarization route and no
-// other: that policy is all that stands in front of the server.
+// policy and gives the backend at each diarization server the diarization
+// route and no other: that policy is all that stands in front of the server.
 func checkDiarizationRoutes(t *testing.T, config *tinfoilconfig.Config, baseline []string) {
 	t.Helper()
 	routes, mode := map[string][]string{}, ""
+	var backends []policy.Backend
 	for _, container := range config.Containers {
 		if !strings.HasPrefix(container.Image, routingSidecar) {
 			continue
@@ -261,6 +263,7 @@ func checkDiarizationRoutes(t *testing.T, config *tinfoilconfig.Config, baseline
 		if environment, err := containerEnvironment(container, baseline); err == nil {
 			settings := requestSettings(environment)
 			routes, _ = settings.RoutingRoutes()
+			backends, _ = settings.RoutedBackends()
 			mode = settings.Policy
 		}
 	}
@@ -268,7 +271,13 @@ func checkDiarizationRoutes(t *testing.T, config *tinfoilconfig.Config, baseline
 		if !strings.HasPrefix(container.Image, diarizationServer) {
 			continue
 		}
-		name := policy.FlagValue(container.Command, strings.TrimPrefix(servedNameFlag, "--"))
+		address := container.Name + ":" + policy.FlagValue(container.Command, strings.TrimPrefix(portFlag, "--"))
+		index := slices.IndexFunc(backends, func(backend policy.Backend) bool { return backend.URL.Host == address })
+		if index < 0 {
+			t.Errorf("%s: no backend of the routing sidecar is at %s", container.Name, address)
+			continue
+		}
+		name := backends[index].Name
 		if admitted := routes[name]; !slices.Equal(admitted, []string{policy.RouteDiarization}) {
 			t.Errorf("%s: the routing sidecar gives %q the routes %v, want only %s", container.Name, name, admitted, policy.RouteDiarization)
 		}
