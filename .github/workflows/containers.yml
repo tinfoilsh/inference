@@ -8,8 +8,7 @@ on:
   pull_request:
     paths:
       - "vllm/**"
-      - "omni/**"
-      - "diarize/**"
+      - "audio/**"
       - "sidecar/Dockerfile"
       - "sidecar/policy/**"
       - "tests/vllm/**"

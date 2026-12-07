@@ -38,7 +38,7 @@ target "vllm" {
 
 target "omni" {
   inherits = ["_labels"]
-  context  = "omni"
+  context  = "audio/omni"
   contexts = {
     vllm = "target:vllm"
   }
@@ -47,7 +47,7 @@ target "omni" {
 
 target "diarize" {
   inherits = ["_labels"]
-  context  = "diarize"
+  context  = "audio/diarize"
   contexts = {
     vllm = "target:vllm"
   }

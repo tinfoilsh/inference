@@ -5,8 +5,8 @@ Container images and enclave configs for the models Tinfoil serves.
 | Path | Contents |
 | --- | --- |
 | `vllm/` | The vLLM image all models share: a pinned upstream base, a patch queue, per-model files, request workers. |
-| `omni/` | The text-to-speech image: vllm-omni on top of the vLLM image. |
-| `diarize/` | The speaker diarization image: a server for Nemotron 3 Diarization on top of the vLLM image. |
+| `audio/omni/` | The text-to-speech image: vllm-omni on top of the vLLM image. |
+| `audio/diarize/` | The speaker diarization image: a server for Nemotron 3 Diarization on top of the vLLM image. |
 | `sidecar/` | The HTTP front end that runs in front of every model server. |
 | `model-configs/` | One enclave config per model. |
 | `tests/` | Config checks, image tests and end-to-end tests. |
@@ -85,4 +85,4 @@ A manual run of the workflow with `push` set publishes images tagged `sha-<commi
 
 ## License
 
-AGPL-3.0 (`LICENSE`), except `vllm/patches/` and `omni/patches/`, which are Apache-2.0 like the projects they change.
+AGPL-3.0 (`LICENSE`), except `vllm/patches/` and `audio/omni/patches/`, which are Apache-2.0 like the projects they change.
