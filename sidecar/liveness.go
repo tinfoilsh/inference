@@ -70,6 +70,7 @@ var workDone = []string{
 }
 
 // probeKind is the smallest request of one kind; callers are the paths for it.
+// A kind without a body is read from the server itself and takes no worker.
 type probeKind struct {
 	asks    string
 	path    string
@@ -86,18 +87,20 @@ var probeKinds = []probeKind{
 	{"the first token for a second of silence", policy.TranscriptionsPath, []string{policy.TranscriptionsPath}, silenceProbe},
 }
 
-// probesFor returns the probes for the work a policy admits, or all when off.
+// ownHealth is the server's own health answer: the probe of a server that has
+// a route for no other, or whose callers may ask for none of them.
+var ownHealth = probeKind{asks: "its own health answer", path: healthPath}
+
+// probesFor returns the probes for the work a policy admits, or all when off,
+// and the server's own health answer last.
 func probesFor(admitted requestPolicy) []probeKind {
-	if !admitted.enabled {
-		return probeKinds
-	}
 	var kinds []probeKind
 	for _, kind := range probeKinds {
-		if slices.ContainsFunc(kind.callers, func(path string) bool { return admitted.admit[path] != nil }) {
+		if !admitted.enabled || slices.ContainsFunc(kind.callers, func(path string) bool { return admitted.admit[path] != nil }) {
 			kinds = append(kinds, kind)
 		}
 	}
-	return kinds
+	return append(kinds, ownHealth)
 }
 
 // jsonProbe is a probe whose body is a JSON object of fields.
@@ -199,8 +202,10 @@ type liveness struct {
 	rule  stoppedRule
 	// kind indexes kinds for the probe the server is asked. Only watch moves it.
 	kind int
-	// probed is set once a probe was answered; /health then answers from probes.
+	// probed is set once a probe was answered; /health then answers from probes,
+	// unless own is set: the probe is then the server's own health answer.
 	probed bool
+	own    bool
 	// silent is why /health fails, if it does; told is set once a stop was logged.
 	silent string
 	told   bool
@@ -303,17 +308,23 @@ func (l *liveness) ask(ctx context.Context) probeResult {
 
 // probe sends one probe and reports how the request ended.
 func (l *liveness) probe(ctx context.Context, kind probeKind) probeResult {
-	body, contentType, err := kind.body()
+	method, body, contentType := http.MethodGet, []byte(nil), ""
+	if kind.body != nil {
+		var err error
+		if body, contentType, err = kind.body(); err != nil {
+			return probeUnanswered
+		}
+		method = http.MethodPost
+	}
+	request, err := http.NewRequestWithContext(ctx, method, l.server.upstream.JoinPath(kind.path).String(), bytes.NewReader(body))
 	if err != nil {
 		return probeUnanswered
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, l.server.upstream.JoinPath(kind.path).String(), bytes.NewReader(body))
-	if err != nil {
-		return probeUnanswered
+	if contentType != "" {
+		request.Header.Set("Content-Type", contentType)
 	}
-	request.Header.Set("Content-Type", contentType)
 	transport := &http.Transport{DisableKeepAlives: true}
-	if l.workers != nil {
+	if l.workers != nil && kind.body != nil {
 		// A probe takes a worker and a token as a caller's request does.
 		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) { return l.server.connect(ctx) }
 		token, forget := l.workers.issued.issue(admission{})
@@ -395,10 +406,6 @@ func (l *liveness) worked(work map[string]float64) bool {
 
 // watch probes the model server until ctx ends or it sends a reason on stopped.
 func (l *liveness) watch(ctx context.Context, stopped chan<- string) {
-	if len(l.kinds) == 0 {
-		log.Printf("liveness: the container's callers ask for nothing a probe asks, so the model server is not probed and %s stays its own answer", healthPath)
-		return
-	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -435,8 +442,12 @@ func (l *liveness) record(now, began time.Time, result probeResult, worked bool)
 	}
 	answered := result == probeAnswered
 	if answered && !l.probed {
-		l.probed = true
-		log.Printf("liveness: the model gave %s in %s; %s now answers from such probes", l.kinds[l.kind].asks, now.Sub(began).Round(time.Millisecond), healthPath)
+		l.probed, l.own = true, l.kinds[l.kind].body == nil
+		answers := "now answers from such probes"
+		if l.own {
+			answers = "stays the server's own answer"
+		}
+		log.Printf("liveness: the model gave %s in %s; %s %s", l.kinds[l.kind].asks, now.Sub(began).Round(time.Millisecond), healthPath, answers)
 	}
 	stopped := l.rule.observe(now, answered, worked)
 	if l.rule.unanswered == 0 {
@@ -463,7 +474,7 @@ func (l *liveness) record(now, began time.Time, result probeResult, worked bool)
 	return reason, stopped && l.exits && !l.blind, false
 }
 
-// health answers /health from the probes once one was answered.
+// health answers /health from the probes once one that asks for work was answered.
 func (l *liveness) health(next http.Handler) http.Handler {
 	limited := http.TimeoutHandler(next, l.asks, healthLate)
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -473,7 +484,7 @@ func (l *liveness) health(next http.Handler) http.Handler {
 			return
 		}
 		l.mutex.Lock()
-		probed, silent := l.probed, l.silent
+		probed, silent := l.probed && !l.own, l.silent
 		l.mutex.Unlock()
 		switch {
 		case !probed:

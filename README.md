@@ -27,7 +27,7 @@ The gateway or router in front of the enclave sets a request's priority and limi
 | `X-Tinfoil-Max-Output-Tokens` | Replaces the output token limit of a chat completion or response. |
 | `X-Tinfoil-Model` | Picks the model server where an enclave has several. Without it the host name or the body's `model` does. |
 
-`/health` reports a small request the sidecar sends along the same path every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route to probe keeps its own health answer.
+`/health` reports a small request the sidecar sends along the same path every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route for such a request, or whose callers may send none (text to speech), is asked for its own health answer instead, under the same rule; its `/health` stays that answer.
 
 ## Configs
 
