@@ -444,6 +444,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "8g",
       "restart": "always",
       "env": [
         {
