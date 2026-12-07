@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ type fakeDiarizer struct {
 	requests []*http.Request
 	audio    [][]byte
 	texts    []string
+	// drops is set for a model server that ends a session without closing it.
+	drops atomic.Bool
 }
 
 func newFakeDiarizer(t *testing.T) *fakeDiarizer {
@@ -61,6 +64,9 @@ func newFakeDiarizer(t *testing.T) *fakeDiarizer {
 				fake.texts = append(fake.texts, string(message))
 			}
 			fake.mu.Unlock()
+			if fake.drops.Load() {
+				return
+			}
 			if kind == websocket.BinaryMessage {
 				_ = connection.WriteJSON(realtimeEvent{"type": eventActivity, "bytes": len(message)})
 				continue
@@ -143,6 +149,20 @@ func TestDiarizationPassesAudioUpAndActivityBack(t *testing.T) {
 		if request.Header.Get(name) != "" {
 			t.Errorf("the model server received the caller's %s header", name)
 		}
+	}
+}
+
+func TestDiarizationDoesNotEndNormallyWhenTheModelServerDrops(t *testing.T) {
+	fake := newFakeDiarizer(t)
+	fake.drops.Store(true)
+	client := diarizationClient(t, diarizationServer(t, fake, policy.RouteDiarization), nil)
+	expect(t, client, eventReady)
+	if err := client.WriteMessage(websocket.BinaryMessage, ramp(320)); err != nil {
+		t.Fatal(err)
+	}
+	_ = client.SetReadDeadline(time.Now().Add(realtimeTestTimeout))
+	if _, _, err := client.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseInternalServerErr) {
+		t.Errorf("after the model server dropped the session it ended with %v, want an error close", err)
 	}
 }
 

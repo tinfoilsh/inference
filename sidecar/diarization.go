@@ -169,13 +169,18 @@ func relayedDiarizationMessage(kind int, message []byte) ([]byte, string) {
 }
 
 // relayBackend passes the model server's events to the client unchanged and
-// closes the session when the model server ends it.
+// closes the session when the model server ends it, normally only when the
+// model server closed it that way.
 func (s *diarizationSession) relayBackend(backend *websocket.Conn) {
 	defer s.client.Close()
+	ending := websocket.CloseInternalServerErr
 	for {
 		_ = backend.SetReadDeadline(time.Now().Add(s.limits.idle))
 		kind, message, err := backend.ReadMessage()
 		if err != nil {
+			if websocket.IsCloseError(err, websocket.CloseNormalClosure) {
+				ending = websocket.CloseNormalClosure
+			}
 			break
 		}
 		if kind != websocket.TextMessage {
@@ -192,7 +197,7 @@ func (s *diarizationSession) relayBackend(backend *websocket.Conn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_ = s.client.WriteControl(websocket.CloseMessage,
-		websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(s.limits.write))
+		websocket.FormatCloseMessage(ending, ""), time.Now().Add(s.limits.write))
 }
 
 // reject reports an error in the model server's dialect.
