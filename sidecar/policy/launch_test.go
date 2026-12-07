@@ -38,6 +38,7 @@ func TestLaunchAdmitsATextToSpeechCommand(t *testing.T) {
 	for _, command := range [][]string{
 		serve("--omni", "--deploy-config", "/opt/tinfoil/omni/deploy/qwen3_tts.yaml", "--port", "8505"),
 		serve("--omni", "--deploy_config=/opt/tinfoil/omni/deploy/voxtral_tts.yaml"),
+		serve("--omni", "--deploy-config", "/opt/tinfoil/omni/deploy/qwen3_tts.yaml", "--stage-init-timeout", "900", "--init-timeout=1800"),
 	} {
 		if err := CheckLaunch(command, baseEnvironment); err != nil {
 			t.Errorf("%q refused: %v", strings.Join(command, " "), err)

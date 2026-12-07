@@ -40,8 +40,10 @@ var launchFlagList string
 
 var launchFlags = strings.Fields(launchFlagList)
 
-// speechFlags are the vllm-omni flags a text-to-speech config may pass.
-var speechFlags = []string{deployConfigFlag, "omni"}
+// speechFlags are the vllm-omni flags a text-to-speech config may pass: the
+// server, its deploy config, and how long one stage and all stages may take to
+// start (vllm-omni ends a server whose stage takes longer).
+var speechFlags = []string{deployConfigFlag, "omni", "stage-init-timeout", "init-timeout"}
 
 // deployConfigs are the deploy configs the text-to-speech image ships.
 var deployConfigs = []string{"qwen3_tts.yaml", "voxtral_tts.yaml"}

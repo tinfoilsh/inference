@@ -8,7 +8,7 @@ from vllm_omni.config.stage_config import load_deploy_config
 from vllm_omni.entrypoints.cli.serve import OmniServeCommand
 from vllm_omni.utils.tracking_parser import TrackingArgumentParser
 
-LAUNCH_FLAGS = ("--omni", "--deploy-config")
+LAUNCH_FLAGS = ("--omni", "--deploy-config", "--stage-init-timeout", "--init-timeout")
 TRUST_SETTING = "trust_remote_code"
 POOL_SETTING = "kv_cache_memory_bytes"
 FIRST_STAGE = 0
