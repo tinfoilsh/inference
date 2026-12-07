@@ -25,12 +25,17 @@ const (
 	imageDefinition = "../vllm/Dockerfile"
 	hardwareTables  = "../vllm/models/%s/hardware.json"
 	servedNameFlag  = "--served-model-name"
+	portFlag        = "--port"
 
 	// Containers in a model config must come from this repository's builds.
 	imageRepository = "ghcr.io/tinfoilsh/inference/"
 	modelServer     = imageRepository + "vllm@"
 	speechServer    = imageRepository + "omni@"
 	routingSidecar  = imageRepository + "sidecar@"
+	// The diarization server has no sidecar of its own.
+	diarizationServer = imageRepository + "diarize@"
+	// Model weights are mounted under this directory.
+	modelRoot = "/tinfoil/"
 
 	closedEgress = "closed"
 	homeVariable = "HOME"
@@ -104,6 +109,7 @@ func TestModelConfigs(t *testing.T) {
 			if config.ShimCfg == nil || !config.ShimCfg.DrainConnections {
 				t.Error("the proxy must let requests in flight finish when the enclave stops (drain_connections)")
 			}
+			checkDiarizationRoutes(t, config, baseline)
 			for _, container := range config.Containers {
 				environment := checkContainer(t, container, baseline)
 				name := filepath.Base(path) + "/" + container.Name
@@ -192,6 +198,8 @@ func checkContainer(t *testing.T, container tinfoilconfig.Container, baseline []
 		checkModelServer(t, container, environment)
 	case strings.HasPrefix(container.Image, routingSidecar):
 		checkRoutingSidecar(t, container, environment)
+	case strings.HasPrefix(container.Image, diarizationServer):
+		checkDiarizationServer(t, container, environment)
 	default:
 		t.Errorf("%s: image %q is not built by this repository", container.Name, container.Image)
 	}
@@ -211,6 +219,71 @@ func checkRoutingSidecar(t *testing.T, container tinfoilconfig.Container, enviro
 	}
 	if _, err := settings.RoutingRoutes(); err != nil {
 		t.Errorf("%s: %v", container.Name, err)
+	}
+}
+
+// diarizationFlags are the flags a config may pass to the diarization server.
+var diarizationFlags = []string{servedNameFlag, portFlag}
+
+// checkDiarizationServer covers the diarization server's own launch.
+func checkDiarizationServer(t *testing.T, container tinfoilconfig.Container, environment []string) {
+	t.Helper()
+	checkHome(t, container, environment)
+	for _, entry := range environment {
+		if strings.HasPrefix(entry, sidecarPrefix) {
+			t.Errorf("%s: %s is set, and the diarization server has no sidecar to read it", container.Name, entry)
+		}
+	}
+	command := container.Command
+	if len(command) == 0 || !strings.HasPrefix(command[0], modelRoot) || filepath.Clean(command[0]) != command[0] {
+		t.Errorf("%s: the command must start with a clean model path under %s", container.Name, modelRoot)
+		return
+	}
+	if len(command)%2 != 1 {
+		t.Errorf("%s: every flag after the model path needs a value", container.Name)
+	}
+	for index := 1; index < len(command); index += 2 {
+		if !slices.Contains(diarizationFlags, command[index]) {
+			t.Errorf("%s: %s is not a flag a config may pass to the diarization server", container.Name, command[index])
+		}
+	}
+}
+
+// checkDiarizationRoutes requires a routing sidecar that enforces its request
+// policy and gives the backend at each diarization server the diarization
+// route and no other: that policy is all that stands in front of the server.
+func checkDiarizationRoutes(t *testing.T, config *tinfoilconfig.Config, baseline []string) {
+	t.Helper()
+	routes, mode := map[string][]string{}, ""
+	var backends []policy.Backend
+	for _, container := range config.Containers {
+		if !strings.HasPrefix(container.Image, routingSidecar) {
+			continue
+		}
+		if environment, err := containerEnvironment(container, baseline); err == nil {
+			settings := requestSettings(environment)
+			routes, _ = settings.RoutingRoutes()
+			backends, _ = settings.RoutedBackends()
+			mode = settings.Policy
+		}
+	}
+	for _, container := range config.Containers {
+		if !strings.HasPrefix(container.Image, diarizationServer) {
+			continue
+		}
+		address := container.Name + ":" + policy.FlagValue(container.Command, strings.TrimPrefix(portFlag, "--"))
+		index := slices.IndexFunc(backends, func(backend policy.Backend) bool { return backend.URL.Host == address })
+		if index < 0 {
+			t.Errorf("%s: no backend of the routing sidecar is at %s", container.Name, address)
+			continue
+		}
+		name := backends[index].Name
+		if admitted := routes[name]; !slices.Equal(admitted, []string{policy.RouteDiarization}) {
+			t.Errorf("%s: the routing sidecar gives %q the routes %v, want only %s", container.Name, name, admitted, policy.RouteDiarization)
+		}
+		if mode != policy.PolicyStrict {
+			t.Errorf("%s: the routing sidecar runs with %s=%q, want %s", container.Name, policy.RequestPolicyVariable, mode, policy.PolicyStrict)
+		}
 	}
 }
 

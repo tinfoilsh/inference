@@ -39,6 +39,11 @@
       "name": "nomic-embed-text",
       "repo": "nomic-ai/nomic-embed-text-v1.5@e5cf08aadaa33385f5990def41f7a23405aec398",
       "mpk": "868790ff0e4820086091a6a63097f194a0a17bc431dd616538eb7881ecdbd935_2215256064_328142c7-83ed-5f89-a463-0a11367cf58f"
+    },
+    {
+      "name": "nemotron-3-diarization",
+      "repo": "nvidia/Nemotron-3-Diarization@52a432672732425e4c19765b9fec9b5810e6f4ba",
+      "mpk": "3e4e8960ea293480746e68b23c73e69cc3cf912a03fabe5bf1fb0ad13e6524bd_709861376_57300ac1-b731-523b-8169-057069b163b8"
     }
   ],
   "containers": [
@@ -59,13 +64,13 @@
         },
         "DOMAIN",
         {
-          "SIDECAR_BACKENDS": "qwen3-tts=http://qwen3-tts:8505,voxtral-tts=http://voxtral-tts:8605,voxtral-mini-4b-realtime=http://voxtral-mini-4b-realtime:8401,whisper-large-v3-turbo=http://whisper-large-v3-turbo:8001,nomic-embed-text=http://nomic-embed-text:8701"
+          "SIDECAR_BACKENDS": "qwen3-tts=http://qwen3-tts:8505,voxtral-tts=http://voxtral-tts:8605,voxtral-mini-4b-realtime=http://voxtral-mini-4b-realtime:8401,whisper-large-v3-turbo=http://whisper-large-v3-turbo:8001,nomic-embed-text=http://nomic-embed-text:8701,nemotron-3-diarization=http://nemotron-3-diarization:8801"
         },
         {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
-          "SIDECAR_BACKEND_ROUTES": "qwen3-tts=speech,voxtral-tts=speech,voxtral-mini-4b-realtime=transcription+realtime,whisper-large-v3-turbo=transcription,nomic-embed-text=embeddings"
+          "SIDECAR_BACKEND_ROUTES": "qwen3-tts=speech,voxtral-tts=speech,voxtral-mini-4b-realtime=transcription+realtime,whisper-large-v3-turbo=transcription,nomic-embed-text=embeddings,nemotron-3-diarization=diarization"
         },
         {
           "SIDECAR_REALTIME_SESSION_KEY": "/run/tinfoil/keys/realtime-session/private_key.pem"
@@ -469,6 +474,45 @@
           "commit": "e43e9d69df01ed170c55b1f9b23e8d539c06d021"
         }
       }
+    },
+    {
+      "name": "nemotron-3-diarization",
+      "image": "ghcr.io/tinfoilsh/inference/diarize@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "runtime": "nvidia",
+      "user": "65534:65534",
+      "gpus": "all",
+      "memory": "8g",
+      "restart": "always",
+      "env": [
+        {
+          "HOME": "/home/model"
+        }
+      ],
+      "command": [
+        "/tinfoil/mpk/mpk-3e4e8960ea293480746e68b23c73e69cc3cf912a03fabe5bf1fb0ad13e6524bd",
+        "--served-model-name",
+        "nemotron-3-diarization",
+        "--port",
+        "8801"
+      ],
+      "tmpfs": {
+        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
+        "/tmp": "size=512m,mode=1777,exec"
+      },
+      "networks": [
+        "models"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "curl",
+          "-sf",
+          "http://localhost:8801/health"
+        ],
+        "interval": "30s",
+        "timeout": "5s",
+        "start_period": "10m"
+      }
     }
   ],
   "shim": {
@@ -477,6 +521,7 @@
     "authenticated-endpoints": [
       "/v1/audio/speech",
       "/v1/audio/transcriptions",
+      "/v1/audio/diarization",
       "/v1/realtime",
       "/v1/embeddings",
       "/metrics"
@@ -486,6 +531,7 @@
       "/metrics",
       "/v1/audio/speech",
       "/v1/audio/transcriptions",
+      "/v1/audio/diarization",
       "/v1/realtime",
       "/v1/embeddings"
     ],

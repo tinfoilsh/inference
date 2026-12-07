@@ -12,7 +12,7 @@ set -euo pipefail
 readonly OWNER="tinfoilsh"
 readonly REPOSITORY="inference"
 readonly REGISTRY="ghcr.io/${OWNER}/${REPOSITORY}"
-readonly IMAGES=(sidecar vllm omni)
+readonly IMAGES=(sidecar vllm omni diarize)
 readonly DIGEST_PATTERN='sha256:[0-9a-f]{64}'
 # The base branch with configs of its own, and those configs.
 readonly BRANCH_BASE="v0.34.1rc0"

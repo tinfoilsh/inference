@@ -5,7 +5,8 @@ Container images and enclave configs for the models Tinfoil serves.
 | Path | Contents |
 | --- | --- |
 | `vllm/` | The vLLM image all models share: a pinned upstream base, a patch queue, per-model files, request workers. |
-| `omni/` | The text-to-speech image: vllm-omni on top of the vLLM image. |
+| `audio/omni/` | The text-to-speech image: vllm-omni on top of the vLLM image. |
+| `audio/diarize/` | The speaker diarization image: a server for Nemotron 3 Diarization on top of the vLLM image. |
 | `sidecar/` | The HTTP front end that runs in front of every model server. |
 | `model-configs/` | One enclave config per model. |
 | `tests/` | Config checks, image tests and end-to-end tests. |
@@ -27,6 +28,8 @@ The gateway or router in front of the enclave sets a request's priority and limi
 | `X-Tinfoil-Max-Output-Tokens` | Replaces the output token limit of a chat completion or response. |
 | `X-Tinfoil-Model` | Picks the model server where an enclave has several. Without it the host name or the body's `model` does. |
 
+The diarization server is not vLLM and has no sidecar of its own. A routing sidecar with the `diarization` route ends each client WebSocket at `/v1/audio/diarization` and opens its own to the server: audio goes up as 16 kHz mono PCM, signed 16-bit little-endian, in binary messages of whole samples, and one event for each step comes back with the activity of up to eight speakers per 10 ms. A client sends the audio as it was recorded, without silence of its own in the gaps: after audio that is quieter than the room the model tells speakers apart worse.
+
 `/health` reports a small request the sidecar sends along the same path every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route for such a request, or whose callers may send none (text to speech), is asked for its own health answer instead, under the same rule; its `/health` stays that answer.
 
 ## Configs
@@ -40,7 +43,7 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 | Variable | Values | Effect |
 | --- | --- | --- |
 | `SIDECAR_REQUEST_POLICY` | `off`, `count`, `strict` | Refuse requests outside the policy, or only count them. |
-| `SIDECAR_REQUEST_ROUTES` | `chat`, `decisions`, `embeddings`, `realtime`, `speech`, `speech-clone`, `transcription` | Routes the container serves. |
+| `SIDECAR_REQUEST_ROUTES` | `chat`, `decisions`, `diarization`, `embeddings`, `realtime`, `speech`, `speech-clone`, `transcription` | Routes the container serves. |
 | `SIDECAR_REQUEST_MEDIA` | `none`, `image`, `audio` | Media a chat request may carry. |
 | `SIDECAR_REGEX_CONSTRAINTS` | `refuse` | Refuse regular expressions as output constraints. |
 | `SIDECAR_PROCESSOR_ARGUMENTS` | `name=1,2,3` | Processor arguments a request may set, and to what. Its other processor arguments are left out. |
@@ -64,7 +67,7 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 ```sh
 (cd sidecar && go vet ./... && go test -race ./...)
 (cd tests && go test -count=1 ./...)
-docker buildx bake vllm-test vllm omni
+docker buildx bake vllm-test vllm omni diarize
 docker buildx bake e2e --load && tests/e2e/run.sh /path/for/test/models
 ```
 
@@ -82,4 +85,4 @@ A manual run of the workflow with `push` set publishes images tagged `sha-<commi
 
 ## License
 
-AGPL-3.0 (`LICENSE`), except `vllm/patches/` and `omni/patches/`, which are Apache-2.0 like the projects they change.
+AGPL-3.0 (`LICENSE`), except `vllm/patches/` and `audio/omni/patches/`, which are Apache-2.0 like the projects they change.

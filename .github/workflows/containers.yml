@@ -8,7 +8,7 @@ on:
   pull_request:
     paths:
       - "vllm/**"
-      - "omni/**"
+      - "audio/**"
       - "sidecar/Dockerfile"
       - "sidecar/policy/**"
       - "tests/vllm/**"
@@ -134,4 +134,12 @@ jobs:
         with:
           subject-name: ghcr.io/${{ github.repository }}/omni
           subject-digest: ${{ steps.digests.outputs.omni }}
+          push-to-registry: true
+
+      - name: Attest the diarize image
+        if: steps.digests.outputs.diarize != ''
+        uses: actions/attest-build-provenance@00014ed6ed5efc5b1ab7f7f34a39eb55d41aa4f8 # v3.1.0
+        with:
+          subject-name: ghcr.io/${{ github.repository }}/diarize
+          subject-digest: ${{ steps.digests.outputs.diarize }}
           push-to-registry: true

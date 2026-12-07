@@ -167,7 +167,9 @@ type requestPolicy struct {
 	admit map[string]admitter
 	// realtime serves realtime WebSocket sessions when the policy admits them.
 	realtime http.Handler
-	refusals *refusalCounters
+	// diarization serves diarization WebSocket sessions when the policy admits them.
+	diarization http.Handler
+	refusals    *refusalCounters
 }
 
 // modelServer is the server a policy stands in front of.
@@ -232,6 +234,10 @@ func newRequestPolicy(routes []string, server modelServer, options policy.Option
 			selected.realtime = gateway
 			continue
 		}
+		if route == policy.RouteDiarization {
+			selected.diarization = newDiarizationGateway(server.upstream, defaultRealtimeLimits)
+			continue
+		}
 		rule := rules[route](options)
 		for _, path := range policy.RoutePaths(route) {
 			selected.admit[path] = rule
@@ -278,6 +284,10 @@ func withRequestPolicy(next http.Handler, policy requestPolicy) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if policy.realtime != nil && isRealtimeUpgrade(request) {
 			policy.realtime.ServeHTTP(writer, request)
+			return
+		}
+		if policy.diarization != nil && isDiarizationUpgrade(request) {
+			policy.diarization.ServeHTTP(writer, request)
 			return
 		}
 		if policy.countOnly {
