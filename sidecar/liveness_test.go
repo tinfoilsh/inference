@@ -216,12 +216,12 @@ func probing(t *testing.T, model *modelStandIn, exit string) *liveness {
 }
 
 func TestStartLimitSetting(t *testing.T) {
-	for setting, limit := range map[string]time.Duration{"": 0, "1": time.Minute, "90": 90 * time.Minute} {
+	for setting, limit := range map[string]time.Duration{"": 0, "1": time.Minute, "90": 90 * time.Minute, "1440": 24 * time.Hour} {
 		if got, err := startLimitFrom(setting); err != nil || got != limit {
 			t.Errorf("%q: %s (%v)", setting, got, err)
 		}
 	}
-	for _, setting := range []string{"0", "-5", "1.5", "90m", "none"} {
+	for _, setting := range []string{"0", "-5", "1.5", "90m", "none", "1441", "9223372036854775807"} {
 		if _, err := startLimitFrom(setting); err == nil {
 			t.Errorf("%q was accepted", setting)
 		}

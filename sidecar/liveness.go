@@ -50,8 +50,9 @@ const (
 
 	// startLimitVariable is how many minutes the model server may take to
 	// answer its own health check for the first time; unset, any time.
-	startLimitVariable = "SIDECAR_START_LIMIT_MINUTES"
-	startAskInterval   = 10 * time.Second
+	startLimitVariable   = "SIDECAR_START_LIMIT_MINUTES"
+	startLimitMaxMinutes = 24 * 60
+	startAskInterval     = 10 * time.Second
 
 	healthLate = "the model server did not answer in time\n"
 
@@ -242,8 +243,8 @@ func startLimitFrom(value string) (time.Duration, error) {
 		return 0, nil
 	}
 	minutes, err := strconv.Atoi(value)
-	if err != nil || minutes < 1 {
-		return 0, fmt.Errorf("%s must be a number of minutes, 1 or more", startLimitVariable)
+	if err != nil || minutes < 1 || minutes > startLimitMaxMinutes {
+		return 0, fmt.Errorf("%s must be a number of minutes from 1 to %d", startLimitVariable, startLimitMaxMinutes)
 	}
 	return time.Duration(minutes) * time.Minute, nil
 }
