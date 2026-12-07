@@ -36,6 +36,9 @@
         },
         {
           "SIDECAR_REQUEST_MEDIA": "audio"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [

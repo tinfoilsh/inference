@@ -56,6 +56,12 @@
         },
         {
           "SIDECAR_PROCESSOR_ARGUMENTS": "max_soft_tokens=70,140,280,560,1120"
+        },
+        {
+          "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [

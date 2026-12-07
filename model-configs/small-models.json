@@ -109,6 +109,9 @@
         },
         {
           "SIDECAR_REQUEST_WORKERS": "shared"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
@@ -176,6 +179,9 @@
         },
         {
           "SIDECAR_REQUEST_WORKERS": "shared"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
@@ -240,6 +246,9 @@
         },
         {
           "SIDECAR_REQUEST_ROUTES": "transcription,realtime"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
@@ -321,6 +330,9 @@
         },
         {
           "SIDECAR_REQUEST_ROUTES": "transcription"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
@@ -388,6 +400,9 @@
         },
         {
           "SIDECAR_REQUEST_ROUTES": "embeddings"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [
