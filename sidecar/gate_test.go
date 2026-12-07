@@ -394,10 +394,12 @@ func fakeEngine(t *testing.T) (string, <-chan frame) {
 	return address, frames
 }
 
-func startGate(t *testing.T) (net.Conn, <-chan frame) {
+// startGate returns a worker's connection that has shown no token, and the tokens its gate takes.
+func startGate(t *testing.T) (net.Conn, <-chan frame, *admissions) {
 	t.Helper()
 	address, frames := fakeEngine(t)
-	handoffGate := newGate(address, newAdmissions())
+	issued := newAdmissions()
+	handoffGate := newGate(address, issued)
 	limits, err := handoffGate.askLimits()
 	if err != nil {
 		t.Fatal(err)
@@ -409,14 +411,13 @@ func startGate(t *testing.T) (net.Conn, <-chan frame) {
 	worker, gateSide := net.Pipe()
 	t.Cleanup(func() { worker.Close() })
 	go handoffGate.handle(gateSide)
-	return worker, frames
+	return worker, frames, issued
 }
 
 func TestALargeFrameIsAskedForItsTokenBeforeItIsGivenMemory(t *testing.T) {
 	address, _ := fakeEngine(t)
 	handoffGate := newGate(address, newAdmissions())
 	limits := testLimits
-	limits.realtime = false
 	handoffGate.limits.Store(&limits)
 	announce := func(size uint64) error {
 		worker, gateSide := net.Pipe()
@@ -443,9 +444,13 @@ func TestALargeFrameIsAskedForItsTokenBeforeItIsGivenMemory(t *testing.T) {
 }
 
 func TestGateForwardsAdmittedRequests(t *testing.T) {
-	worker, frames := startGate(t)
+	worker, frames, issued := startGate(t)
 	parts := fixture(t, "image")
-	go func() { _ = writeFrame(worker, frameAdd, parts) }()
+	token, _ := issued.issue(admission{})
+	go func() {
+		_ = writeFrame(worker, frameBind, wholeParts([]byte(token)))
+		_ = writeFrame(worker, frameAdd, parts)
+	}()
 	select {
 	case forwarded := <-frames:
 		message, _ := forwarded.parts[0].whole()
@@ -463,6 +468,8 @@ func TestGateForwardsAdmittedRequests(t *testing.T) {
 
 func TestGateDropsAWorkerThatBreaksTheRules(t *testing.T) {
 	for name, send := range map[string]frame{
+		// The engine serves realtime sessions, and those show a token too.
+		"a request with no token": {frameAdd, fixture(t, "text")},
 		"a refused request": {frameAdd, altered(t, "text", func(request *packValue) {
 			request.items[fieldLoraRequest] = packObject()
 		})},
@@ -470,7 +477,7 @@ func TestGateDropsAWorkerThatBreaksTheRules(t *testing.T) {
 		"an unknown frame":  {99, nil},
 		"a loaded greeting": {frameHello, wholeParts([]byte{0xc0})},
 	} {
-		worker, frames := startGate(t)
+		worker, frames, _ := startGate(t)
 		go func() { _ = writeFrame(worker, send.kind, send.parts) }()
 		_ = worker.SetReadDeadline(time.Now().Add(5 * time.Second))
 		received, _, err := readFrame(worker, newMemoryBudget(gateMemoryBytes), nil)
@@ -493,7 +500,7 @@ func TestGateDropsAWorkerThatBreaksTheRules(t *testing.T) {
 }
 
 func TestAConnectionGreetsOnce(t *testing.T) {
-	worker, _ := startGate(t)
+	worker, _, _ := startGate(t)
 	_ = worker.SetReadDeadline(time.Now().Add(5 * time.Second))
 	go func() { _ = writeFrame(worker, frameHello, nil) }()
 	greeting, _, err := readFrame(worker, newMemoryBudget(gateMemoryBytes), nil)

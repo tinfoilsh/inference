@@ -33,6 +33,9 @@
         },
         {
           "SIDECAR_REQUEST_MEDIA": "none"
+        },
+        {
+          "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
       "command": [

@@ -123,8 +123,6 @@ type handoffLimits struct {
 	// The most banned token sequences of a request, and their tokens in all.
 	maxBannedSequences int64
 	maxBannedTokens    int64
-	// realtime is set when the model takes input in turns on one request.
-	realtime bool
 	// generates is set when the model serves a task that generates.
 	generates bool
 	// regexConstraints is false when the server refuses regex constraints.
@@ -134,9 +132,6 @@ type handoffLimits struct {
 	scoredEntry    int64
 	scoredPosition int64
 }
-
-// needsToken reports whether a connection must show a token to add a request.
-func (l *handoffLimits) needsToken() bool { return !l.realtime }
 
 // connectionRequests is the most requests one connection may add: more to a
 // model that only pools, which answers each in one pass.
@@ -203,7 +198,7 @@ func (l *handoffLimits) admitRequest(parts []framePart, now float64, worker *wor
 	if index := slices.Index(check.used, false); index >= 0 {
 		return nil, refuseHandoff("buffer %d is not used by the request", index)
 	}
-	if !worker.bound && l.needsToken() {
+	if !worker.bound {
 		return nil, &handoffError{reason: errNoToken.Error()}
 	}
 	var size int64

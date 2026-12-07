@@ -92,6 +92,7 @@ func main() {
 	if singleUse {
 		// workers is set further down, before anything is served.
 		server.connect = func(ctx context.Context) (net.Conn, error) { return workers.connect(ctx) }
+		server.issue = func(asked admission) (string, func()) { return workers.issued.issue(asked) }
 	}
 	policy, err := selectPolicy(policy.SettingsFrom(os.Getenv), server)
 	if err != nil {
