@@ -9,7 +9,7 @@ import (
 
 const (
 	testModel            = "/tinfoil/mpk/mpk-0123"
-	shippedDeployConfigs = "../../omni/deploy/*.yaml"
+	shippedDeployConfigs = "../../audio/omni/deploy/*.yaml"
 )
 
 var baseEnvironment = []string{"PATH=/usr/bin", "PYTHONNOUSERSITE=1", "VLLM_NO_USAGE_STATS=1"}
