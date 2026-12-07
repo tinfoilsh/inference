@@ -70,6 +70,8 @@ func TestEmbeddingsAdmitsTheOpenAIFields(t *testing.T) {
 	texts := strings.TrimSuffix(strings.Repeat(`"a",`, embeddingsMaxInputs), ",")
 	admitted := map[string]string{
 		"one text":             `{"model":"nomic-embed-text","input":"hello"}`,
+		"Qwen retrieval query": `{"model":"qwen3-embedding-0-6b","input":"Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:What is the capital of China?"}`,
+		"Qwen raw documents":   `{"model":"qwen3-embedding-0-6b","input":["The capital of China is Beijing.","Gravity attracts two bodies."]}`,
 		"several texts":        `{"model":"nomic-embed-text","input":["a","b"],"encoding_format":"base64","dimensions":256,"user":"u-1"}`,
 		"the most texts":       `{"input":[` + texts + `]}`,
 		"token ids":            `{"input":[101,7592,102]}`,
@@ -109,6 +111,9 @@ func TestEmbeddingsAdmitsTheOpenAIFields(t *testing.T) {
 		"request identifier":    `{"input":"a","request_id":"chosen"}`,
 		"chat messages":         `{"messages":[{"role":"user","content":"a"}]}`,
 		"unknown field":         `{"input":"a","normalize":false}`,
+		"prompt selection":      `{"model":"qwen3-embedding-0-6b","input":"a","prompt_name":"query"}`,
+		"input type":            `{"model":"qwen3-embedding-0-6b","input":"a","input_type":"query"}`,
+		"pooling override":      `{"model":"qwen3-embedding-0-6b","input":"a","pooling_type":"MEAN"}`,
 		"repeated key":          `{"input":"a","input":[1]}`,
 		"second document":       `{"input":"a"}{"input":[1]}`,
 		"non-finite number":     `{"input":"a","dimensions":Infinity}`,
