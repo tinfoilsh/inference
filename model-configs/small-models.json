@@ -90,6 +90,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "24g",
       "restart": "always",
       "env": [
         {
@@ -147,6 +148,7 @@
         "timeout": "5s",
         "start_period": "15m"
       },
+      "pids_limit": 4096,
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
@@ -163,6 +165,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "24g",
       "restart": "always",
       "env": [
         {
@@ -220,6 +223,7 @@
         "timeout": "5s",
         "start_period": "15m"
       },
+      "pids_limit": 4096,
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
@@ -236,6 +240,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "32g",
       "restart": "always",
       "env": [
         {
@@ -323,6 +328,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "16g",
       "restart": "always",
       "env": [
         {
@@ -396,6 +402,7 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
+      "memory": "16g",
       "restart": "always",
       "env": [
         {
