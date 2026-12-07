@@ -33,7 +33,7 @@ func TestSmallModelsAddsQwenWithoutReplacingABackend(t *testing.T) {
 	}
 	for _, name := range []string{
 		"qwen3-tts", "voxtral-tts", "voxtral-mini-4b-realtime", "whisper-large-v3-turbo",
-		"nomic-embed-text", "nemotron-3-diarization", "qwen3-embedding-0-6b",
+		"nomic-embed-text", "nemotron-3-diarization", "qwen-embed-text",
 	} {
 		if _, ok := models[name]; !ok {
 			t.Errorf("missing model %s", name)
@@ -42,7 +42,7 @@ func TestSmallModelsAddsQwenWithoutReplacingABackend(t *testing.T) {
 			t.Errorf("missing container %s", name)
 		}
 	}
-	const name = "qwen3-embedding-0-6b"
+	const name = "qwen-embed-text"
 	model, found := models[name]
 	if !found {
 		t.Fatal("Qwen embedding pack is missing")
@@ -123,7 +123,7 @@ func TestSmallModelsAddsQwenWithoutReplacingABackend(t *testing.T) {
 	}
 	for backend, address := range map[string]string{
 		"nomic-embed-text": "http://nomic-embed-text:8701",
-		name:               "http://qwen3-embedding-0-6b:8901",
+		name:               "http://qwen-embed-text:8901",
 	} {
 		if !slices.Equal(routes[backend], []string{policy.RouteEmbeddings}) {
 			t.Errorf("router routes for %s: %v, want embeddings only", backend, routes[backend])

@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 
 # A backend is one DNS label because the router selects it by subdomain.
-QWEN = "qwen3-embedding-0-6b"
+QWEN = "qwen-embed-text"
 NOMIC = "nomic-embed-text"
 TASK = "Given a web search query, retrieve relevant passages that answer the query"
 QUERIES = ["What is the capital of China?", "Explain gravity"]
