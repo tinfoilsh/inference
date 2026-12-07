@@ -1,12 +1,13 @@
 """Streaming speaker diarization with Nemotron 3 Diarization.
 
 GET /v1/audio/diarization opens a WebSocket (query `latency`: 0.32s, 0.64s or 1.04s).
-The client sends 16 kHz mono 16-bit little-endian PCM in binary messages of any
-size, and {"type": "end"} to have the rest of its audio processed and the
-session closed. The server sends {"type": "ready"} once, then for each step
-{"type": "activity", "start": seconds, "end": seconds, "probabilities": [...]}
-with one row per 10 ms frame and one value in percent per speaker, speakers in
-the order they were first heard, and {"type": "done"} after the end message.
+The client sends 16 kHz mono 16-bit little-endian PCM in binary messages of
+whole samples, 1 MiB at most, and {"type": "end"} to have the rest of its audio
+processed and the session closed. The server sends {"type": "ready"} once, then
+for each step {"type": "activity", "start": seconds, "end": seconds,
+"probabilities": [...]} with one row per 10 ms frame and one value in percent
+per speaker, speakers in the order they were first heard, and {"type": "done"}
+after the end message.
 
 Each session has its own speaker cache. The steps of all sessions run one after
 another on one thread. Nothing of a request is logged.
@@ -114,8 +115,8 @@ class Server:
                                 "frame": FRAME_SECONDS, "speakers": self.engine.speakers,
                                 "latency": sizes.latency_seconds, "step": sizes.step_seconds})
         loop = asyncio.get_running_loop()
-        pending = b""                        # an odd last byte of a message
-        buffer = np.zeros(0, dtype="<i2")    # the samples from `offset` on
+        buffer = np.zeros(0, dtype="<i2")    # the samples from `offset` on, but for those in `arrived`
+        arrived = []
         offset = received = step = frames = 0
         cache = None
 
@@ -133,13 +134,13 @@ class Server:
 
         async for message in socket:
             if message.type == WSMsgType.BINARY:
-                data = pending + message.data
-                whole = len(data) // SAMPLE_BYTES * SAMPLE_BYTES
-                pending = data[whole:]
-                samples = np.frombuffer(data[:whole], dtype="<i2")
-                buffer = np.concatenate([buffer, samples])
-                received += len(samples)
+                if len(message.data) % SAMPLE_BYTES:
+                    await socket.send_json({"type": "error", "code": "invalid_event", "error": "a binary message must hold whole 16-bit samples"})
+                    continue
+                arrived.append(np.frombuffer(message.data, dtype="<i2"))
+                received += len(arrived[-1])
                 while received >= sizes.chunk_end(step):
+                    buffer, arrived = np.concatenate([buffer, *arrived]), []
                     await emit(buffer[sizes.chunk_start(step) - offset:sizes.chunk_end(step) - offset], last=False)
                     keep = sizes.chunk_start(step)
                     buffer, offset = buffer[keep - offset:], keep
@@ -151,6 +152,7 @@ class Server:
                 if kind != "end":
                     await socket.send_json({"type": "error", "code": "invalid_event", "error": 'a text message must be {"type":"end"}'})
                     continue
+                buffer = np.concatenate([buffer, *arrived])
                 rest = buffer[max(sizes.chunk_start(step) - offset, 0):]
                 if len(rest) >= MIN_LAST_SAMPLES:
                     await emit(rest, last=True)
