@@ -84,6 +84,7 @@ const (
 	ruleInlineAudio      = "inline_audio"
 	ruleChoices          = "choices"
 	ruleJSON             = "json"
+	ruleMediaCount       = "media_count"
 	ruleMediaReference   = "media_reference"
 	ruleMethod           = "method"
 	rulePartIdentifier   = "content_part_identifier"
@@ -789,6 +790,7 @@ func (rule chatRule) inspectMessages(value any) error {
 	if !ok {
 		return nil
 	}
+	media := 0
 	for _, entry := range messages {
 		message, ok := entry.(map[string]any)
 		if !ok {
@@ -809,9 +811,30 @@ func (rule chatRule) inspectMessages(value any) error {
 			if err := rule.inspectContentPart(part); err != nil {
 				return err
 			}
+			if carriesMedia(part) {
+				media++
+			}
 		}
 	}
+	// The hand-off gate lets no more through, and a worker it cuts off answers 500.
+	if media > maxFeatureItems {
+		return refuse(ruleMediaCount, "a request may carry at most %d images, audio clips and videos", maxFeatureItems)
+	}
 	return nil
+}
+
+// carriesMedia reports whether a content part is an image, an audio clip or a video.
+func carriesMedia(part map[string]any) bool {
+	kind, _ := part["type"].(string)
+	for _, kinds := range mediaPartTypes {
+		if slices.Contains(kinds, kind) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(mediaReferences, func(field string) bool {
+		_, present := part[field]
+		return present
+	})
 }
 
 func (rule chatRule) inspectContentPart(part map[string]any) error {
