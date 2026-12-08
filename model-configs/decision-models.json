@@ -74,6 +74,9 @@
           "SIDECAR_REQUEST_ROUTES": "decisions"
         },
         {
+          "SIDECAR_REFUSED_TOKEN_PRODUCTS": "chat"
+        },
+        {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
@@ -144,6 +147,9 @@
           "SIDECAR_REQUEST_ROUTES": "decisions"
         },
         {
+          "SIDECAR_REFUSED_TOKEN_PRODUCTS": "chat"
+        },
+        {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
         }
       ],
@@ -212,6 +218,9 @@
         },
         {
           "SIDECAR_REQUEST_ROUTES": "decisions"
+        },
+        {
+          "SIDECAR_REFUSED_TOKEN_PRODUCTS": "chat"
         },
         {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
