@@ -49,6 +49,9 @@
           "VLLM_GRAMMAR_REPETITION_DETECTION": "1"
         },
         {
+          "SIDECAR_START_LIMIT_MINUTES": "30"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
