@@ -571,6 +571,8 @@
         "16",
         "--gpu-memory-utilization",
         "0.05",
+        "--kv-cache-memory-bytes",
+        "5368709120",
         "--no-enable-prefix-caching",
         "--port",
         "8901"
