@@ -25,6 +25,10 @@ const (
 
 	modelOverridesFlag = "hf-overrides"
 
+	// With this flag a config says how the GPUs of a model with expert
+	// parallelism pass tokens to each other.
+	exchangeFlag = "all2all-backend"
+
 	// With this flag vLLM takes the processor arguments a request sets.
 	trustArgumentsFlag = "trust-request-mm-kwargs"
 
@@ -50,6 +54,10 @@ var deployConfigs = []string{"qwen3_tts.yaml", "voxtral_tts.yaml"}
 
 // modelOverrides are the model settings a config may override.
 var modelOverrides = []string{"is_matryoshka", "matryoshka_dimensions", "moe_router_batch_invariant"}
+
+// exchanges are the values a config may give exchangeFlag: what vLLM used
+// before its default became a choice of its own.
+var exchanges = []string{"allgather_reducescatter"}
 
 // refusedVariables make Python or the dynamic loader run code from elsewhere.
 var refusedVariables = []string{
@@ -141,6 +149,10 @@ func checkCommand(command []string) error {
 		case modelOverridesFlag:
 			if err := checkModelOverrides(arguments[index:]); err != nil {
 				return err
+			}
+		case exchangeFlag:
+			if !slices.Contains(exchanges, flagValue(arguments[index:])) {
+				return fmt.Errorf("--%s must be one of %v", exchangeFlag, exchanges)
 			}
 		}
 	}
