@@ -170,6 +170,8 @@ type requestPolicy struct {
 	// diarization serves diarization WebSocket sessions when the policy admits them.
 	diarization http.Handler
 	refusals    *refusalCounters
+	// refusedProducts lists the products whose access tokens are refused.
+	refusedProducts []string
 }
 
 // modelServer is the server a policy stands in front of.
@@ -224,6 +226,8 @@ func newRequestPolicy(routes []string, server modelServer, options policy.Option
 		countOnly: options.CountOnly,
 		admit:     map[string]admitter{},
 		refusals:  newRefusalCounters(),
+
+		refusedProducts: options.RefusedTokenProducts,
 	}
 	for _, route := range routes {
 		if route == policy.RouteRealtime {
@@ -357,6 +361,9 @@ func (p requestPolicy) admitRequest(request *http.Request) ([]byte, error) {
 			return nil, refuseWith(ruleRoute, http.StatusNotFound, "unknown route")
 		}
 		if _, err := priorityOf(request.Header); err != nil {
+			return nil, err
+		}
+		if err := refuseTokenProducts(request.Header, p.refusedProducts); err != nil {
 			return nil, err
 		}
 		return admit(request)

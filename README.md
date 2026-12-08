@@ -48,6 +48,7 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 | `SIDECAR_REGEX_CONSTRAINTS` | `refuse` | Refuse regular expressions as output constraints. |
 | `SIDECAR_PROCESSOR_ARGUMENTS` | `name=1,2,3` | Processor arguments a request may set, and to what. Its other processor arguments are left out. |
 | `SIDECAR_CACHE_SALT` | `caller` | Derive the cache salt from the caller's credential. |
+| `SIDECAR_REFUSED_TOKEN_PRODUCTS` | `chat` | Refuse access tokens issued for these products, such as the tokens a chat app holds. |
 | `SIDECAR_REQUEST_WORKERS` | `shared` | Let vLLM's own server parse requests. Each use is listed with its reason in `tests/configs_test.go`. |
 | `SIDECAR_IDLE_WORKERS` | 16 | Workers waiting for a request. |
 | `SIDECAR_FORKERS` | 4 | Processes that fork workers. |

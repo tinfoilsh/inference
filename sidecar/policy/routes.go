@@ -47,6 +47,7 @@ const (
 	BackendRoutesVariable = "SIDECAR_BACKEND_ROUTES"
 	RouteByVariable       = "SIDECAR_ROUTE_BY"
 	SessionKeyVariable    = "SIDECAR_REALTIME_SESSION_KEY"
+	TokenProductsVariable = "SIDECAR_REFUSED_TOKEN_PRODUCTS"
 
 	PolicyOff    = "off"
 	PolicyStrict = "strict"
@@ -77,6 +78,7 @@ type Settings struct {
 	BackendRoutes string
 	RouteBy       string
 	SessionKey    string
+	TokenProducts string
 }
 
 // Options are the parts of a policy that hold for every route.
@@ -93,6 +95,8 @@ type Options struct {
 	ProcessorArguments map[string][]int64
 	// RealtimeSessionKey is the X25519 key file of the realtime Noise channels.
 	RealtimeSessionKey string
+	// RefusedTokenProducts lists the products whose access tokens the policy refuses.
+	RefusedTokenProducts []string
 }
 
 // DefaultMedia is accepted in chat messages when a config does not say.
@@ -113,6 +117,7 @@ func SettingsFrom(lookup func(name string) string) Settings {
 		BackendRoutes: lookup(BackendRoutesVariable),
 		RouteBy:       lookup(RouteByVariable),
 		SessionKey:    lookup(SessionKeyVariable),
+		TokenProducts: lookup(TokenProductsVariable),
 	}
 }
 
@@ -204,7 +209,11 @@ func (s Settings) Options() (Options, error) {
 	kinds := splitList(s.Media, listSeparator)
 	salt, regex := strings.TrimSpace(s.CacheSalt), strings.TrimSpace(s.Regex)
 	sessionKey := strings.TrimSpace(s.SessionKey)
+	products := splitList(s.TokenProducts, listSeparator)
 	if !enabled {
+		if len(products) != 0 {
+			return Options{}, fmt.Errorf("%s is set but %s is off", TokenProductsVariable, RequestPolicyVariable)
+		}
 		if sessionKey != "" {
 			return Options{}, fmt.Errorf("%s is set but %s is off", SessionKeyVariable, RequestPolicyVariable)
 		}
@@ -237,6 +246,9 @@ func (s Settings) Options() (Options, error) {
 		RefuseRegex: regex == RegexRefuse,
 	}
 	options.RealtimeSessionKey = sessionKey
+	if options.RefusedTokenProducts, err = parseTokenProducts(products); err != nil {
+		return Options{}, fmt.Errorf("%s: %w", TokenProductsVariable, err)
+	}
 	if options.ProcessorArguments, err = ParseProcessorArguments(s.Arguments); err != nil {
 		return Options{}, fmt.Errorf("%s: %w", ArgumentsVariable, err)
 	}
@@ -259,6 +271,32 @@ func (s Settings) Options() (Options, error) {
 	}
 	options.Media = kinds
 	return options, nil
+}
+
+// parseTokenProducts checks a list of product names, as access tokens carry them.
+func parseTokenProducts(products []string) ([]string, error) {
+	for index, product := range products {
+		if !isProductName(product) {
+			return nil, fmt.Errorf("%q is not the name of a product", product)
+		}
+		if slices.Contains(products[:index], product) {
+			return nil, fmt.Errorf("product %q is listed twice", product)
+		}
+	}
+	return products, nil
+}
+
+// isProductName reports whether name is a lowercase product name.
+func isProductName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, character := range name {
+		if (character < 'a' || character > 'z') && (character < '0' || character > '9') && character != '_' && character != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // ParseProcessorArguments reads a list such as "a=1,2,b=3"; empty means none.

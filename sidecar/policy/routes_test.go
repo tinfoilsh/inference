@@ -371,3 +371,26 @@ func TestOptionsReadTheProcessorArguments(t *testing.T) {
 		t.Error("processor arguments were accepted with the policy off")
 	}
 }
+
+func TestOptionsReadTheRefusedTokenProducts(t *testing.T) {
+	for list, want := range map[string][]string{
+		"":                    nil,
+		"chat":                {"chat"},
+		" chat , thunderbolt": {"chat", "thunderbolt"},
+	} {
+		for _, mode := range []string{PolicyStrict, PolicyCount} {
+			options, err := Settings{Policy: mode, TokenProducts: list}.Options()
+			if err != nil || !slices.Equal(options.RefusedTokenProducts, want) {
+				t.Errorf("policy %s, %q = %v, %v; want %v", mode, list, options.RefusedTokenProducts, err, want)
+			}
+		}
+	}
+	for _, list := range []string{"Chat", "chat,chat", "chat thunderbolt", "chat;api"} {
+		if _, err := (Settings{Policy: PolicyStrict, TokenProducts: list}).Options(); err == nil {
+			t.Errorf("%q was accepted", list)
+		}
+	}
+	if _, err := (Settings{TokenProducts: "chat"}).Options(); err == nil {
+		t.Error("refused token products were accepted with the policy off")
+	}
+}
