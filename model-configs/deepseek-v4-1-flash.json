@@ -47,6 +47,9 @@
           "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
         },
         {
+          "OMP_NUM_THREADS": "1"
+        },
+        {
           "NUMBA_CACHE_DIR": "/home/model/.cache/numba"
         },
         {
