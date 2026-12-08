@@ -193,6 +193,50 @@ func TestIdentifierIsDerivedFromContent(t *testing.T) {
 	}
 }
 
+func TestAnItemsSwitchesAreChecked(t *testing.T) {
+	forwarded := func(change func(feature *packValue)) packValue {
+		t.Helper()
+		parts, err := admitOnce(testLimits, altered(t, "image", func(request *packValue) { change(firstFeature(request)) }))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request, _ := decodePack(parts[0][0])
+		feature := *firstFeature(&request)
+		var names []string
+		for _, field := range feature.entries {
+			names = append(names, field.key.text())
+		}
+		if !slices.Equal(names, featureFields) {
+			t.Fatalf("a forwarded item has the fields %v", names)
+		}
+		return feature
+	}
+	without := func(name string) func(*packValue) {
+		return func(feature *packValue) {
+			feature.entries = slices.DeleteFunc(feature.entries, func(field packEntry) bool { return field.key.text() == name })
+		}
+	}
+	for name, test := range map[string]struct {
+		change func(feature *packValue)
+		skips  bool
+	}{
+		"as vLLM writes it":           {func(*packValue) {}, false},
+		"kept out of the cache":       {func(feature *packValue) { setKey(feature, "skip_mm_cache", packTrue()) }, true},
+		"without a cache switch":      {without("skip_mm_cache"), false},
+		"with a cache switch of none": {func(feature *packValue) { setKey(feature, "skip_mm_cache", packValue{}) }, false},
+		"without a layout switch":     {without("is_metadata_only"), false},
+	} {
+		feature := forwarded(test.change)
+		skips, layoutOnly := entry(&feature, "skip_mm_cache"), entry(&feature, "is_metadata_only")
+		if skips.kind != packBool || skips.boolean != test.skips {
+			t.Errorf("%s: the cache switch was forwarded as %+v", name, *skips)
+		}
+		if layoutOnly.kind != packBool || layoutOnly.boolean {
+			t.Errorf("%s: the item was forwarded as one that only describes its layout", name)
+		}
+	}
+}
+
 func TestAnItemsIdentifierDependsOnTheCacheSalt(t *testing.T) {
 	// The identifier of the image fixture without a salt.
 	const unsalted = "b71a14b5fc5b8ff8a160a7285d194fb2f2de6225e5bce62bdf61fa5f4a55e8af"
@@ -255,6 +299,11 @@ func TestHostileRequestsAreRefused(t *testing.T) {
 		{"unknown sampling parameter", "text", sampling("logits_processors", packList())},
 		{"extra arguments", "text", sampling("extra_args", packObject(packEntry{packText("kv_transfer_params"), packTrue()}))},
 		{"stop token outside the vocabulary", "text", sampling("stop_token_ids", packList(packInteger(testLimits.maxTokenID+1)))},
+		{"stop token of the set outside the vocabulary", "text", sampling("_stop_token_ids_set", packList(packInteger(testLimits.maxTokenID+1)))},
+		{"too many stop tokens in the set", "text", sampling("_stop_token_ids_set", packCounted(engineStopTokens+1))},
+		{"no stop token set", "text", sampling("_stop_token_ids_set", packValue{})},
+		{"scores without the text of their tokens", "text", sampling("_detokenize_logprobs", packValue{kind: packBool})},
+		{"a tensor for the score formatting flag", "text", sampling("_detokenize_logprobs", packValue{kind: packBinary, bytes: []byte{1}})},
 		{"prompt logprob table", "text", sampling("prompt_logprob_token_ids", packList(packText("<i4"), packList(packInteger(0)), packInteger(1)))},
 		{"deep pattern", "schema", constraint("regex", packText(deepPattern))},
 		{"long pattern", "schema", constraint("regex", packText(strings.Repeat("a", maxPatternBytes+1)))},
@@ -283,6 +332,9 @@ func TestHostileRequestsAreRefused(t *testing.T) {
 		{"item without data", "image", func(request *packValue) { setKey(firstFeature(request), "data", packValue{}) }},
 		{"item of an unknown modality", "image", func(request *packValue) { setKey(firstFeature(request), "modality", packText("prompt_embeds")) }},
 		{"item with an extra field", "image", func(request *packValue) { setKey(firstFeature(request), "lora", packTrue()) }},
+		{"item that only describes its layout", "image", func(request *packValue) { setKey(firstFeature(request), "is_metadata_only", packTrue()) }},
+		{"item whose layout switch is a number", "image", func(request *packValue) { setKey(firstFeature(request), "is_metadata_only", packInteger(0)) }},
+		{"item whose cache switch is a number", "image", func(request *packValue) { setKey(firstFeature(request), "skip_mm_cache", packInteger(1)) }},
 		{"unknown layout", "image", func(request *packValue) {
 			entry(featureField(request, "num_patches"), "field").items[0] = packText("__init__")
 		}},
@@ -549,6 +601,7 @@ func TestListsAtTheEngineLimitsAreAdmitted(t *testing.T) {
 		"biased tokens":    change("logit_bias", packIndexed(engineBiasedTokens)),
 		"allowed tokens":   change("allowed_token_ids", packCounted(engineAllowedTokens)),
 		"stop tokens":      change("_all_stop_token_ids", packCounted(engineStopTokens)),
+		"score formatting": change("_detokenize_logprobs", packTrue()),
 		"scored tokens":    change("logprob_token_ids", packCounted(engineScoredTokens)),
 		"banned sequences": change("_bad_words_token_ids", packRepeated(int(testLimits.maxBannedSequences), packList(packInteger(1)))),
 		"largest seed":     change("seed", packInteger(math.MaxInt64)),
@@ -752,6 +805,20 @@ func TestRequestsFollowWhatVLLMsOwnRequestHandlingProduces(t *testing.T) {
 		{"stop tokens beyond a full list that is full", testLimits, "text", both(
 			sampling("stop_token_ids", packList(packInteger(engineStopTokens))),
 			sampling("_all_stop_token_ids", packCounted(engineStopTokens))), `"stop_token_ids" must be among`},
+		{"a stop token set as large as the engine takes", testLimits, "text", both(both(
+			sampling("stop_token_ids", packCounted(engineStopTokens)),
+			sampling("_all_stop_token_ids", packCounted(engineStopTokens))),
+			sampling("_stop_token_ids_set", packCounted(engineStopTokens))), ""},
+		{"a stop token set from before the model's own were added", testLimits, "text", both(both(
+			sampling("stop_token_ids", packCounted(3)),
+			sampling("_all_stop_token_ids", packCounted(4))),
+			sampling("_stop_token_ids_set", packList(packInteger(1)))), ""},
+		{"a stop token set with a token the request does not stop on", testLimits, "text", both(both(
+			sampling("stop_token_ids", packList(packInteger(5))),
+			sampling("_all_stop_token_ids", packList(packInteger(5), packInteger(6)))),
+			sampling("_stop_token_ids_set", packList(packInteger(6)))), `"_stop_token_ids_set" must be among`},
+		{"a stop token set of a request with no stop tokens", testLimits, "text",
+			sampling("_stop_token_ids_set", packList(packInteger(5))), `"_stop_token_ids_set" must be among`},
 
 		{"the longest prompt that leaves room for output", testLimits, "text", promptOf(testLimits.maxModelLen - 1), ""},
 		{"a prompt that leaves no room for output", testLimits, "text", promptOf(testLimits.maxModelLen), "prompt_token_ids must be fewer than"},

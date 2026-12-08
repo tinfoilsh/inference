@@ -3,4 +3,4 @@
 allowed_token_ids 1024
 logit_bias 1024
 stop_token_ids 128
-logprob_token_ids 128
+logprob_token_ids 256
