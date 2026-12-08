@@ -17,10 +17,10 @@ Drop when: upstream can refuse to autotune on a cache miss.
  2 files changed, 19 insertions(+)
 
 diff --git a/vllm/envs.py b/vllm/envs.py
-index 320732b..78ffbb0 100644
+index a2195b2..491c8b3 100644
 --- a/vllm/envs.py
 +++ b/vllm/envs.py
-@@ -231,6 +231,7 @@ if TYPE_CHECKING:
+@@ -239,6 +239,7 @@ if TYPE_CHECKING:
      VLLM_FLASHINFER_CUTEDSL_MOE_LOCALIZE_FREE_FULL_WEIGHTS: bool = False
      VLLM_FLASHINFER_AUTOTUNE_CACHE_DIR: str | None = None
      VLLM_FLASHINFER_AUTOTUNE_SKIP_OPS: list[str] | None = None
@@ -28,7 +28,7 @@ index 320732b..78ffbb0 100644
      VLLM_FLASHINFER_ALLREDUCE_BACKEND: Literal["auto", "trtllm", "mnnvl"] = "auto"
      VLLM_FLASHINFER_WORKSPACE_BUFFER_SIZE: int = 394 * 1024 * 1024
      VLLM_FLASHINFER_MOE_A2A_LOW_PRECISION_COMBINE: bool = False
-@@ -1932,6 +1933,12 @@ environment_variables: dict[str, Callable[[], Any]] = {
+@@ -1967,6 +1968,12 @@ environment_variables: dict[str, Callable[[], Any]] = {
              if v.strip()
          ]
      ),
@@ -41,19 +41,19 @@ index 320732b..78ffbb0 100644
      # Flashinfer fused allreduce backend.
      "VLLM_FLASHINFER_ALLREDUCE_BACKEND": env_with_choices(
          "VLLM_FLASHINFER_ALLREDUCE_BACKEND",
-@@ -2556,6 +2563,7 @@ def compile_factors() -> dict[str, object]:
+@@ -2596,6 +2603,7 @@ def compile_factors() -> dict[str, object]:
          "VLLM_TUNED_CONFIG_FOLDER",
          "VLLM_FLASHINFER_AUTOTUNE_CACHE_DIR",
          "VLLM_FLASHINFER_AUTOTUNE_SKIP_OPS",
 +        "VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE",
          "VLLM_HTTP_TIMEOUT_KEEP_ALIVE",
          "VLLM_HTTP_MAX_REQUEST_BODY_SIZE",
-         "VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS",
+         "VLLM_MAX_TOKENIZE_TOKENS",
 diff --git a/vllm/model_executor/warmup/kernel_warmup.py b/vllm/model_executor/warmup/kernel_warmup.py
-index bfb04f2..13768df 100644
+index 40deefe..c987dbc 100644
 --- a/vllm/model_executor/warmup/kernel_warmup.py
 +++ b/vllm/model_executor/warmup/kernel_warmup.py
-@@ -582,6 +582,11 @@ def flashinfer_autotune(runner: "GPUModelRunner", *, skip_attn: bool = False) ->
+@@ -660,6 +660,11 @@ def flashinfer_autotune(runner: "GPUModelRunner", *, skip_attn: bool = False) ->
          autotune_kwargs["skip_ops"] = skip_ops
  
      use_autotune_v2 = use_flashinfer_autotune_v2(runner)
@@ -65,7 +65,7 @@ index bfb04f2..13768df 100644
      cache_hit = False
      if use_autotune_v2:
          from flashinfer import autotune_v2, autotune_v2_reload
-@@ -606,6 +611,12 @@ def flashinfer_autotune(runner: "GPUModelRunner", *, skip_attn: bool = False) ->
+@@ -684,6 +689,12 @@ def flashinfer_autotune(runner: "GPUModelRunner", *, skip_attn: bool = False) ->
              )
  
          cache_hit = _load_shared_autotune_cache(cache_path, tuner, tune_group)
