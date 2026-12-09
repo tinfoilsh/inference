@@ -706,6 +706,41 @@ func TestKimiSpreadsARequestsCacheOverItsGPUs(t *testing.T) {
 	}
 }
 
+const (
+	inklingConfig = "../model-configs/inkling-2-small.json"
+	// The pack holds the target's shards and, beside them, the draft model.
+	inklingDraftFile   = "mtp.safetensors"
+	inklingTargetFiles = "model-*.safetensors"
+)
+
+// TestInklingDraftsFromItsOwnPack keeps the draft model of inkling-2-small on
+// the pack its target loads from: each loader passes over the other's files.
+func TestInklingDraftsFromItsOwnPack(t *testing.T) {
+	_, config := readConfig(t, inklingConfig)
+	if len(config.Containers) != 1 {
+		t.Fatalf("%d containers, want the model server alone", len(config.Containers))
+	}
+	command := config.Containers[0].Command
+	var draft struct {
+		Model string `json:"model"`
+		Load  struct {
+			Ignore []string `json:"ignore_patterns"`
+		} `json:"draft_load_config"`
+	}
+	if err := json.Unmarshal([]byte(policy.FlagValue(command, "speculative-config")), &draft); err != nil {
+		t.Fatalf("--speculative-config: %v", err)
+	}
+	if draft.Model != command[0] {
+		t.Errorf("the draft loads from %q, want the target's %q", draft.Model, command[0])
+	}
+	if ignored := policy.FlagValue(command, "ignore-patterns"); ignored != inklingDraftFile {
+		t.Errorf("the target ignores %q, want the draft's %q", ignored, inklingDraftFile)
+	}
+	if !slices.Equal(draft.Load.Ignore, []string{inklingTargetFiles}) {
+		t.Errorf("the draft ignores %q, want the target's %q", draft.Load.Ignore, inklingTargetFiles)
+	}
+}
+
 // configFiles returns the path of every model config.
 func configFiles(t *testing.T) []string {
 	t.Helper()
