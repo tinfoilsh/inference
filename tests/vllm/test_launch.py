@@ -1,6 +1,8 @@
 """Check the per-GPU defaults the launcher adds for the models that ship a table."""
 
 import json
+import os
+import sys
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -286,7 +288,36 @@ def test_the_cache_directory_is_the_one_vllm_uses(environment, expected, monkeyp
     assert Path(vllm.envs.VLLM_CACHE_ROOT) == expected
 
 
+def test_a_shipped_managed_store_is_copied_and_flashinfer_is_pointed_at_the_copy(tmp_path, monkeypatch):
+    from vllm.model_executor.warmup.flashinfer_autotune_cache import resolve_flashinfer_autotune_v2_root
+
+    shipped = tmp_path / "models" / "some-model" / launch.CACHE_FILES / launch.MANAGED_CHOICES / "v2" / "0123"
+    shipped.mkdir(parents=True)
+    (shipped / "manifest.json").write_text("{}")
+    copied = tmp_path / "cache" / launch.MANAGED_CHOICES
+    arguments = ["/tinfoil/models/x", "--served-model-name", "some-model"]
+    started = []
+    monkeypatch.setattr(launch, "MODELS_DIRECTORY", tmp_path / "models")
+    monkeypatch.setattr(sys, "argv", ["launch.py", *arguments])
+    monkeypatch.setattr(os, "execv", lambda path, command: started.append(command))
+    monkeypatch.setenv("VLLM_CACHE_ROOT", str(tmp_path / "cache"))
+    monkeypatch.delenv(launch.REQUIRE_KERNEL_CHOICES, raising=False)
+    # Set by hand first, so that the value the launcher sets is taken back after the test.
+    monkeypatch.setenv(launch.MANAGED_CHOICES_ROOT, "/set/by/the/config")
+
+    launch.main()
+    assert os.environ[launch.MANAGED_CHOICES_ROOT] == "/set/by/the/config"
+    del os.environ[launch.MANAGED_CHOICES_ROOT]
+    launch.main()
+
+    assert os.environ[launch.MANAGED_CHOICES_ROOT] == str(copied)
+    assert resolve_flashinfer_autotune_v2_root() == copied
+    assert (copied / "v2" / "0123" / "manifest.json").read_text() == "{}"
+    assert started == [[*launch.SIDECAR_COMMAND, *arguments]] * 2
+    assert launch.REQUIRE_KERNEL_CHOICES not in os.environ
+
+
 def test_a_model_without_shipped_files_has_no_directory():
-    assert launch.model_directory(["/tinfoil/models/x", "--served-model-name", "gpt-oss-120b"]) is None
+    assert launch.model_directory(["/tinfoil/models/x", "--served-model-name", "llama3-3-70b"]) is None
     assert launch.model_directory(["/tinfoil/models/x", "--served-model-name", "../gemma4-31b"]) is None
     assert launch.model_directory(MODEL_ARGUMENTS) == Path("/opt/tinfoil/models/gemma4-31b")
