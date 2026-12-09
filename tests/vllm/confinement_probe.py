@@ -9,6 +9,7 @@ import json
 import mmap
 import os
 import resource
+import select
 import signal
 import socket
 import subprocess
@@ -16,7 +17,7 @@ import sys
 import tempfile
 import threading
 
-from single_use import confine, memory
+from single_use import confine, learn, memory
 
 ALLOWED = {
     "use a held socket",
@@ -33,6 +34,10 @@ ALLOWED = {
 }
 MEMORY_GROWTH = 256 << 20
 SYS_SHMGET = 29
+# One call the filter refuses and one it lets through that no worker is expected to make.
+SYS_SOCKET, SYS_GETCPU = 41, 309
+# How long the recorder of learning mode may take to log that a process ended.
+LEARNING_SECONDS = 10
 # Part of the C library and loaded by nothing the probe imports.
 UNLOADED_LIBRARY = "libresolv.so.2"
 RNDGETENTCNT = 0x80045200
@@ -235,6 +240,49 @@ def killable() -> bool:
     os.kill(child, signal.SIGKILL)
     _, status = os.waitpid(child, 0)
     return os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGKILL
+
+
+def learning() -> tuple[dict[str, int], int, list[str]]:
+    """Confine a child in learning mode, with a recorder of its own.
+
+    Returns the error number, 0 for none, of a call the filter refuses and of one outside the candidate list,
+    the child's pid, and what the recorder logged up to the child's end.
+    """
+    lines_read, lines_write = os.pipe()
+    recorder, recorder_pid = learn.start(lines_write)
+    os.close(lines_write)
+    report_read, report_write = os.pipe()
+    child = os.fork()
+    if child == 0:
+        code = 1
+        try:
+            confine.confine(recorder=recorder)
+            libc = ctypes.CDLL(None, use_errno=True)
+            errors = {}
+            for name, number in (("socket", SYS_SOCKET), ("getcpu", SYS_GETCPU)):
+                errors[name] = ctypes.get_errno() if libc.syscall(number, None, None, None) < 0 else 0
+            os.write(report_write, json.dumps(errors).encode())
+            code = 0
+        finally:
+            os._exit(code)
+    os.close(report_write)
+    recorder.close()
+    try:
+        with os.fdopen(report_read) as report:
+            text = report.read()
+        _, status = os.waitpid(child, 0)
+        if os.waitstatus_to_exitcode(status) != 0:
+            raise RuntimeError("the learning process did not finish its attempts")
+        logged = b""
+        while f"worker {child} made".encode() not in logged:
+            if not select.select([lines_read], [], [], LEARNING_SECONDS)[0]:
+                raise RuntimeError("the recorder did not log the end of the learning process")
+            logged += os.read(lines_read, 4096)
+    finally:
+        os.kill(recorder_pid, signal.SIGKILL)
+        os.waitpid(recorder_pid, 0)
+        os.close(lines_read)
+    return json.loads(text), child, logged.decode().splitlines()
 
 
 def main() -> None:

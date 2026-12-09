@@ -33,7 +33,7 @@ from unittest import mock
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 import msgspec  # noqa: E402
-from single_use import confine, life, memory, parts, wire  # noqa: E402
+from single_use import confine, learn, life, memory, parts, wire  # noqa: E402
 
 HELLO_RETRY_SECONDS = 1.0
 REAP_INTERVAL_SECONDS = 0.2
@@ -44,6 +44,9 @@ MEMORY_WATCH_SECONDS = 0.1
 PACK_VARIABLE = "SINGLE_USE_HUGE_PAGES"
 HUGE_PAGES_VARIABLE = "SIDECAR_WORKERS_HUGE_PAGES"
 PACK_SECONDS = 5.0
+# For the lab only: with this set to "1", a recorder (learn.py) counts each system call of a
+# worker that no rule of the filter decides and confine.CANDIDATE_SYSCALLS does not list.
+SECCOMP_LEARN_VARIABLE = "SINGLE_USE_SECCOMP_LEARN"
 LISTEN_BACKLOG = 1024
 MAX_FAILED_STARTS = 16
 # A forker that stops is replaced, unless this many stop within this many seconds.
@@ -571,6 +574,12 @@ def supervise(listener: socket.socket, serve, options) -> None:
     signal.signal(signal.SIGINT, stop)
     waiting = 0
     while waiting < forkers:
+        # In learning mode the recorder is looked after meanwhile: a worker would wait forever for its answers.
+        if options.recorder_pid and not select.select([ready_read], [], [], REAP_INTERVAL_SECONDS)[0]:
+            if os.waitpid(options.recorder_pid, os.WNOHANG)[0]:
+                log("the recorder of learning mode stopped before workers were waiting; giving up")
+                stop()
+            continue
         reported = os.read(ready_read, forkers)
         if not reported:
             log("a forker stopped before its workers were waiting")
@@ -597,6 +606,10 @@ def supervise(listener: socket.socket, serve, options) -> None:
     unheard = os.open(os.devnull, os.O_WRONLY)
     while True:
         pid, status = os.waitpid(-1, os.WNOHANG)
+        if pid and pid == options.recorder_pid:
+            # Workers would wait forever for its answers.
+            log(f"the recorder of learning mode stopped with status {status}; giving up")
+            stop()
         if pid in shares:
             now = time.monotonic()
             lost = [moment for moment in lost if now - moment < FORKER_LOSS_SECONDS] + [now]
@@ -674,9 +687,12 @@ def work(listener: socket.socket, notify: int, serve, options, forker: int, sign
     gate.connect(wire.GATE_ADDRESS)
     # A worker that cannot reach the engine through the gate takes no request.
     await_greeting(gate)
-    confine.close_other_descriptors({0, 1, 2, listener.fileno(), notify, gate.fileno(), sign})
+    kept = {0, 1, 2, listener.fileno(), notify, gate.fileno(), sign}
+    if options.recorder is not None:
+        kept.add(options.recorder.fileno())
+    confine.close_other_descriptors(kept)
     confine.limit(options.worker_memory_mb << 20, WORKER_PROCESSOR_SECONDS, WORKER_OPEN_FILES)
-    confine.confine(options.readable)
+    confine.confine(options.readable, options.recorder)
     # Created after confinement on purpose: the loop then finds io_uring
     # refused and does not depend on it.
     loop = options.new_event_loop()
@@ -826,6 +842,14 @@ def main() -> None:
 
     gc.freeze()
     spared("preparing memory for the forks", prepare_memory)
+    # Forked last, so that it holds none of what the supervisor closed above.
+    options.recorder, options.recorder_pid = None, None
+    if os.environ.get(SECCOMP_LEARN_VARIABLE) == "1":
+        options.recorder, options.recorder_pid = learn.start()
+        log(
+            f"{SECCOMP_LEARN_VARIABLE}=1: learning mode is on, for the lab only; process {options.recorder_pid} "
+            "lets through and counts the workers' system calls that no rule decides"
+        )
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(wire.WORKERS_ADDRESS)
     listener.listen(LISTEN_BACKLOG)
