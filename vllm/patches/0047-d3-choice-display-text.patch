@@ -18,10 +18,10 @@ Drop when: upstream has equivalent D3 display and typed-value preservation.
  3 files changed, 26 insertions(+), 4 deletions(-)
 
 diff --git a/vllm/entrypoints/openai/decisions/adapters.py b/vllm/entrypoints/openai/decisions/adapters.py
-index 620e7f1..4acc4e1 100644
+index 8409166..35971f4 100644
 --- a/vllm/entrypoints/openai/decisions/adapters.py
 +++ b/vllm/entrypoints/openai/decisions/adapters.py
-@@ -34,8 +34,20 @@ def make_read_question(
+@@ -37,8 +37,20 @@ def make_read_question(
              str(index), "noul", question.instructions, None, max_options
          )
      if isinstance(question, ChoiceQuestion):
@@ -44,7 +44,7 @@ index 620e7f1..4acc4e1 100644
          ]
      else:
 diff --git a/vllm/entrypoints/openai/decisions/question_types.py b/vllm/entrypoints/openai/decisions/question_types.py
-index 7ff319e..036de11 100644
+index a0790fa..910b897 100644
 --- a/vllm/entrypoints/openai/decisions/question_types.py
 +++ b/vllm/entrypoints/openai/decisions/question_types.py
 @@ -27,6 +27,10 @@ LABELS = tuple(string.ascii_uppercase)
@@ -56,13 +56,13 @@ index 7ff319e..036de11 100644
 +    display_name: str | None = None
 +    description_omitted: bool = False
  
- 
- @dataclass(frozen=True)
+     @property
+     def text(self) -> str:
 diff --git a/vllm/entrypoints/openai/decisions/strategies.py b/vllm/entrypoints/openai/decisions/strategies.py
-index d837988..2ee4915 100644
+index 1c27191..fde3c4b 100644
 --- a/vllm/entrypoints/openai/decisions/strategies.py
 +++ b/vllm/entrypoints/openai/decisions/strategies.py
-@@ -1248,13 +1248,19 @@ class D3Strategy(ReadStrategy):
+@@ -1265,13 +1265,19 @@ class D3Strategy(ReadStrategy):
              ]
              return texts, [1, 0]
          if q.type.name == "choice":

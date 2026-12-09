@@ -48,7 +48,7 @@ const (
 	engineAllowedTokens = 1024
 	engineBiasedTokens  = 1024
 	engineStopTokens    = 128
-	engineScoredTokens  = 128
+	engineScoredTokens  = 256
 )
 
 // digestSlots bounds how many blocks are digested at once, across requests.
@@ -104,7 +104,7 @@ var featureModalities = []string{"audio", "image", "video"}
 
 // The fields of vLLM's multimodal item and of its placeholder position.
 var (
-	featureFields  = []string{"data", "modality", "identifier", "mm_position", "mm_hash"}
+	featureFields  = []string{"data", "modality", "identifier", "mm_position", "mm_hash", "skip_mm_cache", "is_metadata_only"}
 	positionFields = []string{"offset", "length", "is_embed"}
 )
 
@@ -500,6 +500,17 @@ func (h *handoff) feature(item packValue) (packValue, error) {
 	if err := h.featurePosition(position, digest); err != nil {
 		return packValue{}, err
 	}
+	// Whether vLLM's cache of processed media keeps the item. The item carries
+	// its data either way.
+	skipCache, _ := item.lookup("skip_mm_cache")
+	if !skipCache.isNil() && skipCache.kind != packBool {
+		return packValue{}, refuseHandoff("skip_mm_cache must be a boolean")
+	}
+	// An item that only describes its layout has its content taken from
+	// elsewhere by its identifier.
+	if layoutOnly, _ := item.lookup("is_metadata_only"); !layoutOnly.isNil() && (layoutOnly.kind != packBool || layoutOnly.boolean) {
+		return packValue{}, refuseHandoff("a multimodal item must be encoded from its own data")
+	}
 	identifier := digest.identifier()
 	checked := packValue{kind: packMap, entries: []packEntry{
 		{packText("data"), data},
@@ -507,6 +518,8 @@ func (h *handoff) feature(item packValue) (packValue, error) {
 		{packText("identifier"), identifier},
 		{packText("mm_position"), position},
 		{packText("mm_hash"), identifier},
+		{packText("skip_mm_cache"), packValue{kind: packBool, boolean: skipCache.boolean}},
+		{packText("is_metadata_only"), packValue{kind: packBool}},
 	}}
 	return checked, nil
 }
@@ -724,6 +737,13 @@ func onlyNil(_ *handoff, value packValue) error {
 	return nil
 }
 
+func onlyTrue(_ *handoff, value packValue) error {
+	if value.kind != packBool || !value.boolean {
+		return errors.New("must be true")
+	}
+	return nil
+}
+
 func number(value packValue) (float64, bool) {
 	switch value.kind {
 	case packInt:
@@ -886,12 +906,14 @@ var samplingFields = map[string]fieldCheck{
 	"_eos_token_id":                 plain,
 	"_all_stop_token_ids":           listOf(engineStopTokens, logitID),
 	"_watermarking_skipped":         plain,
+	"_stop_token_ids_set":           listOf(engineStopTokens, logitID),
 	"structured_outputs":            nilOr(structuredOutputs),
 	"logit_bias":                    nilOr(logitBias),
 	"allowed_token_ids":             nilOr(allowedTokens),
 	"extra_args":                    nilOr(emptyMap),
 	"bad_words":                     plain,
 	"_bad_words_token_ids":          nilOr(bannedSequences),
+	"_detokenize_logprobs":          onlyTrue,
 	"skip_reading_prefix_cache":     plain,
 	"thinking_token_budget":         plain,
 	"repetition_detection":          nilOr(repetitionDetection),
@@ -942,7 +964,8 @@ func (h *handoff) samplingParams(value packValue, tokens int64) error {
 	return nil
 }
 
-// stopTokens checks that a request's own stop tokens are in the full list.
+// stopTokens checks that a request's own stop tokens are in the full list,
+// and that the set the engine stops on holds none but the request's own.
 func stopTokens(_ *handoff, sampling packValue) error {
 	own, _ := sampling.lookup("stop_token_ids")
 	all, _ := sampling.lookup("_all_stop_token_ids")
@@ -950,9 +973,17 @@ func stopTokens(_ *handoff, sampling packValue) error {
 	for _, token := range all.items {
 		listed[token.integer] = true
 	}
+	stops := make(map[int64]bool, len(own.items))
 	for _, token := range own.items {
 		if !listed[token.integer] {
 			return errors.New(`"stop_token_ids" must be among "_all_stop_token_ids"`)
+		}
+		stops[token.integer] = true
+	}
+	set, _ := sampling.lookup("_stop_token_ids_set")
+	for _, token := range set.items {
+		if !stops[token.integer] {
+			return errors.New(`"_stop_token_ids_set" must be among "stop_token_ids"`)
 		}
 	}
 	return nil

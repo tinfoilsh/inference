@@ -15,9 +15,10 @@ from vllm.multimodal.inputs import (
     PlaceholderRange,
 )
 from vllm.sampling_params import SamplingParams
-from vllm.v1.core.kv_cache_utils import KVCacheConfig, KVCacheGroupSpec
+from vllm.v1.core.kv_cache_utils import KVCacheConfig
+from vllm.v1.core.single_type_kv_cache_manager import FullAttentionManager
 from vllm.v1.engine import FinishReason
-from vllm.v1.kv_cache_interface import FullAttentionSpec
+from vllm.v1.kv_cache_interface import AttentionSpec, KVCacheGroup
 from vllm.v1.request import Request
 from vllm.v1.structured_output import StructuredOutputManager
 from vllm.v1.worker.gpu.mm.encoder_cache import EncoderCache
@@ -215,12 +216,11 @@ def scheduler(model_directory) -> Scheduler:
         device_config=DeviceConfig(device="cpu"),
     )
     vllm_config.cache_config.num_gpu_blocks = KV_BLOCKS
-    attention = FullAttentionSpec(block_size=BLOCK_SIZE, num_kv_heads=1, head_size=1, dtype=torch.float32)
+    attention = AttentionSpec(block_size=BLOCK_SIZE, num_kv_heads=1, head_size=1, dtype=torch.float32)
+    group = KVCacheGroup({"layer": attention}, FullAttentionManager.config(), attention.block_size, attention.dcp_sharded)
     return Scheduler(
         vllm_config=vllm_config,
-        kv_cache_config=KVCacheConfig(
-            num_blocks=KV_BLOCKS, kv_cache_tensors=[], kv_cache_groups=[KVCacheGroupSpec(["layer"], attention)]
-        ),
+        kv_cache_config=KVCacheConfig(num_blocks=KV_BLOCKS, kv_cache_tensors=[], kv_cache_groups=[group]),
         structured_output_manager=StructuredOutputManager(vllm_config),
         block_size=BLOCK_SIZE,
     )

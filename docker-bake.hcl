@@ -10,8 +10,10 @@ variable "REVISION" {
   default = ""
 }
 
+# The text-to-speech image is left out: vllm-omni 0.34.0, the newest release,
+# does not import against vLLM v0.35.0.
 group "default" {
-  targets = ["sidecar", "vllm", "omni", "diarize"]
+  targets = ["sidecar", "vllm", "diarize"]
 }
 
 target "_labels" {
