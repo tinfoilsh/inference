@@ -1,10 +1,14 @@
+additional-config
 all2all-backend
 allowed-media-domains
 async-scheduling
 attention-backend
+attention-config
 chat-template
 compilation-config
 config-format
+dcp-comm-backend
+decode-context-parallel-size
 disable-custom-all-reduce
 dtype
 enable-auto-tool-choice
@@ -17,6 +21,8 @@ enable-prompt-tokens-details
 engram-config
 gpu-memory-utilization
 hf-overrides
+ignore-patterns
+kernel-config
 kv-cache-dtype
 kv-cache-memory-bytes
 kv-cache-metrics
@@ -24,6 +30,7 @@ kv-offloading-size
 limit-mm-per-prompt
 load-format
 long-prefill-token-threshold
+mamba-ssm-cache-dtype
 max-model-len
 max-num-batched-tokens
 max-num-seqs

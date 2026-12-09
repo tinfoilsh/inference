@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Thu, 26 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Apply ignore_patterns to a local directory in the RunAI loader
+
+The RunAI streamer loader matches the files of a local model directory
+against --ignore-patterns, by their path below the directory, as the hub does.
+
+Switch: the flag itself; without --ignore-patterns the default applies.
+Upstream: not proposed yet.
+Drop when: upstream filters local directories.
+---
+ .../model_loader/runai_streamer_loader.py          | 23 ++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/vllm/model_executor/model_loader/runai_streamer_loader.py b/vllm/model_executor/model_loader/runai_streamer_loader.py
+index bdf568c162..425f311b97 100644
+--- a/vllm/model_executor/model_loader/runai_streamer_loader.py
++++ b/vllm/model_executor/model_loader/runai_streamer_loader.py
+@@ -1,5 +1,6 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++import fnmatch
+ import json
+ import os
+ import posixpath
+@@ -33,6 +34,24 @@ from vllm.transformers_utils.runai_utils import (
+ logger = init_logger(__name__)
+ 
+ 
++def _drop_ignored(
++    files: list[str], folder: str, patterns: list[str] | str
++) -> list[str]:
++    """Drop the weight files of a local model directory that match
++    `ignore_patterns`, matched against the path below the directory as the
++    hub does for a download."""
++    if isinstance(patterns, str):
++        patterns = [patterns]
++    return [
++        file
++        for file in files
++        if not any(
++            fnmatch.fnmatch(os.path.relpath(file, folder), pattern)
++            for pattern in patterns
++        )
++    ]
++
++
+ def _get_remote_checkpoint_keys(files: list[str]) -> list[list[str]]:
+     from runai_model_streamer import DistributedStreamer
+     from runai_model_streamer.safetensors_streamer.safetensors_pytorch import (
+@@ -206,6 +225,10 @@ class RunaiModelStreamerLoader(BaseModelLoader):
+             )
+         )
+         hf_weights_files = list_safetensors(path=hf_folder)
++        if is_local:
++            hf_weights_files = _drop_ignored(
++                hf_weights_files, hf_folder, self.load_config.ignore_patterns
++            )
+ 
+         if not is_local and not is_object_storage_path:
+             download_safetensors_index_file_from_hf(

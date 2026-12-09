@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Thu, 26 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Register the Kimi K3 tokenizer the image adds to the package
+
+Registers the tokenizer class of the Kimi K3 models for the model's config
+class, so that it loads without --trust-remote-code. The image build adds the
+tokenizer's files to the package from the model repository (vllm/Dockerfile).
+
+Switch: none.
+Upstream: not proposed yet.
+Drop when: vLLM ships a tokenizer for these models.
+---
+ vllm/transformers_utils/configs/kimi_k3.py                | 6 ++++++
+ vllm/transformers_utils/kimi_k3_tokenizer/__init__.py     | 9 +++++++++
+ 2 files changed, 15 insertions(+)
+
+diff --git a/vllm/transformers_utils/configs/kimi_k3.py b/vllm/transformers_utils/configs/kimi_k3.py
+index cb6357c..9ad5898 100644
+--- a/vllm/transformers_utils/configs/kimi_k3.py
++++ b/vllm/transformers_utils/configs/kimi_k3.py
+@@ -142,3 +142,9 @@ class KimiK3Config(PreTrainedConfig):
+     @property
+     def vocab_size(self) -> int:
+         return self.text_config.vocab_size
++
++
++# The image adds the model repository's tokenizer to the package.
++from vllm.transformers_utils import kimi_k3_tokenizer  # noqa: E402
++
++kimi_k3_tokenizer.register(KimiK3Config)
+diff --git a/vllm/transformers_utils/kimi_k3_tokenizer/__init__.py b/vllm/transformers_utils/kimi_k3_tokenizer/__init__.py
+new file mode 100644
+index 0000000..3e81a24
+--- /dev/null
++++ b/vllm/transformers_utils/kimi_k3_tokenizer/__init__.py
+@@ -0,0 +1,9 @@
++"""The tokenizer of the Kimi K3 models, registered for the model's config class."""
++
++from transformers import AutoTokenizer
++
++from .tokenization_kimi import TikTokenTokenizer
++
++
++def register(config_class: type) -> None:
++    AutoTokenizer.register(config_class, tokenizer_class=TikTokenTokenizer, exist_ok=True)
