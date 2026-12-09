@@ -561,6 +561,30 @@ func TestConfigsPinOneBuild(t *testing.T) {
 	}
 }
 
+// The control plane refuses to deploy a guest of any other size. These copy
+// its lists; widen them only after it accepts the new value.
+var (
+	deployableCPUs     = []int{2, 4, 8, 16, 32, 56, 64, 120, 128}
+	deployableMemoryMB = []int{2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 786432, 1048576, 1966080}
+	deployableGPUs     = []int{1, 2, 4, 8}
+)
+
+func TestConfigsAskForADeployableGuest(t *testing.T) {
+	for _, path := range configFiles(t) {
+		_, config := readConfig(t, path)
+		name := filepath.Base(path)
+		if !slices.Contains(deployableCPUs, config.CPUs) {
+			t.Errorf("%s: cpus %d is not one of %v", name, config.CPUs, deployableCPUs)
+		}
+		if !slices.Contains(deployableMemoryMB, config.Memory) {
+			t.Errorf("%s: memory %d is not one of %v", name, config.Memory, deployableMemoryMB)
+		}
+		if config.GPUs != 0 && !slices.Contains(deployableGPUs, config.GPUs) {
+			t.Errorf("%s: gpus %d is not one of %v", name, config.GPUs, deployableGPUs)
+		}
+	}
+}
+
 // smallModelsConfig holds the model servers that share one guest.
 const smallModelsConfig = "../model-configs/small-models.json"
 
