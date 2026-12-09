@@ -1,0 +1,157 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sat, 5 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Warm up the Inkling 2 attention kernels its requests use
+
+The kernel warm-up of Inkling 2's FA4 attention reads the block size from
+the KV caches bound to the attention layers, and keeps
+cache_config.block_size while none is bound. The KV cache planner raises
+the block size of the attention layers above the configured one to give
+every layer the same page size, and tml_fa4 compiles another kernel for a
+block of its own tile size.
+
+tml_fa4 compiles its merge kernel per power of two the split count rounds
+up to. The warm-up builds the merge kernel for the split counts that the
+launches served by the split scheduler use at each query bound.
+
+Switch: none.
+Upstream: not proposed yet.
+Drop when: upstream's warm-up builds these kernels.
+---
+ vllm/models/inkling2/nvidia/ops/attention.py | 79 ++++++++++++++++++++++++----
+ 1 file changed, 69 insertions(+), 10 deletions(-)
+
+diff --git a/vllm/models/inkling2/nvidia/ops/attention.py b/vllm/models/inkling2/nvidia/ops/attention.py
+index 08ea88a..19d97a1 100644
+--- a/vllm/models/inkling2/nvidia/ops/attention.py
++++ b/vllm/models/inkling2/nvidia/ops/attention.py
+@@ -4,6 +4,7 @@
+ 
+ from dataclasses import dataclass
+ from functools import partial
++from itertools import product
+ from typing import Any
+ 
+ import numpy as np
+@@ -35,6 +36,55 @@ _FA4_TILE_M = 256
+ _FA4_SM_FLOPS_PER_US = 10e6
+ _FA4_MERGE_BYTES_PER_US = 4e6
+ 
++# A launch of fewer query tokens times KV heads than _FA4_SCHEDULER_MAX_ROWS
++# takes FA4's split scheduler, with _FA4_SCHEDULER_SPLIT_TOKENS // tokens
++# splits, at most _FA4_SCHEDULER_MAX_SPLITS.
++_FA4_SCHEDULER_MAX_ROWS = 512
++_FA4_SCHEDULER_SPLIT_TOKENS = 8192
++_FA4_SCHEDULER_MAX_SPLITS = 128
++# The split count the warm-up builds a split-KV kernel with when a launch
++# class asks for no larger one.
++_FA4_WARMUP_SPLITS = 2
++
++
++def _small_launch_splits(num_tokens: int) -> int:
++    """The split count of a launch small enough for FA4's split scheduler."""
++    return max(
++        1, min(_FA4_SCHEDULER_MAX_SPLITS, _FA4_SCHEDULER_SPLIT_TOKENS // num_tokens)
++    )
++
++
++def _scheduler_split_counts(max_seqlen_q: int, num_kv_heads: int) -> list[int]:
++    """Split counts standing for the launches the split scheduler serves at
++    this query bound: tml_fa4 compiles its merge kernel per power of two the
++    split count rounds up to."""
++    counts = {_FA4_WARMUP_SPLITS}
++    for num_tokens in range(
++        max_seqlen_q // 2 + 1, -(-_FA4_SCHEDULER_MAX_ROWS // num_kv_heads)
++    ):
++        counts.add(1 << (_small_launch_splits(num_tokens) - 1).bit_length())
++    return sorted(counts)
++
++
++def _kv_block_sizes(vllm_config: VllmConfig, is_local: bool) -> list[int]:
++    """Tokens per block of the KV caches bound to the window or full layers.
++
++    The KV cache planner raises a layer's block size above
++    `cache_config.block_size` to give every layer the same page size, and
++    FA4 compiles another kernel for a block of its own tile size.
++    """
++    from vllm.models.inkling2.nvidia.attention import Inkling2Attention
++
++    layers = vllm_config.compilation_config.static_forward_context.values()
++    sizes = {
++        layer._split_kv_cache(layer.kv_cache)[0].shape[1]
++        for layer in layers
++        if isinstance(layer, Inkling2Attention)
++        and layer.is_local == is_local
++        and layer.kv_cache.numel() > 0
++    }
++    return sorted(sizes) or [vllm_config.cache_config.block_size]
++
+ 
+ def plan_attention(
+     is_local: bool,
+@@ -57,8 +107,8 @@ def plan_attention(
+     if is_local:
+         return 1, True
+     num_tokens = int(query_lens.sum())
+-    if num_tokens * num_kv_heads < 512:
+-        return max(1, min(128, 8192 // num_tokens)), True
++    if num_tokens * num_kv_heads < _FA4_SCHEDULER_MAX_ROWS:
++        return _small_launch_splits(num_tokens), True
+     num_sms = num_compute_units()
+     order = np.argsort(-seq_lens)
+     ctas = (-(-query_lens[order] // _FA4_TILE_M) * num_heads).astype(np.float64)
+@@ -98,7 +148,8 @@ class Inkling2FA4RelAttentionKernel(
+         kv_dtype: torch.dtype
+         block_size: int
+         max_seqlen_q: int
+-        split_kv: bool
++        # 1 without split KV, else a count of the launch's merge kernel class.
++        num_splits: int
+         # Split-KV scheduler warps bucket; None without the scheduler.
+         num_warps_bucket: int | None
+         large_num_reqs: bool
+@@ -169,11 +220,19 @@ class Inkling2FA4RelAttentionKernel(
+         for is_local in (False, True):
+             max_seqlen_q = 1
+             while max_seqlen_q <= bucket_max_seqlen_q(max_tokens):
+-                variants: list[tuple[bool, int | None]] = [(False, None)]
++                variants: list[tuple[int, int | None]] = [(1, None)]
+                 if not is_local:
+-                    variants += [(True, bucket) for bucket in warps_buckets]
+-                    variants.append((True, None))
+-                for split_kv, bucket in variants:
++                    variants += [
++                        (num_splits, bucket)
++                        for num_splits in _scheduler_split_counts(
++                            max_seqlen_q, num_kv_heads
++                        )
++                        for bucket in warps_buckets
++                    ]
++                    variants.append((_FA4_WARMUP_SPLITS, None))
++                for block_size, (num_splits, bucket) in product(
++                    _kv_block_sizes(vllm_config, is_local), variants
++                ):
+                     keys.append(
+                         self.CompileKey(
+                             is_local=is_local,
+@@ -187,9 +246,9 @@ class Inkling2FA4RelAttentionKernel(
+                             ),
+                             dtype=dtype,
+                             kv_dtype=kv_dtype,
+-                            block_size=vllm_config.cache_config.block_size,
++                            block_size=block_size,
+                             max_seqlen_q=max_seqlen_q,
+-                            split_kv=split_kv,
++                            num_splits=num_splits,
+                             num_warps_bucket=bucket,
+                             large_num_reqs=max_num_reqs > 1024,
+                         )
+@@ -240,7 +299,7 @@ class Inkling2FA4RelAttentionKernel(
+                     dtype=key.dtype,
+                     device=device,
+                 ),
+-                num_splits=2 if key.split_kv else 1,
++                num_splits=key.num_splits,
+                 use_scheduler=key.num_warps_bucket is not None,
+                 out=torch.empty_like(q, dtype=torch.float32),
+                 lse=torch.empty(num_heads, total_q, dtype=torch.float32, device=device),
