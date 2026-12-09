@@ -317,6 +317,16 @@ def test_a_shipped_managed_store_is_copied_and_flashinfer_is_pointed_at_the_copy
     assert launch.REQUIRE_KERNEL_CHOICES not in os.environ
 
 
+def test_the_safeguard_model_gets_the_cache_files_of_gpt_oss(tmp_path):
+    copied = {}
+    for name in ("gpt-oss-120b", "gpt-oss-safeguard-120b"):
+        directory = launch.model_directory(["/tinfoil/models/x", "--served-model-name", name])
+        written, errors = launch.seed_cache(directory / launch.CACHE_FILES, tmp_path / name)
+        assert written and not errors
+        copied[name] = {path.relative_to(tmp_path / name): path.read_bytes() for path in written}
+    assert copied["gpt-oss-safeguard-120b"] == copied["gpt-oss-120b"]
+
+
 def test_a_model_without_shipped_files_has_no_directory():
     assert launch.model_directory(["/tinfoil/models/x", "--served-model-name", "llama3-3-70b"]) is None
     assert launch.model_directory(["/tinfoil/models/x", "--served-model-name", "../gemma4-31b"]) is None
