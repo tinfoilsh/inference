@@ -2,8 +2,7 @@
 #
 # Build with `docker buildx bake` from the repository root: the sidecar and
 # tests stages are named build contexts supplied by docker-bake.hcl.
-# The digest of this image is still to be pinned here.
-ARG VLLM_BASE_IMAGE=vllm/vllm-openai:v0.35.0
+ARG VLLM_BASE_IMAGE=vllm/vllm-openai:v0.35.0@sha256:6c27307dbe2b3a583956105529245b6a5d06c69c8892f538a049468321ca06d2
 FROM ${VLLM_BASE_IMAGE} AS patched
 
 ARG VLLM_BASE_COMMIT=4cc0dd4cb95e7cbe783e2532778520cfda95b914

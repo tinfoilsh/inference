@@ -2,8 +2,7 @@
 #
 # The serving stack on vLLM's CPU image, for the end-to-end tests. It is
 # built by `docker buildx bake e2e` and never published.
-# The digest of this image is still to be pinned here.
-ARG VLLM_CPU_IMAGE=vllm/vllm-openai-cpu:v0.35.0
+ARG VLLM_CPU_IMAGE=vllm/vllm-openai-cpu:v0.35.0@sha256:b7ab9181b53ef5c88629acc750b1a701658b92aa10c4d916cca53d7282308710
 FROM ${VLLM_CPU_IMAGE}
 
 ARG VLLM_VERSION=0.35.0
