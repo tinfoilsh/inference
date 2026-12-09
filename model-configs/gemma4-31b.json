@@ -1,6 +1,6 @@
 {
   "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
-  "cpus": 12,
+  "cpus": 8,
   "memory": 65536,
   "gpus": 1,
   "models": [
