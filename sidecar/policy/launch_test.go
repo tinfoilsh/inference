@@ -59,6 +59,17 @@ func TestLaunchAdmitsAllowedModelOverrides(t *testing.T) {
 	}
 }
 
+func TestLaunchAdmitsTheAllowedExchange(t *testing.T) {
+	for _, command := range [][]string{
+		serve("--enable-expert-parallel", "--all2all-backend", "allgather_reducescatter"),
+		serve("--all2all_backend=allgather_reducescatter"),
+	} {
+		if err := CheckLaunch(command, baseEnvironment); err != nil {
+			t.Errorf("%q refused: %v", strings.Join(command, " "), err)
+		}
+	}
+}
+
 func TestDeployConfigsMatchTheImage(t *testing.T) {
 	paths, err := filepath.Glob(shippedDeployConfigs)
 	if err != nil {
@@ -87,6 +98,11 @@ func TestLaunchRefusesCommands(t *testing.T) {
 		"deploy config that climbs out":          serve("--omni", "--deploy-config=/opt/tinfoil/omni/deploy/../../x.yaml"),
 		"deploy config with no value":            serve("--omni", "--deploy-config"),
 		"per-stage overrides":                    serve("--omni", "--stage-overrides", `{"0":{"trust_remote_code":true}}`),
+		"exchange over NVLink":                   serve("--all2all-backend", "flashinfer_nvlink_one_sided"),
+		"exchange left to vLLM":                  serve("--all2all-backend=auto"),
+		"exchange given twice":                   serve("--all2all-backend", "allgather_reducescatter", "--all2all_backend=flashinfer_nvlink_two_sided"),
+		"exchange with no value":                 serve("--all2all-backend"),
+		"exchange with a flag for a value":       serve("--all2all-backend", "--port", "8001"),
 		"flag outside the list":                  serve("--trust-remote-code"),
 		"abbreviation of a list flag":            serve("--served-model", "x"),
 		"abbreviation of another":                serve("--trust-remote"),

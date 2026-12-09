@@ -8,9 +8,11 @@ architecture and configuration hash fails instead of measuring.
 
 | Config | Configuration hash | Measured on |
 | --- | --- | --- |
-| `model-configs/deepseek-v4-1-flash.json` | `fa25a32cef66af28da973e1c710ae7d9bf75279ab03f4f79f33097e557bc0ee5` | B300, and B200 with the B300 graph settings |
-| `model-configs/deepseek-v4-1-flash.json` | `b2887ab0fd7c5b8943086fab3d01ac010dad021b154bbc02134fed0586454c01` | B200 |
-| `model-configs/deepseek-v4-1-flash.throughput.json` | `752c2f06e204de4a9ed39865d896b5a489010f8c81439452bafd11b6ed1ea216` | B300 |
+| `model-configs/deepseek-v4-1-flash.json` | `e4ab39bfa10a522e8b9dc9e83974733fb8c168d224037082461b78c99ec84fc6` | B300 |
+| `model-configs/deepseek-v4-1-flash.json` | `87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3` | B200 |
+
+The files were measured with FlashInfer 0.7.6.post1 on vLLM v0.35.0. `model-configs/deepseek-v4-1-flash.throughput.json`
+has no file for this release yet, so a start of it fails until one is measured.
 
 `hardware.json` holds what `model-configs/deepseek-v4-1-flash.json` leaves to the GPU: its `--compilation-config`
 (CUDA graphs for decode batches everywhere, and on B200 also for batches that carry a prefill, at 512 to 8192

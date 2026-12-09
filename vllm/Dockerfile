@@ -2,10 +2,10 @@
 #
 # Build with `docker buildx bake` from the repository root: the sidecar and
 # tests stages are named build contexts supplied by docker-bake.hcl.
-ARG VLLM_BASE_IMAGE=vllm/vllm-openai:v0.34.0@sha256:cf5b2fdd087eb4f6d261736967cc5cde974bd22ff4df50365f8fa419b6b4c484
+ARG VLLM_BASE_IMAGE=vllm/vllm-openai:v0.35.0@sha256:6c27307dbe2b3a583956105529245b6a5d06c69c8892f538a049468321ca06d2
 FROM ${VLLM_BASE_IMAGE} AS patched
 
-ARG VLLM_BASE_COMMIT=62d4bc3c7e33b1b6c906e233e6af2d3506c482ca
+ARG VLLM_BASE_COMMIT=4cc0dd4cb95e7cbe783e2532778520cfda95b914
 RUN test "$VLLM_BUILD_COMMIT" = "$VLLM_BASE_COMMIT"
 
 # Audio models need vLLM's "audio" extra. Its other dependencies are already
@@ -36,7 +36,7 @@ FROM patched AS test
 COPY --from=tests . /opt/tests/
 COPY --from=policy launch_flags.txt single_use_arguments.txt handoff_fields.txt engine_limits.txt /opt/tests/
 COPY --from=policy testdata/handoff/ /opt/tests/handoff/
-RUN uv venv --system-site-packages --python /usr/bin/python3.12 /opt/tests/.venv && \
+RUN uv venv --system-site-packages --python /usr/bin/python3.14 /opt/tests/.venv && \
     env -u UV_OVERRIDE uv pip install --python /opt/tests/.venv/bin/python --require-hashes \
       -r /opt/tests/requirements.txt && \
     PYTHONPATH=/opt/tinfoil /opt/tests/.venv/bin/python -m pytest --noconftest -q /opt/tests

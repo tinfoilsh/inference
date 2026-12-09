@@ -9,25 +9,24 @@ Gemma 4 on Hopper GPUs.
 Switch: VLLM_GEMMA4_FIRST_RMS_R8192=1 (off by default).
 Upstream: not proposed yet.
 ---
- vllm/envs.py                                  |   4 +
- .../model_executor/layers/gemma4_first_rms.py | 177 ++++++++++++++++++
- vllm/model_executor/models/gemma4.py          |   9 +-
+ vllm/envs.py                                   |   4 +
+ vllm/model_executor/layers/gemma4_first_rms.py | 177 ++++++++++++++++++++++++
+ vllm/model_executor/models/gemma4.py           |   9 +-
  3 files changed, 189 insertions(+), 1 deletion(-)
- create mode 100644 vllm/model_executor/layers/gemma4_first_rms.py
 
 diff --git a/vllm/envs.py b/vllm/envs.py
-index e7baab8..320732b 100644
+index 62a352b8f2..fc868639fb 100644
 --- a/vllm/envs.py
 +++ b/vllm/envs.py
-@@ -93,6 +93,7 @@ if TYPE_CHECKING:
-     VLLM_MAIN_CUDA_VERSION: str = "13.0"
+@@ -92,6 +92,7 @@ if TYPE_CHECKING:
+     VLLM_MAIN_CUDA_VERSION: str = "13.2"
      VLLM_FLOAT32_MATMUL_PRECISION: Literal["highest", "high", "medium"] = "highest"
      VLLM_BATCH_INVARIANT: bool = False
 +    VLLM_GEMMA4_FIRST_RMS_R8192: bool = False
      VLLM_TRITON_USE_TD: bool | None = None
      VLLM_GPU_SYNC_CHECK: Literal["warn", "error"] | None = None
      MAX_JOBS: str | None = None
-@@ -681,6 +682,9 @@ environment_variables: dict[str, Callable[[], Any]] = {
+@@ -660,6 +661,9 @@ environment_variables: dict[str, Callable[[], Any]] = {
      # Enable batch-invariant mode: deterministic results regardless of
      # batch composition. Requires NVIDIA GPU with compute capability >= 9.0.
      "VLLM_BATCH_INVARIANT": lambda: bool(int(os.getenv("VLLM_BATCH_INVARIANT", "0"))),
@@ -39,7 +38,7 @@ index e7baab8..320732b 100644
      ),
 diff --git a/vllm/model_executor/layers/gemma4_first_rms.py b/vllm/model_executor/layers/gemma4_first_rms.py
 new file mode 100644
-index 0000000..694b8ae
+index 0000000000..694b8aeed3
 --- /dev/null
 +++ b/vllm/model_executor/layers/gemma4_first_rms.py
 @@ -0,0 +1,177 @@
@@ -221,10 +220,10 @@ index 0000000..694b8ae
 +        return torch.ops.vllm.gemma4_first_rms_r8192(x, norm.weight.data)
 +    return norm(x)
 diff --git a/vllm/model_executor/models/gemma4.py b/vllm/model_executor/models/gemma4.py
-index c629a2e..c14cc18 100644
+index aa2439d9f4..01d9043a31 100644
 --- a/vllm/model_executor/models/gemma4.py
 +++ b/vllm/model_executor/models/gemma4.py
-@@ -45,6 +45,7 @@ from vllm.model_executor.layers.fused_moe import (
+@@ -47,6 +47,7 @@ from vllm.model_executor.layers.fused_moe import (
  from vllm.model_executor.layers.fused_moe.router.base_router import (
      get_moe_padding_mask,
  )
@@ -232,7 +231,7 @@ index c629a2e..c14cc18 100644
  from vllm.model_executor.layers.layernorm import RMSNorm
  from vllm.model_executor.layers.linear import (
      ColumnParallelLinear,
-@@ -638,6 +639,9 @@ class Gemma4DecoderLayer(nn.Module):
+@@ -676,6 +677,9 @@ class Gemma4DecoderLayer(nn.Module):
  
          # Layer norms: output = norm(x) * weight
          self.input_layernorm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
@@ -242,7 +241,7 @@ index c629a2e..c14cc18 100644
          self.post_attention_layernorm = RMSNorm(
              config.hidden_size, eps=config.rms_norm_eps
          )
-@@ -743,7 +747,10 @@ class Gemma4DecoderLayer(nn.Module):
+@@ -781,7 +785,10 @@ class Gemma4DecoderLayer(nn.Module):
          # 2. pre_ff_norm → mlp → post_ff_norm → ADD residual
          residual = hidden_states
  

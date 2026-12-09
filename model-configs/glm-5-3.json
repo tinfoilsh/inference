@@ -72,6 +72,8 @@
         "--tensor-parallel-size",
         "4",
         "--enable-expert-parallel",
+        "--all2all-backend",
+        "allgather_reducescatter",
         "--served-model-name",
         "glm-5-3",
         "--attention-backend",
