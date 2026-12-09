@@ -75,7 +75,23 @@ func inlineSize(location string) int64 {
 	if len(header) >= len(base64Parameter) && strings.EqualFold(header[len(header)-len(base64Parameter):], base64Parameter) {
 		return base64Size(payload)
 	}
-	return int64(len(payload))
+	return percentDecodedSize(payload)
+}
+
+// percentDecodedSize returns how many bytes a percent-encoded text holds.
+func percentDecodedSize(text string) int64 {
+	size := int64(len(text))
+	for i := 0; i+2 < len(text); i++ {
+		if text[i] == '%' && isHex(text[i+1]) && isHex(text[i+2]) {
+			size -= 2
+			i += 2
+		}
+	}
+	return size
+}
+
+func isHex(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
 }
 
 // base64Size returns how many bytes a padded or unpadded base64 text holds.
