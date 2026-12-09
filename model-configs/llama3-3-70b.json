@@ -54,6 +54,8 @@
         "priority",
         "--enable-force-include-usage",
         "--enable-prompt-tokens-details",
+        "--load-format",
+        "fastsafetensors",
         "--port",
         "8001"
       ],
