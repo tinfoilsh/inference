@@ -31,8 +31,6 @@ DECODE_GRAPHS = '{"mode":0,"cudagraph_mode":"FULL_DECODE_ONLY","pass_config":{"f
 PREFILL_GRAPH_SIZES = [512, 1024, 2048, 4096, 8192]
 # The configuration hash of the default config with these graph settings: the directory of its kernel choices.
 DEFAULT_CONFIG_HASH = "87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3"
-# B200 ships its file under this hash. The test of the files waits for the one measured on B300.
-CHOICES_TO_MEASURE = "waits for the default config's kernel choices from B300"
 BATCH_FLAG = "--max-num-batched-tokens"
 
 
@@ -158,7 +156,6 @@ def test_no_step_on_blackwell_holds_more_tokens_than_its_largest_prefill_graph(c
     assert deepseek_defaults(capability)[:2] == [BATCH_FLAG, str(max(PREFILL_GRAPH_SIZES))]
 
 
-@pytest.mark.skip(reason=CHOICES_TO_MEASURE)
 @pytest.mark.parametrize("capability", BLACKWELL)
 def test_the_default_deepseek_config_has_kernel_choices_for_blackwell(capability):
     architecture = {B200: "100a", B300: "103a"}[capability]
