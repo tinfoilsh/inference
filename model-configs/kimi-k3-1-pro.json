@@ -1,7 +1,7 @@
 {
   "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
   "cpus": 32,
-  "memory": 524288,
+  "memory": 1048576,
   "gpus": 8,
   "models": [
     {
@@ -28,8 +28,8 @@
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
-      "memory": "512g",
-      "shm_size": "16g",
+      "memory": "960g",
+      "shm_size": "800g",
       "restart": "always",
       "env": [
         {
@@ -137,6 +137,8 @@
         "fastsafetensors",
         "--kv-cache-dtype",
         "fp8",
+        "--kv-offloading-size",
+        "768",
         "--attention-backend",
         "FLASHINFER_MLA_SPARSE",
         "--attention-config",

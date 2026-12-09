@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -738,6 +739,46 @@ func TestInklingDraftsFromItsOwnPack(t *testing.T) {
 	}
 	if !slices.Equal(draft.Load.Ignore, []string{inklingTargetFiles}) {
 		t.Errorf("the draft ignores %q, want the target's %q", draft.Load.Ignore, inklingTargetFiles)
+	}
+}
+
+// hostTierFlag gives a model server a second place for its cache, in the
+// container's shared memory, of that many GiB.
+const hostTierFlag = "kv-offloading-size"
+
+// TestAHostCacheTierFitsItsSharedMemory keeps a host cache tier inside the
+// shared memory its container gets, and that inside the container's memory.
+func TestAHostCacheTierFitsItsSharedMemory(t *testing.T) {
+	gibibytes := func(size string) (int, bool) {
+		count, err := strconv.Atoi(strings.TrimSuffix(size, "g"))
+		return count, err == nil && strings.HasSuffix(size, "g")
+	}
+	tiers := 0
+	for _, path := range configFiles(t) {
+		_, config := readConfig(t, path)
+		for _, container := range config.Containers {
+			set := policy.FlagValue(container.Command, hostTierFlag)
+			if set == "" {
+				continue
+			}
+			tiers++
+			place := filepath.Base(path) + ": " + container.Name
+			tier, err := strconv.Atoi(set)
+			shared, readable := gibibytes(container.ShmSize)
+			if err != nil || !readable {
+				t.Errorf("%s: --%s %q and shm_size %q must be whole GiB", place, hostTierFlag, set, container.ShmSize)
+				continue
+			}
+			if shared <= tier {
+				t.Errorf("%s: a tier of %d GiB does not fit in %d GiB of shared memory", place, tier, shared)
+			}
+			if limit, limited := gibibytes(container.Memory); limited && limit <= shared {
+				t.Errorf("%s: %d GiB of shared memory do not fit in a memory limit of %d GiB", place, shared, limit)
+			}
+		}
+	}
+	if tiers == 0 {
+		t.Error("no config sets a host cache tier")
 	}
 }
 
