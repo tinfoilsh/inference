@@ -25,6 +25,8 @@ REALTIME_ARGUMENTS = ["/tinfoil/models/voxtral-mini-4b-realtime", "--served-mode
 DEEPSEEK_TABLE = json.loads(Path("/opt/tinfoil/models/deepseek-v4-1-flash/hardware.json").read_text())
 DEEPSEEK_ARGUMENTS = ["/tinfoil/mpk/x", "--served-model-name", "deepseek-v4-1-flash", "--tensor-parallel-size", "4"]
 GRAPHS_FLAG = "--compilation-config"
+INTERVAL_FLAG = "--prefill-schedule-interval"
+B300_PREFILL_INTERVAL = "4"
 DECODE_GRAPHS = '{"mode":0,"cudagraph_mode":"FULL_DECODE_ONLY","pass_config":{"fuse_allreduce_rms":false}}'
 PREFILL_GRAPH_SIZES = [512, 1024, 2048, 4096, 8192]
 # The configuration hash of the default config with these graph settings: the directory of its kernel choices.
@@ -173,6 +175,13 @@ def test_a_deepseek_config_with_graph_settings_of_its_own_gets_nothing_added(cap
 def test_a_batch_limit_set_by_a_deepseek_config_is_kept():
     arguments = [*DEEPSEEK_ARGUMENTS, BATCH_FLAG, "4096"]
     assert deepseek_defaults(B200, arguments) == deepseek_defaults(B200)[2:]
+
+
+def test_deepseek_spaces_its_prefill_steps_on_b300_only():
+    assert INTERVAL_FLAG not in deepseek_defaults(HOPPER) + deepseek_defaults(B200)
+    added = deepseek_defaults(B300)
+    assert added[added.index(INTERVAL_FLAG) + 1] == B300_PREFILL_INTERVAL
+    assert added.index(INTERVAL_FLAG) < added.index(GRAPHS_FLAG)
 
 
 def test_a_value_that_looks_like_a_flag_name_is_not_a_flag():

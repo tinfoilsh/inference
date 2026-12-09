@@ -38,6 +38,22 @@ builds on the host as before: a step that is not on a decode graph, one with a r
 with query lengths that are not uniform, one whose shape or attention groups were not recorded. The setting is left
 out of the configuration hash. It was measured on B200.
 
+On B300 the table also sets `--prefill-schedule-interval 4`: while requests are decoding, new prompts enter a step
+only every fourth step, so three steps in four are pure decode steps. The setting is not part of the configuration
+hash. On four B300 with the settings above and the FlashInfer all-reduce (one lab guest, 2026-12-05, vLLM v0.34.0,
+same load as above; interval 1 is the engine's default):
+
+| Callers | Output tok/s, interval 1 | interval 4 | interval 8 | First token, interval 1 | interval 4 | interval 8 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 306 | 308 | 307 | 178 ms | 180 ms | 177 ms |
+| 8 | 1,469 | 1,476 | 1,475 | 217 ms | 218 ms | 243 ms |
+| 32 | 3,335 | 3,497 | 3,732 | 260 ms | 262 ms | 333 ms |
+| 64 | 5,106 | 5,657 | 6,042 | 298 ms | 310 ms | 412 ms |
+
+A new prompt of 59,000 tokens sent while 32 callers run got its first token after 1.2 to 1.3 s with interval 1,
+1.3 s with 4, and 1.2 to 1.8 s with 8. Interval 4 is the largest measured value that leaves the first token where
+it was. It was not measured on B200, which keeps the engine's default.
+
 `model-configs/deepseek-v4-1-flash.json` is meant for four B300 or four B200: it asks for the machine the B200
 hosts give (32 CPUs, 512 GiB, a 448g container). That machine has been booted and put under load on both. On
 four B300 a first comparison with the larger machine the config asked for before (56 CPUs, 768 GiB) showed no
