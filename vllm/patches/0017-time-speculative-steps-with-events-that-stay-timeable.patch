@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Wed, 9 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Time speculative steps with events that stay timeable
+
+Under Confidential Computing vLLM replaces torch.Event by a subclass, and
+Event.elapsed_time refuses an instance of a subclass as its argument. The
+timing of speculative steps reads such a time when adaptive verification
+profiles its cost curves at start, so a server with adaptive verification
+did not start on a GPU in confidential mode. The steps are timed with
+torch.cuda.Event again, as before v0.35.0: that class is patched in place.
+
+Switch: none; it only changes the class of four timing events.
+Upstream: not proposed yet.
+Drop when: upstream times these steps with events that can be read under
+Confidential Computing.
+---
+ vllm/v1/worker/gpu/async_utils.py | 15 +++++++++------
+ 1 file changed, 9 insertions(+), 6 deletions(-)
+
+diff --git a/vllm/v1/worker/gpu/async_utils.py b/vllm/v1/worker/gpu/async_utils.py
+index 600f7c4..00605a2 100644
+--- a/vllm/v1/worker/gpu/async_utils.py
++++ b/vllm/v1/worker/gpu/async_utils.py
+@@ -35,16 +35,19 @@ class StepTimingSample:
+     full_cudagraph: bool
+ 
+ 
+-def _timing_event() -> torch.Event:
+-    return torch.Event(enable_timing=True)
++def _timing_event() -> torch.cuda.Event:
++    # Under Confidential Computing torch.Event is replaced by a subclass
++    # (conf_compute_utils), and Event.elapsed_time refuses a subclass instance
++    # as its argument. torch.cuda.Event is patched in place and stays timeable.
++    return torch.cuda.Event(enable_timing=True)
+ 
+ 
+ @dataclass(slots=True)
+ class StepTimingEvents:
+-    forward_start: torch.Event = field(default_factory=_timing_event)
+-    forward_end: torch.Event = field(default_factory=_timing_event)
+-    drafter_start: torch.Event = field(default_factory=_timing_event)
+-    drafter_end: torch.Event = field(default_factory=_timing_event)
++    forward_start: torch.cuda.Event = field(default_factory=_timing_event)
++    forward_end: torch.cuda.Event = field(default_factory=_timing_event)
++    drafter_start: torch.cuda.Event = field(default_factory=_timing_event)
++    drafter_end: torch.cuda.Event = field(default_factory=_timing_event)
+ 
+ 
+ class StepTimingCollector:
