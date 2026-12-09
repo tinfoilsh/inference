@@ -87,6 +87,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	endPause, err := endPauseFrom(os.Getenv(endPauseVariable))
+	if err != nil {
+		log.Fatal(err)
+	}
 	server := modelServer{upstream: upstreamURL(upstreamPort), model: servedModelName(child)}
 	var workers *requestWorkers
 	if singleUse {
@@ -175,6 +179,7 @@ func main() {
 		for _, command := range commands {
 			_ = command.Process.Kill()
 		}
+		pauseAtEnd(endPause, &stopping)
 		os.Exit(stoppedExitStatus)
 	}
 	log.Printf("%s ended: %s", strings.Join(first.Args[:min(len(first.Args), commandNameWords)], " "), first.ProcessState)
@@ -183,6 +188,7 @@ func main() {
 			_ = command.Process.Kill()
 		}
 	}
+	pauseAtEnd(endPause, &stopping)
 	os.Exit(endStatus(exitCode(first.ProcessState), stopping.Load()))
 }
 
