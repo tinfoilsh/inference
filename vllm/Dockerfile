@@ -25,6 +25,13 @@ COPY launch.py /opt/tinfoil/launch.py
 COPY models/ /opt/tinfoil/models/
 COPY single_use/ /opt/tinfoil/single_use/
 
+# Compiled files, and vLLM's model inspection results: without them in its
+# cache vLLM inspects the served model's class in a second process at each start.
+RUN python3 -m compileall -q --invalidation-mode unchecked-hash /opt/tinfoil && \
+    VLLM_CACHE_ROOT=/opt/tinfoil/vllm-cache python3 -c \
+        "from vllm.model_executor.models.registry import ModelRegistry; ModelRegistry.fill_model_info_cache()" && \
+    chmod -R a+rX /opt/tinfoil/vllm-cache
+
 FROM patched AS test
 COPY --from=tests . /opt/tests/
 COPY --from=policy launch_flags.txt single_use_arguments.txt handoff_fields.txt engine_limits.txt /opt/tests/

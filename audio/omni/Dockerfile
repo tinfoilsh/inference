@@ -27,6 +27,7 @@ RUN set -eu; \
         patch --directory="$(dirname "$package")" --strip=1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$patch"; \
     done; \
     find "$package" -name __pycache__ -type d -exec rm -rf {} +; \
+    python3 -m compileall -q --invalidation-mode unchecked-hash "$package"; \
     rm -rf /tmp/patches
 
 # The server must import, each deploy config must resolve against the one

@@ -30,3 +30,6 @@ for patch in "$patches"/*.patch; do
     patch --directory="$directory" --strip=1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$patch"
 done
 find "$package" -name __pycache__ -type d -exec rm -rf {} +
+# The image is read-only at run time, so sources left without compiled files are compiled again by every process.
+find "$(dirname "$package")" -maxdepth 1 \( -name vllm -o -name flashinfer \) \
+    -exec python3 -m compileall -q --invalidation-mode unchecked-hash {} +
