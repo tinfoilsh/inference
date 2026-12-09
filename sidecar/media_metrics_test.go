@@ -96,6 +96,8 @@ func TestInlineSize(t *testing.T) {
 		"data:image/png;base64,AAA=":                2,
 		"data:image/png;base64,AA==":                1,
 		"data:image/png;base64,AA":                  1,
+		"data:image/svg+xml,%3Csvg%3E":              5,
+		"data:text/plain,100%":                      4,
 		"data:text/plain,hello":                     5,
 		"data:image/png;base64":                     0,
 		"data:;base64," + strings.Repeat("A", 4000): 3000,
