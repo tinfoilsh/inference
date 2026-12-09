@@ -8,17 +8,16 @@ architecture and configuration hash fails instead of measuring.
 
 | Config | Configuration hash | Measured on |
 | --- | --- | --- |
-| `model-configs/deepseek-v4-1-flash.json` | `87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3` | B200; B300 is still to be measured |
-| the same with the decode-only graph settings | `e4ab39bfa10a522e8b9dc9e83974733fb8c168d224037082461b78c99ec84fc6` | B300 |
+| `model-configs/deepseek-v4-1-flash.json` | `87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3` | B200 and B300 |
+| `model-configs/deepseek-v4-1-flash.throughput.json` | `5679eca07283e02e1febb6aff7d48d2d9b2a51170255ede5790f3e1f1e9aa3d3` | B300 |
 
-The files were measured with FlashInfer 0.7.6.post1 on vLLM v0.35.0. `model-configs/deepseek-v4-1-flash.throughput.json`
-has no file for this release yet, so a start of it fails until one is measured.
+The files were measured with FlashInfer 0.7.6.post1 on vLLM v0.35.0.
 
 `hardware.json` holds what `model-configs/deepseek-v4-1-flash.json` leaves to the GPU: its `--compilation-config`
 (CUDA graphs for decode batches everywhere, and on B200 and B300 also for batches that carry a prefill, at 512 to
 8192 tokens) and, on B200 and B300, a step limit of 8192 tokens so that every step fits a graph. These settings are
-part of the configuration hash. A config that sets `--compilation-config` itself gets nothing added: with
-`cudagraph_mode` `FULL_DECODE_ONLY` it runs on the choices of the second row, as B300 did before.
+part of the configuration hash. A config that sets `--compilation-config` itself gets nothing added and has a
+configuration hash, and kernel choices, of its own.
 
 On four B300 the prefill graphs and the step limit about doubled the output rate under load and halved the time
 to the first token (one lab guest, 2026-12-05, vLLM v0.34.0; requests of about 1,040 prompt tokens and 400 output
