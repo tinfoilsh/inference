@@ -52,8 +52,14 @@ var speechFlags = []string{deployConfigFlag, "omni", "stage-init-timeout", "init
 // deployConfigs are the deploy configs the text-to-speech image ships.
 var deployConfigs = []string{"qwen3_tts.yaml", "voxtral_tts.yaml"}
 
-// modelOverrides are the model settings a config may override.
-var modelOverrides = []string{"is_matryoshka", "matryoshka_dimensions", "moe_router_batch_invariant"}
+// flagKeys are the flags whose value is a JSON object, with the keys a config
+// may set in each.
+var flagKeys = map[string][]string{
+	modelOverridesFlag:  {"is_matryoshka", "matryoshka_dimensions", "moe_router_batch_invariant"},
+	"additional-config": {"decode_backend", "kda_spec_decode_backend"},
+	"attention-config":  {"indexer_kv_dtype", "use_prefill_query_quantization"},
+	"kernel-config":     {"flashinfer_sparse_mla_kernel"},
+}
 
 // exchanges are the values a config may give exchangeFlag: what vLLM used
 // before its default became a choice of its own.
@@ -146,38 +152,39 @@ func checkCommand(command []string) error {
 			if !shipped || !slices.Contains(deployConfigs, config) {
 				return fmt.Errorf("the deploy config must be one of %v under %s", deployConfigs, deployConfigRoot)
 			}
-		case modelOverridesFlag:
-			if err := checkModelOverrides(arguments[index:]); err != nil {
-				return err
-			}
 		case exchangeFlag:
 			if !slices.Contains(exchanges, flagValue(arguments[index:])) {
 				return fmt.Errorf("--%s must be one of %v", exchangeFlag, exchanges)
+			}
+		}
+		if allowed, keyed := flagKeys[name]; keyed {
+			if err := checkFlagKeys(name, allowed, arguments[index:]); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
 }
 
-// checkModelOverrides refuses a key outside modelOverrides, JSON or dotted.
-func checkModelOverrides(arguments []string) error {
+// checkFlagKeys refuses a key of flag name outside allowed, JSON or dotted.
+func checkFlagKeys(name string, allowed, arguments []string) error {
 	flag, _, _ := strings.Cut(arguments[0], "=")
 	keys := []string{}
 	if _, keyPath, dotted := strings.Cut(flag, "."); dotted {
 		key, _, _ := strings.Cut(keyPath, ".")
 		keys = append(keys, key)
 	} else {
-		var overrides map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(flagValue(arguments)), &overrides); err != nil {
-			return fmt.Errorf("--%s must be a JSON object: %w", modelOverridesFlag, err)
+		var object map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(flagValue(arguments)), &object); err != nil {
+			return fmt.Errorf("--%s must be a JSON object: %w", name, err)
 		}
-		for key := range overrides {
+		for key := range object {
 			keys = append(keys, key)
 		}
 	}
 	for _, key := range keys {
-		if !slices.Contains(modelOverrides, key) {
-			return fmt.Errorf("--%s may only set %v, not %q", modelOverridesFlag, modelOverrides, key)
+		if !slices.Contains(allowed, key) {
+			return fmt.Errorf("--%s may only set %v, not %q", name, allowed, key)
 		}
 	}
 	return nil

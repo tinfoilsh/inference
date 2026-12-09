@@ -52,6 +52,10 @@ func TestLaunchAdmitsAllowedModelOverrides(t *testing.T) {
 		serve(`--hf_overrides={"matryoshka_dimensions":[256,768]}`),
 		serve("--hf-overrides.is_matryoshka", "true"),
 		serve("--hf-overrides", `{"moe_router_batch_invariant":true}`),
+		serve("--additional-config", `{"decode_backend":"auto","kda_spec_decode_backend":"flashinfer"}`),
+		serve("--attention-config", `{"indexer_kv_dtype":"fp8","use_prefill_query_quantization":true}`),
+		serve("--attention_config.indexer_kv_dtype=fp8"),
+		serve("--kernel-config", `{"flashinfer_sparse_mla_kernel":"trtllm"}`),
 	} {
 		if err := CheckLaunch(command, baseEnvironment); err != nil {
 			t.Errorf("%q refused: %v", strings.Join(command, " "), err)
@@ -93,6 +97,11 @@ func TestLaunchRefusesCommands(t *testing.T) {
 		"the same with underscores":              serve("--hf_overrides.trust_remote_code=true"),
 		"model override that is not an object":   serve("--hf-overrides", `[1]`),
 		"model override with no value":           serve("--hf-overrides"),
+		"attention setting outside the list":     serve("--attention-config", `{"indexer_kv_dtype":"fp8","backend":"TRITON_ATTN"}`),
+		"attention setting as a dotted key":      serve("--attention-config.backend", "TRITON_ATTN"),
+		"kernel setting outside the list":        serve("--kernel-config", `{"moe_backend":"triton"}`),
+		"model setting outside the list":         serve("--additional-config", `{"policy":"x"}`),
+		"model settings that are not an object":  serve("--additional-config", `"decode_backend"`),
 		"deploy config the image does not ship":  serve("--omni", "--deploy-config", "/opt/tinfoil/omni/deploy/other.yaml"),
 		"deploy config outside the image":        serve("--omni", "--deploy-config", "/tmp/deploy.yaml"),
 		"deploy config that climbs out":          serve("--omni", "--deploy-config=/opt/tinfoil/omni/deploy/../../x.yaml"),
@@ -108,7 +117,7 @@ func TestLaunchRefusesCommands(t *testing.T) {
 		"abbreviation of another":                serve("--trust-remote"),
 		"underscore spelling":                    serve("--trust_remote_code"),
 		"value form":                             serve("--middleware=evil.module"),
-		"dotted key path":                        serve("--attention-config.backend", "TRITON_ATTN"),
+		"dotted key path":                        serve("--kv-transfer-config.kv_connector", "NixlConnector"),
 		"config file":                            serve("--config", "/tmp/args.yaml"),
 		"short flag":                             serve("-tp", "2"),
 		"bare dashes":                            serve("--"),

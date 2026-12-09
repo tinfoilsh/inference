@@ -3,6 +3,9 @@
 # Build with `docker buildx bake` from the repository root: the sidecar and
 # tests stages are named build contexts supplied by docker-bake.hcl.
 ARG VLLM_BASE_IMAGE=vllm/vllm-openai:v0.35.0@sha256:6c27307dbe2b3a583956105529245b6a5d06c69c8892f538a049468321ca06d2
+# The Kimi K3 model repository at the revision the config pins.
+ARG KIMI_K3_FILES=https://huggingface.co/moonshotai/Kimi-K3.1-Pro/resolve/6d0a0202956796543364d666ab19c6ad1a494ee1
+
 FROM ${VLLM_BASE_IMAGE} AS patched
 
 ARG VLLM_BASE_COMMIT=4cc0dd4cb95e7cbe783e2532778520cfda95b914
@@ -21,6 +24,18 @@ RUN --mount=type=bind,source=apply-patches.sh,target=/tmp/apply-patches.sh \
     /tmp/apply-patches.sh /tmp/patches vllm flashinfer examples && \
     rm -rf /tmp/patches
 
+# Kimi K3's tokenizer and its license, from the model repository by checksum.
+ARG KIMI_K3_FILES
+ADD --checksum=sha256:204ee39fbf13a6d6608b0d3ca1b4b04a14ac5f0a062a7fdee02e61f5d936f9c6 \
+    ${KIMI_K3_FILES}/tokenization_kimi.py /tmp/kimi_k3_tokenizer/tokenization_kimi.py
+ADD --checksum=sha256:e52c0427af2c2f263b56b3a94683acae3a1f634f96e516e473370b563b175bf1 \
+    ${KIMI_K3_FILES}/encoding_k3.py /tmp/kimi_k3_tokenizer/encoding_k3.py
+ADD --checksum=sha256:da05c356f773d22a0e1c6de390f280304d7cee6eb56fa161aa789d30dedba63b \
+    ${KIMI_K3_FILES}/LICENSE /tmp/kimi_k3_tokenizer/LICENSE
+RUN package="$(python3 -c 'import importlib.util; print(next(iter(importlib.util.find_spec("vllm").submodule_search_locations)))')" && \
+    install -m 644 /tmp/kimi_k3_tokenizer/* "$package/transformers_utils/kimi_k3_tokenizer/" && \
+    rm -rf /tmp/kimi_k3_tokenizer
+
 COPY launch.py /opt/tinfoil/launch.py
 COPY models/ /opt/tinfoil/models/
 COPY single_use/ /opt/tinfoil/single_use/
@@ -36,6 +51,9 @@ FROM patched AS test
 COPY --from=tests . /opt/tests/
 COPY --from=policy launch_flags.txt single_use_arguments.txt handoff_fields.txt engine_limits.txt /opt/tests/
 COPY --from=policy testdata/handoff/ /opt/tests/handoff/
+ARG KIMI_K3_FILES
+ADD --chmod=644 --checksum=sha256:9fc322181b8ec44236e148916aea4b6c2467b66ded7bfaff0efe623ad750b852 \
+    ${KIMI_K3_FILES}/tokenizer_config.json /opt/tests/kimi_k3/tokenizer_config.json
 RUN uv venv --system-site-packages --python /usr/bin/python3.14 /opt/tests/.venv && \
     env -u UV_OVERRIDE uv pip install --python /opt/tests/.venv/bin/python --require-hashes \
       -r /opt/tests/requirements.txt && \
