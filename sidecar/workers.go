@@ -98,7 +98,8 @@ func writeAPIError(writer http.ResponseWriter, status int, kind, message string)
 	})
 }
 
-// singleUseArguments are added to `vllm serve` to switch the media cache off.
+// singleUseArguments are added to `vllm serve` to switch the media cache off
+// and to give the renderer one thread: a worker serves one request.
 //
 //go:embed policy/single_use_arguments.txt
 var singleUseArgumentList string
