@@ -111,6 +111,12 @@
           "NUMBA_CACHE_DIR": "/home/model/.cache/numba"
         },
         {
+          "SIDECAR_START_LIMIT_MINUTES": "60"
+        },
+        {
+          "SIDECAR_END_PAUSE_SECONDS": "60"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
