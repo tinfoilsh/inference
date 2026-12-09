@@ -210,7 +210,8 @@ func probing(t *testing.T, model *modelStandIn, exit string) *liveness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	live.interval, live.limit, live.asks = testProbeInterval, testProbeLimit, testProbeLimit
+	live.interval, live.first, live.limit, live.asks = testProbeInterval, testProbeInterval, testProbeLimit, testProbeLimit
+	live.unprobed = testStoppedTime
 	live.rule = stoppedRule{probes: testStoppedProbes, period: testStoppedTime}
 	return live
 }
@@ -635,12 +636,15 @@ func TestHealthAnswersFromTheProbes(t *testing.T) {
 	})
 	health := live.health(own)
 
-	if status, _ := healthOf(t, health); status != http.StatusTeapot {
-		t.Errorf("before any probe was answered health said %d", status)
+	if status, why := healthOf(t, health); status != http.StatusServiceUnavailable || why != healthFirst+"\n" || asked != 0 {
+		t.Errorf("before any probe was answered health said %d %q and asked the server %d times", status, why, asked)
 	}
 	now := time.Now()
+	live.record(now, now, probeUnanswered, false)
+	if status, why := healthOf(t, health); status != http.StatusServiceUnavailable || why != healthFirst+"\n" {
+		t.Errorf("after an unanswered first probe health said %d %q", status, why)
+	}
 	live.record(now, now, probeAnswered, false)
-	asked = 0
 	if status, _ := healthOf(t, health); status != http.StatusOK || asked != 0 {
 		t.Errorf("after an answered probe health said %d and asked the server %d times", status, asked)
 	}
@@ -665,8 +669,12 @@ func TestHealthAnswersFromTheProbes(t *testing.T) {
 }
 
 func TestHealthOfTheServerItselfHasATimeLimit(t *testing.T) {
-	model := newModelStandIn(t)
+	// A server whose health is its own answer: it has no route for a probe.
+	model := &modelStandIn{Server: httptest.NewServer(http.NotFoundHandler())}
+	t.Cleanup(model.Close)
 	live := probing(t, model, "")
+	now := time.Now()
+	live.record(now, now, live.ask(context.Background()), false)
 	released := make(chan struct{})
 	defer close(released)
 	never := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-released })
@@ -678,6 +686,77 @@ func TestHealthOfTheServerItselfHasATimeLimit(t *testing.T) {
 	if waited := time.Since(began); waited > 10*testProbeLimit {
 		t.Errorf("health waited %s past its limit of %s", waited, testProbeLimit)
 	}
+}
+
+func TestAServerIsHealthyFromItsFirstAnsweredProbe(t *testing.T) {
+	own := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) { writer.WriteHeader(http.StatusTeapot) })
+
+	t.Run("the first probe does not wait for the interval", func(t *testing.T) {
+		model := newModelStandIn(t)
+		live := probing(t, model, "")
+		live.interval = time.Hour
+		watching(t, live)
+		answeredOnce(t, live)
+		if status, _ := healthOf(t, live.health(own)); status != http.StatusOK {
+			t.Errorf("health said %d", status)
+		}
+	})
+
+	t.Run("a server that passes its own check and answers no probe yet", func(t *testing.T) {
+		model := newModelStandIn(t)
+		model.status.Store(http.StatusInternalServerError)
+		live := probing(t, model, "")
+		live.unprobed = time.Hour
+		stopped := watching(t, live)
+		select {
+		case reason := <-stopped:
+			t.Errorf("a server that never answered was ended: %s", reason)
+		case <-time.After(testPatience):
+		}
+		if status, why := healthOf(t, live.health(own)); status != http.StatusServiceUnavailable || why != healthFirst+"\n" {
+			t.Errorf("health said %d %q", status, why)
+		}
+		model.status.Store(http.StatusOK)
+		answeredOnce(t, live)
+		if status, _ := healthOf(t, live.health(own)); status != http.StatusOK {
+			t.Errorf("after its first answer health said %d", status)
+		}
+	})
+
+	t.Run("a server that passes its own check for long and answers no probe", func(t *testing.T) {
+		model := newModelStandIn(t)
+		model.status.Store(http.StatusInternalServerError)
+		live := probing(t, model, "")
+		watching(t, live)
+		deadline := time.Now().Add(testPatience)
+		for {
+			status, _ := healthOf(t, live.health(own))
+			if status == http.StatusTeapot {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("health still said %d", status)
+			}
+			time.Sleep(testProbeInterval)
+		}
+		model.status.Store(http.StatusOK)
+		answeredOnce(t, live)
+		if status, _ := healthOf(t, live.health(own)); status != http.StatusOK {
+			t.Errorf("after its first answer health said %d", status)
+		}
+	})
+
+	t.Run("a server that does not pass its own check", func(t *testing.T) {
+		model := newModelStandIn(t)
+		model.status.Store(http.StatusInternalServerError)
+		model.starting.Store(true)
+		live := probing(t, model, "")
+		watching(t, live)
+		time.Sleep(testPatience)
+		if status, why := healthOf(t, live.health(own)); status != http.StatusServiceUnavailable || why != healthFirst+"\n" {
+			t.Errorf("health said %d %q", status, why)
+		}
+	})
 }
 
 func TestAModelThatRefusesEveryOtherProbeIsAskedForItsHealth(t *testing.T) {

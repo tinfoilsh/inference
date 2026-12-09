@@ -1,7 +1,8 @@
 package main
 
 // Liveness: the sidecar probes the model at an interval, answers /health from
-// the probes and ends the container when probes and engine work both stop.
+// the probes, from the first answered one on, and ends the container when
+// probes and engine work both stop.
 
 import (
 	"bytes"
@@ -38,6 +39,12 @@ const (
 	// probeInterval runs from one probe's end to the next one's start.
 	probeInterval  = 30 * time.Second
 	probeTimeLimit = 30 * time.Second
+	// firstProbeInterval is the interval until a probe was answered: the model
+	// server is not healthy before, so that probe should not come late.
+	firstProbeInterval = 2 * time.Second
+	// A model server that has passed its own health check for unprobedTime
+	// without answering a probe is healthy by its own answer after all.
+	unprobedTime = 5 * time.Minute
 	// healthTimeLimit bounds the model server's own answer to a health check.
 	healthTimeLimit = 5 * time.Second
 
@@ -54,7 +61,8 @@ const (
 	startLimitMaxMinutes = 24 * 60
 	startAskInterval     = 10 * time.Second
 
-	healthLate = "the model server did not answer in time\n"
+	healthLate  = "the model server did not answer in time\n"
+	healthFirst = "the model server has not answered a first probe yet"
 
 	// chatCompletionsPath is where a container's callers ask its model for text.
 	chatCompletionsPath = "/v1/chat/completions"
@@ -192,6 +200,8 @@ type liveness struct {
 	// exits is set when a stopped server ends the container.
 	exits    bool
 	interval time.Duration
+	first    time.Duration
+	unprobed time.Duration
 	limit    time.Duration
 	asks     time.Duration
 
@@ -202,10 +212,16 @@ type liveness struct {
 	rule  stoppedRule
 	// kind indexes kinds for the probe the server is asked. Only watch moves it.
 	kind int
-	// probed is set once a probe was answered; /health then answers from probes,
-	// unless own is set: the probe is then the server's own health answer.
+	// probed is set once a probe was answered; /health fails before and then
+	// answers from probes, unless own is set: the probe is then the server's own
+	// health answer.
 	probed bool
 	own    bool
+	// open is set when /health is the server's own answer with no probe
+	// answered: no probe has a route, or the server has passed its own check
+	// since passes for unprobed.
+	open   bool
+	passes time.Time
 	// silent is why /health fails, if it does; told is set once a stop was logged.
 	silent string
 	told   bool
@@ -223,6 +239,8 @@ func newLiveness(server modelServer, workers *requestWorkers, admitted requestPo
 		kinds:    probesFor(admitted),
 		exits:    true,
 		interval: probeInterval,
+		first:    firstProbeInterval,
+		unprobed: unprobedTime,
 		limit:    probeTimeLimit,
 		asks:     healthTimeLimit,
 		rule:     stoppedRule{probes: stoppedProbes, period: stoppedTime},
@@ -407,10 +425,16 @@ func (l *liveness) worked(work map[string]float64) bool {
 // watch probes the model server until ctx ends or it sends a reason on stopped.
 func (l *liveness) watch(ctx context.Context, stopped chan<- string) {
 	for {
+		l.mutex.Lock()
+		wait := l.interval
+		if !l.probed && !l.open {
+			wait = l.first
+		}
+		l.mutex.Unlock()
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(l.interval):
+		case <-time.After(wait):
 		}
 		began := time.Now()
 		limited, cancel := context.WithTimeout(ctx, l.limit)
@@ -429,6 +453,32 @@ func (l *liveness) watch(ctx context.Context, stopped chan<- string) {
 			stopped <- reason
 			return
 		}
+		if result != probeAnswered {
+			l.openUnprobed(ctx)
+		}
+	}
+}
+
+// openUnprobed makes /health the server's own answer once that answer has
+// passed for l.unprobed and no probe was answered yet.
+func (l *liveness) openUnprobed(ctx context.Context) {
+	l.mutex.Lock()
+	settled := l.probed || l.open
+	l.mutex.Unlock()
+	if settled {
+		return
+	}
+	passes := l.started(ctx)
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	switch {
+	case !passes:
+		l.passes = time.Time{}
+	case l.passes.IsZero():
+		l.passes = time.Now()
+	case time.Since(l.passes) >= l.unprobed:
+		l.open = true
+		log.Printf("liveness: the model server has passed its own health check for %s and answered no probe; %s is its own answer until it answers one", l.unprobed, healthPath)
 	}
 }
 
@@ -438,6 +488,7 @@ func (l *liveness) record(now, began time.Time, result probeResult, worked bool)
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 	if result == probeRefused && !l.probed {
+		l.open = true
 		return "", false, true
 	}
 	answered := result == probeAnswered
@@ -474,7 +525,8 @@ func (l *liveness) record(now, began time.Time, result probeResult, worked bool)
 	return reason, stopped && l.exits && !l.blind, false
 }
 
-// health answers /health from the probes once one that asks for work was answered.
+// health fails /health until a probe was answered and then answers from the
+// probes; where the probe is the server's own health answer, with that answer.
 func (l *liveness) health(next http.Handler) http.Handler {
 	limited := http.TimeoutHandler(next, l.asks, healthLate)
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -484,11 +536,13 @@ func (l *liveness) health(next http.Handler) http.Handler {
 			return
 		}
 		l.mutex.Lock()
-		probed, silent := l.probed && !l.own, l.silent
+		probed, own, open, silent := l.probed, l.own, l.open, l.silent
 		l.mutex.Unlock()
 		switch {
-		case !probed:
+		case probed && own, !probed && open:
 			limited.ServeHTTP(writer, request)
+		case !probed:
+			http.Error(writer, healthFirst, http.StatusServiceUnavailable)
 		case silent != "":
 			http.Error(writer, silent, http.StatusServiceUnavailable)
 		default:
