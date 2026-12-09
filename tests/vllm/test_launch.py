@@ -17,6 +17,7 @@ HOPPER = (9, 0)
 B200 = (10, 0)
 B300 = (10, 3)
 ALL_GPUS = [HOPPER, B200, B300]
+BLACKWELL = [B200, B300]
 HOPPER_BACKEND = ["--attention-backend", "FLASH_ATTN"]
 BLACKWELL_BACKEND = ["--attention-backend", "TRITON_FLASHINFER"]
 REALTIME_TABLE = json.loads(Path("/opt/tinfoil/models/voxtral-mini-4b-realtime/hardware.json").read_text())
@@ -25,7 +26,11 @@ DEEPSEEK_TABLE = json.loads(Path("/opt/tinfoil/models/deepseek-v4-1-flash/hardwa
 DEEPSEEK_ARGUMENTS = ["/tinfoil/mpk/x", "--served-model-name", "deepseek-v4-1-flash", "--tensor-parallel-size", "4"]
 GRAPHS_FLAG = "--compilation-config"
 DECODE_GRAPHS = '{"mode":0,"cudagraph_mode":"FULL_DECODE_ONLY","pass_config":{"fuse_allreduce_rms":false}}'
-B200_PREFILL_GRAPH_SIZES = [512, 1024, 2048, 4096, 8192]
+PREFILL_GRAPH_SIZES = [512, 1024, 2048, 4096, 8192]
+# The configuration hash of the default config with these graph settings: the directory of its kernel choices.
+DEFAULT_CONFIG_HASH = "87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3"
+# B200 ships its file under this hash. The test of the files waits for the one measured on B300.
+CHOICES_TO_MEASURE = "waits for the default config's kernel choices from B300"
 BATCH_FLAG = "--max-num-batched-tokens"
 
 
@@ -124,31 +129,39 @@ def deepseek_defaults(capability, arguments=DEEPSEEK_ARGUMENTS):
     return launch.serving_command(arguments, DEEPSEEK_TABLE, capability)[len(BASE_COMMAND) + len(arguments):]
 
 
-@pytest.mark.parametrize("capability", [HOPPER, B300])
-def test_deepseek_keeps_decode_graphs_only_off_b200(capability):
-    value, settings = graph_settings(capability)
-    recorded = {"cudagraph_decode_attn_metadata": True} if capability == B300 else {}
-    assert deepseek_defaults(capability) == [GRAPHS_FLAG, value]
-    assert json.loads(value) == {**json.loads(DECODE_GRAPHS), **recorded}
+def test_deepseek_keeps_decode_graphs_only_before_blackwell():
+    value, settings = graph_settings(HOPPER)
+    assert deepseek_defaults(HOPPER) == [GRAPHS_FLAG, value]
+    assert json.loads(value) == json.loads(DECODE_GRAPHS)
     assert settings.cudagraph_mode.name == "FULL_DECODE_ONLY"
     assert settings.prefill_cudagraph_capture_token_sizes is None
 
 
-def test_deepseek_captures_prefill_graphs_on_b200():
-    value, settings = graph_settings(B200)
+@pytest.mark.parametrize("capability", BLACKWELL)
+def test_deepseek_captures_prefill_graphs_on_blackwell(capability):
+    value, settings = graph_settings(capability)
     assert json.loads(value) == {
         **json.loads(DECODE_GRAPHS),
         "cudagraph_mode": "FULL_AND_PIECEWISE",
-        "prefill_cudagraph_capture_token_sizes": B200_PREFILL_GRAPH_SIZES,
+        "prefill_cudagraph_capture_token_sizes": PREFILL_GRAPH_SIZES,
         "cudagraph_decode_attn_metadata": True,
     }
     assert settings.cudagraph_mode.name == "FULL_AND_PIECEWISE"
-    assert settings.prefill_cudagraph_capture_token_sizes == B200_PREFILL_GRAPH_SIZES
+    assert settings.prefill_cudagraph_capture_token_sizes == PREFILL_GRAPH_SIZES
     assert settings.mode == 0 and settings.pass_config.fuse_allreduce_rms is False
 
 
-def test_no_step_on_b200_holds_more_tokens_than_its_largest_prefill_graph():
-    assert deepseek_defaults(B200)[:2] == [BATCH_FLAG, str(max(B200_PREFILL_GRAPH_SIZES))]
+@pytest.mark.parametrize("capability", BLACKWELL)
+def test_no_step_on_blackwell_holds_more_tokens_than_its_largest_prefill_graph(capability):
+    assert deepseek_defaults(capability)[:2] == [BATCH_FLAG, str(max(PREFILL_GRAPH_SIZES))]
+
+
+@pytest.mark.skip(reason=CHOICES_TO_MEASURE)
+@pytest.mark.parametrize("capability", BLACKWELL)
+def test_the_default_deepseek_config_has_kernel_choices_for_blackwell(capability):
+    architecture = {B200: "100a", B300: "103a"}[capability]
+    pattern = f"deepseek-v4-1-flash/{launch.CACHE_FILES}/{launch.KERNEL_CHOICES}/*/{architecture}/{DEFAULT_CONFIG_HASH}/*.json"
+    assert list(launch.MODELS_DIRECTORY.glob(pattern))
 
 
 @pytest.mark.parametrize("capability", ALL_GPUS)
