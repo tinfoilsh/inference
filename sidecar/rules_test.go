@@ -28,6 +28,8 @@ func postJSON(t *testing.T, route, path, body string, options policy.Options) (i
 
 func TestDecisionsAdmitsTheDocumentedShape(t *testing.T) {
 	admitted := map[string]string{
+		"read twice on":     `{"model":"decision","input":"x","questions":[{"type":"predicate","instructions":"y"}],"read_twice":true}`,
+		"read twice off":    `{"model":"decision","input":"x","questions":[{"type":"predicate","instructions":"y"}],"read_twice":false}`,
 		"text input":        `{"model":"decision-large","input":"Is this spam?","questions":[{"type":"predicate","instructions":"Is it spam?"}]}`,
 		"message input":     `{"model":"decision-small","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}],"questions":[{"type":"choice","instructions":"Pick","choices":[{"value":"a"},{"value":true}]}],"safety_identifier":"user-1"}`,
 		"with a cache salt": `{"model":"decision-medium","input":"x","questions":[{"type":"predicate","instructions":"y"}],"cache_salt":"k3VbGm0nQ2xYtR8uJ5sLwZ1aPq4dHf7eCi9oNb6vXyA"}`,
@@ -39,6 +41,9 @@ func TestDecisionsAdmitsTheDocumentedShape(t *testing.T) {
 		}
 	}
 	refused := map[string]string{
+		"read twice string":        `{"model":"decision","input":"x","questions":[],"read_twice":"true"}`,
+		"read twice number":        `{"model":"decision","input":"x","questions":[],"read_twice":1}`,
+		"read twice null":          `{"model":"decision","input":"x","questions":[],"read_twice":null}`,
 		"cache salt of other type": `{"model":"m","input":"x","questions":[],"cache_salt":7}`,
 		"joint reads":              `{"model":"m","input":"x","questions":[],"joint":true}`,
 		"request identifier":       `{"model":"m","input":"x","questions":[],"request_id":"chosen"}`,

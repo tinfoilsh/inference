@@ -49,7 +49,7 @@ var speechFlags = []string{deployConfigFlag, "omni", "stage-init-timeout", "init
 var deployConfigs = []string{"qwen3_tts.yaml", "voxtral_tts.yaml"}
 
 // modelOverrides are the model settings a config may override.
-var modelOverrides = []string{"is_matryoshka", "matryoshka_dimensions", "moe_router_batch_invariant"}
+var modelOverrides = []string{"is_matryoshka", "matryoshka_dimensions", "moe_router_batch_invariant", "head_dtype", "tinfoil_decision_strategy"}
 
 // refusedVariables make Python or the dynamic loader run code from elsewhere.
 var refusedVariables = []string{
@@ -142,7 +142,23 @@ func checkCommand(command []string) error {
 			if err := checkModelOverrides(arguments[index:]); err != nil {
 				return err
 			}
+		case "additional-config":
+			if err := checkAdditionalConfig(arguments[index:]); err != nil {
+				return err
+			}
 		}
+	}
+	return nil
+}
+
+// checkAdditionalConfig admits only the qualified built-in GDN kernel selector,
+// not arbitrary additional configuration or dotted paths into it.
+func checkAdditionalConfig(arguments []string) error {
+	flag, _, _ := strings.Cut(arguments[0], "=")
+	var settings map[string]string
+	if strings.Contains(flag, ".") || json.Unmarshal([]byte(flagValue(arguments)), &settings) != nil ||
+		len(settings) != 1 || settings["gdn_prefill_backend"] != "flashinfer" {
+		return fmt.Errorf("--additional-config may only set gdn_prefill_backend to flashinfer in a JSON object")
 	}
 	return nil
 }

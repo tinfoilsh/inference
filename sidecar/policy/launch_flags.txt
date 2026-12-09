@@ -1,3 +1,4 @@
+additional-config
 allowed-media-domains
 async-scheduling
 attention-backend
@@ -14,15 +15,19 @@ enable-force-include-usage
 enable-prefix-caching
 enable-prompt-tokens-details
 engram-config
+generation-config
 gpu-memory-utilization
 hf-overrides
 kv-cache-dtype
 kv-cache-memory-bytes
 kv-cache-metrics
 kv-offloading-size
+language-model-only
 limit-mm-per-prompt
 load-format
+logprobs-mode
 long-prefill-token-threshold
+mamba-ssm-cache-dtype
 max-model-len
 max-num-batched-tokens
 max-num-seqs

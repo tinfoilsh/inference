@@ -15,6 +15,7 @@ var decisionFields = map[string]func(value any) bool{
 	"input":             isTextOrList,
 	"model":             textWithin(speechMaxNameBytes),
 	"questions":         isList,
+	"read_twice":        isBoolean,
 	"safety_identifier": textWithin(speechMaxNameBytes),
 }
 
@@ -43,6 +44,10 @@ func (rule decisionRule) admit(request *http.Request) ([]byte, error) {
 	}
 	if err := inspectFields(document, decisionFields); err != nil {
 		return nil, err
+	}
+	// Omission selects the default; an explicit null is not a boolean.
+	if value, present := document["read_twice"]; present && value == nil {
+		return nil, refuse(ruleFieldValue, "field %q must be a boolean", "read_twice")
 	}
 	if rule.salter != nil {
 		return rule.salter.apply(request, body, document)

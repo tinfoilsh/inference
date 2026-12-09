@@ -1,5 +1,5 @@
 {
-  "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
+  "cvm-version": "0.15.6+gpu@sha256:7fa7abc415cfddbeb6b88a9f9746212fc97cb6d091bc492b00f2e996e5382c11",
   "cpus": 16,
   "memory": 131072,
   "gpus": 1,
@@ -8,53 +8,17 @@
   },
   "models": [
     {
-      "name": "decision-large",
-      "repo": "vllm-sr/d3@cf15549a78fc52598ddd1951f321c58372bbd64f",
-      "mpk": "c708c2a18c35a4034832cb64b387356685c9cffc4677dd5f82909c3a39e6bb78_52202151936_3993e9bf-ce7b-58e9-9538-779035c3c0ee"
-    },
-    {
-      "name": "decision-medium",
-      "repo": "vllm-sr/d3-flash@13dc1cc8ef23caefa765907e1d764751e5629f7d",
-      "mpk": "86e829b3945f3d5da9dfde2eb1496b4169a5d0b13fde5ca00a30059937a8e9bd_16815730688_f3569a03-7b82-5990-a32b-424eef71ee1f"
-    },
-    {
-      "name": "decision-small",
-      "repo": "vllm-sr/d3-mini@bd0090dd758d32ba59ef5c749910a8e87fc4391f",
-      "mpk": "568e1da29fff2c8c81a28317939e402f9cbf79f72a8bb5cd0e91c96fd3fc2669_9107267584_34cba5b0-3dad-5d46-9564-ac24a591a683"
+      "name": "decision",
+      "repo": "PelaAI/KnowLine-35B-A3B-Gen1.5@d6e72e51d61778f07abf866af90c860a54354422",
+      "mpk": "cb3d12a2744dbb5589ad06b9a8d80bb7724ff0abcedc371da963d8de3fc9e29d_71927062528_b5f58d3a-c4cb-5120-bf50-3457c793de98"
     }
   ],
   "containers": [
     {
-      "name": "router",
-      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:e07f893dbad6d57317ffa847ae1ea55141267064cb1e22d8245a6cc10ca0059e",
-      "user": "65534:65534",
-      "restart": "always",
-      "env": [
-        {
-          "SIDECAR_LISTEN": "8080"
-        },
-        {
-          "SIDECAR_ROUTED_PATHS": "/v1/decisions"
-        },
-        {
-          "SIDECAR_BACKENDS": "decision-large=http://decision-large:8103,decision-medium=http://decision-medium:8102,decision-small=http://decision-small:8101"
-        }
+      "name": "decision",
+      "models": [
+        "decision"
       ],
-      "networks": [
-        "models"
-      ],
-      "provenance": {
-        "github": {
-          "repository": "tinfoilsh/inference",
-          "repository_id": "1478504472",
-          "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.12",
-          "commit": "69696a82ab12e8abc1be759b5a5ff61b857299ee"
-        }
-      }
-    },
-    {
-      "name": "decision-large",
       "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:aaa49d6ed4b2e35f78df9d2d2264e58aa16b6a5d958c4bf3491919feed20b6d5",
       "runtime": "nvidia",
       "user": "65534:65534",
@@ -68,10 +32,10 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
-          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+          "HF_HUB_OFFLINE": "1"
         },
         {
-          "SIDECAR_START_LIMIT_MINUTES": "30"
+          "TRANSFORMERS_OFFLINE": "1"
         },
         {
           "SIDECAR_REQUEST_POLICY": "strict"
@@ -84,26 +48,44 @@
         }
       ],
       "command": [
-        "/tinfoil/mpk/mpk-c708c2a18c35a4034832cb64b387356685c9cffc4677dd5f82909c3a39e6bb78",
+        "/tinfoil/models/decision",
         "--served-model-name",
-        "decision-large",
+        "decision",
+        "--dtype",
+        "bfloat16",
+        "--hf-overrides",
+        "{\"head_dtype\":\"float32\",\"tinfoil_decision_strategy\":\"knowline\"}",
+        "--logprobs-mode",
+        "raw_logprobs",
+        "--generation-config",
+        "vllm",
         "--gpu-memory-utilization",
-        "0.55",
+        "0.85",
         "--kv-cache-memory-bytes",
-        "21474836480",
+        "25769803776",
+        "--mamba-ssm-cache-dtype",
+        "float32",
+        "--additional-config",
+        "{\"gdn_prefill_backend\":\"flashinfer\"}",
         "--max-model-len",
         "32768",
-        "--no-enable-prefix-caching",
+        "--max-num-batched-tokens",
+        "131072",
         "--max-num-seqs",
-        "8",
+        "256",
+        "--enable-prefix-caching",
+        "--enable-prompt-tokens-details",
+        "--language-model-only",
+        "--limit-mm-per-prompt",
+        "{\"image\":0,\"video\":0}",
         "--scheduling-policy",
         "priority",
         "--port",
-        "8103"
+        "8080"
       ],
       "tmpfs": {
-        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
-        "/tmp": "size=512m,mode=1777,exec"
+        "/home/model": "size=8g,mode=0700,exec,uid=65534,gid=65534",
+        "/tmp": "size=2g,mode=1777,exec"
       },
       "networks": [
         "models"
@@ -113,163 +95,11 @@
           "CMD",
           "curl",
           "-sf",
-          "http://localhost:8103/health"
+          "http://localhost:8080/health"
         ],
         "interval": "30s",
         "timeout": "5s",
         "start_period": "15m"
-      },
-      "provenance": {
-        "github": {
-          "repository": "tinfoilsh/inference",
-          "repository_id": "1478504472",
-          "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.12",
-          "commit": "69696a82ab12e8abc1be759b5a5ff61b857299ee"
-        }
-      }
-    },
-    {
-      "name": "decision-medium",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:aaa49d6ed4b2e35f78df9d2d2264e58aa16b6a5d958c4bf3491919feed20b6d5",
-      "runtime": "nvidia",
-      "user": "65534:65534",
-      "gpus": "all",
-      "restart": "always",
-      "env": [
-        {
-          "HOME": "/home/model"
-        },
-        {
-          "FLASHINFER_NO_DOWNLOAD": "1"
-        },
-        {
-          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
-        },
-        {
-          "SIDECAR_START_LIMIT_MINUTES": "30"
-        },
-        {
-          "SIDECAR_REQUEST_POLICY": "strict"
-        },
-        {
-          "SIDECAR_REQUEST_ROUTES": "decisions"
-        },
-        {
-          "VLLM_CONFIDENTIAL_COMPUTE": "1"
-        }
-      ],
-      "command": [
-        "/tinfoil/mpk/mpk-86e829b3945f3d5da9dfde2eb1496b4169a5d0b13fde5ca00a30059937a8e9bd",
-        "--served-model-name",
-        "decision-medium",
-        "--gpu-memory-utilization",
-        "0.20",
-        "--kv-cache-memory-bytes",
-        "8589934592",
-        "--max-model-len",
-        "32768",
-        "--no-enable-prefix-caching",
-        "--max-num-seqs",
-        "30",
-        "--scheduling-policy",
-        "priority",
-        "--port",
-        "8102"
-      ],
-      "tmpfs": {
-        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
-        "/tmp": "size=512m,mode=1777,exec"
-      },
-      "networks": [
-        "models"
-      ],
-      "healthcheck": {
-        "test": [
-          "CMD",
-          "curl",
-          "-sf",
-          "http://localhost:8102/health"
-        ],
-        "interval": "30s",
-        "timeout": "5s",
-        "start_period": "10m"
-      },
-      "provenance": {
-        "github": {
-          "repository": "tinfoilsh/inference",
-          "repository_id": "1478504472",
-          "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.12",
-          "commit": "69696a82ab12e8abc1be759b5a5ff61b857299ee"
-        }
-      }
-    },
-    {
-      "name": "decision-small",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:aaa49d6ed4b2e35f78df9d2d2264e58aa16b6a5d958c4bf3491919feed20b6d5",
-      "runtime": "nvidia",
-      "user": "65534:65534",
-      "gpus": "all",
-      "restart": "always",
-      "env": [
-        {
-          "HOME": "/home/model"
-        },
-        {
-          "FLASHINFER_NO_DOWNLOAD": "1"
-        },
-        {
-          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
-        },
-        {
-          "SIDECAR_START_LIMIT_MINUTES": "30"
-        },
-        {
-          "SIDECAR_REQUEST_POLICY": "strict"
-        },
-        {
-          "SIDECAR_REQUEST_ROUTES": "decisions"
-        },
-        {
-          "VLLM_CONFIDENTIAL_COMPUTE": "1"
-        }
-      ],
-      "command": [
-        "/tinfoil/mpk/mpk-568e1da29fff2c8c81a28317939e402f9cbf79f72a8bb5cd0e91c96fd3fc2669",
-        "--served-model-name",
-        "decision-small",
-        "--gpu-memory-utilization",
-        "0.10",
-        "--kv-cache-memory-bytes",
-        "4294967296",
-        "--max-model-len",
-        "32768",
-        "--no-enable-prefix-caching",
-        "--max-num-seqs",
-        "50",
-        "--scheduling-policy",
-        "priority",
-        "--port",
-        "8101"
-      ],
-      "tmpfs": {
-        "/home/model": "size=2g,mode=0700,exec,uid=65534,gid=65534",
-        "/tmp": "size=512m,mode=1777,exec"
-      },
-      "networks": [
-        "models"
-      ],
-      "healthcheck": {
-        "test": [
-          "CMD",
-          "curl",
-          "-sf",
-          "http://localhost:8101/health"
-        ],
-        "interval": "30s",
-        "timeout": "5s",
-        "start_period": "10m"
       },
       "provenance": {
         "github": {

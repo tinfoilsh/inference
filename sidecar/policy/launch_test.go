@@ -46,12 +46,36 @@ func TestLaunchAdmitsATextToSpeechCommand(t *testing.T) {
 	}
 }
 
+func TestLaunchAdmitsOnlyQualifiedGDNAdditionalConfig(t *testing.T) {
+	for _, command := range [][]string{
+		serve("--additional-config", `{"gdn_prefill_backend":"flashinfer"}`),
+		serve(`--additional-config={"gdn_prefill_backend":"flashinfer"}`),
+	} {
+		if err := CheckLaunch(command, baseEnvironment); err != nil {
+			t.Errorf("%q refused: %v", strings.Join(command, " "), err)
+		}
+	}
+	for _, command := range [][]string{
+		serve("--additional-config", `{}`),
+		serve("--additional-config", `null`),
+		serve("--additional-config", `{"gdn_prefill_backend":null}`),
+		serve("--additional-config", `{"gdn_prefill_backend":"triton"}`),
+		serve("--additional-config", `{"gdn_prefill_backend":"flashinfer","other":"value"}`),
+		serve("--additional-config.gdn_prefill_backend", "flashinfer"),
+	} {
+		if err := CheckLaunch(command, baseEnvironment); err == nil {
+			t.Errorf("%q was not refused", strings.Join(command, " "))
+		}
+	}
+}
+
 func TestLaunchAdmitsAllowedModelOverrides(t *testing.T) {
 	for _, command := range [][]string{
 		serve("--hf-overrides", `{"is_matryoshka":true}`),
 		serve(`--hf_overrides={"matryoshka_dimensions":[256,768]}`),
 		serve("--hf-overrides.is_matryoshka", "true"),
 		serve("--hf-overrides", `{"moe_router_batch_invariant":true}`),
+		serve("--hf-overrides", `{"head_dtype":"float32","tinfoil_decision_strategy":"knowline"}`),
 	} {
 		if err := CheckLaunch(command, baseEnvironment); err != nil {
 			t.Errorf("%q refused: %v", strings.Join(command, " "), err)
