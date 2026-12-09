@@ -188,6 +188,35 @@ func TestChatAcceptsOnlyTheMediaItsPolicyLists(t *testing.T) {
 	}
 }
 
+func TestChatBoundsTheMediaOfARequest(t *testing.T) {
+	turns := func(images int) string {
+		messages := make([]string, images)
+		for i := range messages {
+			messages[i] = `{"role":"user","content":[` + inlineImage + `]}`
+		}
+		return `{"model":"gpt-oss-120b","messages":[` + strings.Join(messages, ",") + `]}`
+	}
+	one := make([]string, maxFeatureItems+1)
+	for i := range one {
+		one[i] = inlineImage
+	}
+	cases := []struct {
+		name   string
+		body   string
+		status int
+	}{
+		{"as many as the gate takes, in one message", chatBody("", one[1:]...), http.StatusOK},
+		{"one more, in one message", chatBody("", one...), http.StatusBadRequest},
+		{"as many as the gate takes, one a turn", turns(maxFeatureItems), http.StatusOK},
+		{"one more, one a turn", turns(maxFeatureItems + 1), http.StatusBadRequest},
+	}
+	for _, test := range cases {
+		if status, _ := postJSON(t, policy.RouteChat, "/v1/chat/completions", test.body, defaultTestOptions); status != test.status {
+			t.Errorf("%s: status %d, want %d", test.name, status, test.status)
+		}
+	}
+}
+
 func TestStrictPolicyDropsServerHeaders(t *testing.T) {
 	var seen http.Header
 	backend := http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) { seen = request.Header.Clone() })
