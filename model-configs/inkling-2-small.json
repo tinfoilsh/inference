@@ -97,6 +97,8 @@
         "64",
         "--max-num-batched-tokens",
         "8192",
+        "--prefill-schedule-interval",
+        "4",
         "--no-enable-flashinfer-autotune",
         "--port",
         "8001"
