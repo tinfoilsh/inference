@@ -1,0 +1,90 @@
+{
+  "key": "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1280, 2880), (1280, 128), (1280, 4), (1280, 4), (1280, 3072), (0,), (0,), (0,)), ('Module', 4, 128, 128, 0, 1052672, 17826828, 0, 3072, 3072, 2944, 3, True, 0, False, False, 0))",
+  "key_fields": {
+    "__tuple__": [
+      "flashinfer::trtllm_fp4_block_scale_moe",
+      "MoERunner",
+      {
+        "__tuple__": [
+          {
+            "__tuple__": [
+              1280,
+              2880
+            ]
+          },
+          {
+            "__tuple__": [
+              1280,
+              128
+            ]
+          },
+          {
+            "__tuple__": [
+              1280,
+              4
+            ]
+          },
+          {
+            "__tuple__": [
+              1280,
+              4
+            ]
+          },
+          {
+            "__tuple__": [
+              1280,
+              3072
+            ]
+          },
+          {
+            "__tuple__": [
+              0
+            ]
+          },
+          {
+            "__tuple__": [
+              0
+            ]
+          },
+          {
+            "__tuple__": [
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "__tuple__": [
+          "Module",
+          4,
+          128,
+          128,
+          0,
+          1052672,
+          17826828,
+          0,
+          3072,
+          3072,
+          2944,
+          3,
+          true,
+          0,
+          false,
+          false,
+          0
+        ]
+      }
+    ]
+  },
+  "profiling_policy": [
+    "cuda_graph_profile_replays",
+    1,
+    "l2_cache_policy",
+    "cold"
+  ],
+  "runner": "MoERunner",
+  "tactic": [
+    64,
+    54
+  ]
+}

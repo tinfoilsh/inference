@@ -14,6 +14,8 @@ CACHE_FILES = "vllm-cache"
 IMAGE_CACHE_FILES = Path("/opt/tinfoil") / CACHE_FILES
 KERNEL_CHOICES = "flashinfer_autotune_cache"
 REQUIRE_KERNEL_CHOICES = "VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE"
+MANAGED_CHOICES = "flashinfer_autotune_v2"
+MANAGED_CHOICES_ROOT = "VLLM_FLASHINFER_AUTOTUNE_CACHE_DIR"
 RANK = "{rank}"
 RANKS_FLAG = "--tensor-parallel-size"
 SERVED_NAME_FLAG = "--served-model-name"
@@ -149,6 +151,9 @@ def main():
         if (directory / CACHE_FILES / KERNEL_CHOICES).is_dir():
             # A start that finds no kernel choices for its configuration fails, unless the config says otherwise.
             os.environ.setdefault(REQUIRE_KERNEL_CHOICES, "1")
+        if (directory / CACHE_FILES / MANAGED_CHOICES).is_dir():
+            # The store FlashInfer keeps by itself is read where it was just copied.
+            os.environ.setdefault(MANAGED_CHOICES_ROOT, str(cache_root(os.environ) / MANAGED_CHOICES))
     if IMAGE_CACHE_FILES.is_dir():
         copy_cache(IMAGE_CACHE_FILES)
     path = table_path(arguments)
