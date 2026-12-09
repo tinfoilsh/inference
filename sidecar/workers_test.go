@@ -350,6 +350,22 @@ func TestWhatARequestAsksForIsWhatThePolicyForwarded(t *testing.T) {
 	}
 }
 
+func TestDecisionsPreserveTheTrustedRouterCacheNamespace(t *testing.T) {
+	// The public router strips client-selected salts and supplies the caller's
+	// namespace. Start at that post-router boundary, just like other models.
+	rules := newRequestPolicy([]string{policy.RouteDecisions}, modelServer{}, policy.Options{})
+	enforce := func(next http.Handler) http.Handler { return withRequestPolicy(next, rules) }
+	for _, namespace := range []string{"trusted-router-space-a", "trusted-router-space-a", "trusted-router-space-b"} {
+		body := `{"model":"decision","input":"same state","questions":[{"type":"predicate","instructions":"true?"}],"cache_salt":"` + namespace + `"}`
+		request := httptest.NewRequest(http.MethodPost, policy.DecisionsPath, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		registered, forwarded := asked(t, enforce, request)
+		if registered.cacheSalt != namespace || decode([]byte(forwarded))[cacheSaltField] != namespace {
+			t.Fatalf("trusted namespace changed before the gate: %+v, %q", registered, forwarded)
+		}
+	}
+}
+
 func TestARequestWaitsForAWorkerOnlySoLong(t *testing.T) {
 	workers := newRequestWorkers(nil)
 	workers.slots = make(chan struct{}, 1)

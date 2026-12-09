@@ -8,8 +8,9 @@ request workers, label-read engine path, typed answer adapter and handoff.
 
 read_twice is a strict optional boolean, default false. True uses the
 pinned author's <=3000 original rendered-token recipe, not a forced
-long-context mode. Every HTTP request has its own layout and salted cache;
-only the request's questions reuse its completed shared-prefix prefill.
+long-context mode. Every HTTP request has its own immutable layout. Keep
+the existing trusted caller-scoped cache namespace and allow cross-request
+reuse of identical prefixes within it; do not override the hand-off gate.
 Hidden prefix warmups and generated label tokens are not public output.
 
 The pure renderer is MIT, retaining the release's prompt text and token
@@ -47,15 +48,13 @@ index 0000000..ecc212e
 +SOFTWARE.
 diff --git a/vllm/entrypoints/openai/decisions/knowline.py b/vllm/entrypoints/openai/decisions/knowline.py
 new file mode 100644
-index 0000000..ef212db
+index 0000000..dbddf4c
 --- /dev/null
 +++ b/vllm/entrypoints/openai/decisions/knowline.py
 @@ -0,0 +1,114 @@
 +# SPDX-License-Identifier: Apache-2.0
 +# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 +"""KnowLine's trained label renderer over the existing confined generate path."""
-+import hashlib
-+import secrets
 +from collections.abc import Mapping, Sequence
 +from typing import Any
 +
@@ -94,7 +93,7 @@ index 0000000..ef212db
 +
 +
 +class KnowLineStrategy(ReadStrategy):
-+    """Same BF16 model/FP32 projection, immutable per-request layout, private cache."""
++    """BF16/FP32 serving, immutable layouts, existing caller-scoped prefix cache."""
 +    modalities = frozenset()
 +
 +    def __init__(self, context: ReadContext):
@@ -139,8 +138,10 @@ index 0000000..ef212db
 +               for question in questions]
 +        if any(len(prompt) + 1 > self.max_model_len for prompt in ids):
 +            raise StructuredDecisionError("The rendered question exceeds the model context limit")
-+        # Retain caller separation AND a fresh private identity per HTTP request.
-+        salt = hashlib.sha256((cache_salt or "").encode() + b"\0" + secrets.token_bytes(32)).hexdigest()
++        # Preserve the trusted router/sidecar namespace, as other strategies do.
++        # The hand-off gate binds this value; a worker must not mint its own.
++        # Identical prefixes may be reused across requests in the same namespace.
++        salt = cache_salt
 +        if len(questions) > 1:
 +            warm_ids = self.tokenizer.encode(rendered["prefix"], add_special_tokens=False)
 +            if not warm_ids or any(prompt[:len(warm_ids)] != warm_ids for prompt in ids):
