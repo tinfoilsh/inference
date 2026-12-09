@@ -41,7 +41,7 @@ def test_shipped_kernel_choices_were_measured_with_the_installed_packages():
 
 
 # The choices a start of each model asks for, counted when its store was measured.
-MANAGED_ENTRIES = {"gpt-oss-120b": 22}
+MANAGED_ENTRIES = {"gpt-oss-120b": 22, "gpt-oss-safeguard-120b": 22}
 
 
 def managed_stores():
