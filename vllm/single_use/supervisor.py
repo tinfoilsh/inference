@@ -44,6 +44,9 @@ MEMORY_WATCH_SECONDS = 0.1
 PACK_VARIABLE = "SINGLE_USE_HUGE_PAGES"
 HUGE_PAGES_VARIABLE = "SIDECAR_WORKERS_HUGE_PAGES"
 PACK_SECONDS = 5.0
+# With this set to "1", a worker is refused every system call that no rule of its filter decides and
+# confine.CANDIDATE_SYSCALLS does not list.
+SECCOMP_REFUSE_VARIABLE = "SINGLE_USE_SECCOMP_REFUSE_UNLISTED"
 LISTEN_BACKLOG = 1024
 MAX_FAILED_STARTS = 16
 # A forker that stops is replaced, unless this many stop within this many seconds.
@@ -676,7 +679,7 @@ def work(listener: socket.socket, notify: int, serve, options, forker: int, sign
     await_greeting(gate)
     confine.close_other_descriptors({0, 1, 2, listener.fileno(), notify, gate.fileno(), sign})
     confine.limit(options.worker_memory_mb << 20, WORKER_PROCESSOR_SECONDS, WORKER_OPEN_FILES)
-    confine.confine(options.readable)
+    confine.confine(options.readable, options.refuse_unlisted)
     # Created after confinement on purpose: the loop then finds io_uring
     # refused and does not depend on it.
     loop = options.new_event_loop()
@@ -759,6 +762,30 @@ def make_serve(configuration, core):
     return serve
 
 
+def running_on() -> str:
+    """What this supervisor runs on, named as confine.CANDIDATES_TRACED_ON names it."""
+    import vllm
+
+    return f"vLLM {vllm.__version__.partition('+')[0]}, Python {sys.version_info.major}.{sys.version_info.minor}"
+
+
+def refuses_unlisted() -> bool:
+    """Whether workers are refused the system calls outside the candidate list.
+
+    Asked for on anything but what that list was traced on, the supervisor gives up.
+    """
+    if os.environ.get(SECCOMP_REFUSE_VARIABLE) != "1":
+        return False
+    if (here := running_on()) != confine.CANDIDATES_TRACED_ON:
+        log(
+            f"{SECCOMP_REFUSE_VARIABLE}=1, but the candidate list was traced on {confine.CANDIDATES_TRACED_ON} and "
+            f"this is {here}: trace these workers first; giving up"
+        )
+        sys.exit(1)
+    log(f"{SECCOMP_REFUSE_VARIABLE}=1: workers are refused the system calls outside the candidate list")
+    return True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--idle-workers", type=int, default=16, help="workers kept forked and waiting")
@@ -784,6 +811,7 @@ def main() -> None:
     if lacking := confine.lacking():
         log("this kernel cannot confine a request worker; it lacks " + "; ".join(lacking))
         sys.exit(1)
+    options.refuse_unlisted = refuses_unlisted()
 
     started = time.monotonic()
     application, engine, core = build_server(serve_arguments)

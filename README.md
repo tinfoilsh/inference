@@ -54,6 +54,7 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 | `SIDECAR_MAX_WORKERS` | 4 × `--max-num-seqs`, 64 to 1024 | Workers alive at once. |
 | `SIDECAR_WORKERS_MEMORY_MB` | half of the free memory | Memory all workers may hold together. |
 | `SIDECAR_WORKERS_HUGE_PAGES`, `SINGLE_USE_HUGE_PAGES` | `0` | Turn off huge pages for workers. |
+| `SINGLE_USE_SECCOMP_REFUSE_UNLISTED` | `1` | Refuse workers every system call that no rule of their filter decides and its candidate list does not name. With it set, request workers start only on the vLLM release and Python whose workers were traced against that list. |
 | `SIDECAR_LIVENESS_EXIT` | `0` | Do not end a model server that stopped answering. |
 | `SIDECAR_START_LIMIT_MINUTES` | minutes | End a model server that has not answered its own health check after that long, so that the container starts again. Unset: no limit. With `SIDECAR_LIVENESS_EXIT=0` it is only logged. |
 | `SIDECAR_END_PAUSE_SECONDS` | seconds | After a model server ended on its own, wait for its processes to be gone (one minute at most) and then that long, 600 at most, before the container ends, so that the next model server does not start while the GPUs are still being released. Unset: no pause. |

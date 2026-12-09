@@ -174,6 +174,37 @@ ALLOWED_IOCTL_REQUESTS = {
     "FIONCLEX": 0x5450,
     "FIOCLEX": 0x5451,
 }
+# The one prctl a worker was seen to make: the name Python 3.14 gives each thread it starts. It counts as a
+# candidate; prctl's other options do not.
+SYS_PRCTL, PR_SET_NAME = 157, 15
+# x86-64 system calls that a filter told to refuse the unlisted ones lets through whatever their arguments.
+# Every other call that no rule decides is then refused.
+CANDIDATE_SYSCALLS = {
+    # held descriptors
+    "read": 0, "write": 1, "close": 3, "readv": 19, "writev": 20, "dup": 32, "accept": 43, "recvfrom": 45,
+    "sendmsg": 46, "recvmsg": 47, "shutdown": 48, "getsockname": 51, "getpeername": 52, "setsockopt": 54,
+    "getsockopt": 55, "accept4": 288, "dup3": 292,
+    # event loop
+    "poll": 7, "select": 23, "epoll_wait": 232, "epoll_ctl": 233, "pselect6": 270, "ppoll": 271, "epoll_pwait": 281,
+    "eventfd2": 290, "epoll_create1": 291, "pipe2": 293,
+    # memory
+    "mmap": 9, "mprotect": 10, "munmap": 11, "brk": 12, "mremap": 25, "madvise": 28,
+    # threads
+    "rt_sigaction": 13, "rt_sigprocmask": 14, "rt_sigreturn": 15, "sched_yield": 24, "exit": 60, "sigaltstack": 131,
+    "gettid": 186, "futex": 202, "sched_getaffinity": 204, "set_tid_address": 218, "restart_syscall": 219,
+    "exit_group": 231, "set_robust_list": 273, "rseq": 334,
+    # files, to read
+    "open": 2, "stat": 4, "fstat": 5, "lstat": 6, "lseek": 8, "pread64": 17, "access": 21, "getcwd": 79,
+    "readlink": 89, "getdents64": 217, "openat": 257, "newfstatat": 262, "readlinkat": 267, "faccessat": 269,
+    "statx": 332, "faccessat2": 439,
+    # time and identity
+    "nanosleep": 35, "getpid": 39, "uname": 63, "gettimeofday": 96, "getrlimit": 97, "getrusage": 98, "sysinfo": 99,
+    "getuid": 102, "getgid": 104, "geteuid": 107, "getegid": 108, "getppid": 110, "time": 201, "clock_gettime": 228,
+    "clock_getres": 229, "clock_nanosleep": 230, "getrandom": 318,
+}  # fmt: skip
+# The vLLM release and the Python of the workers whose system calls were traced against this list. Workers
+# on another may make other calls, so the supervisor has unlisted calls refused on this one only.
+CANDIDATES_TRACED_ON = "vLLM 0.34.0, Python 3.12"
 SOCKET_TYPE_MASK = 0xF
 SOCK_STREAM = 1
 # The field of /proc/<pid>/statm that counts data and stack pages.
@@ -181,6 +212,7 @@ STATM_DATA_FIELD = 5
 
 _BPF_LOAD_WORD, _BPF_JUMP_EQUAL, _BPF_JUMP_AT_LEAST, _BPF_JUMP_IF_SET, _BPF_RETURN = 0x20, 0x15, 0x35, 0x45, 0x06
 _BPF_AND = 0x54
+_BPF_JUMP = 0x05
 _SECCOMP_ARCHITECTURE, _SECCOMP_NUMBER, _SECCOMP_FIRST_ARGUMENT, _SECCOMP_SECOND_ARGUMENT = 4, 0, 16, 24
 # The two halves of the fifth argument, which is a pointer.
 _SECCOMP_FIFTH_ARGUMENT = (48, 52)
@@ -255,7 +287,7 @@ def _apply_landlock(readable: tuple[str, ...]) -> int:
     return abi
 
 
-def _filter_program(own_pid: int) -> list[tuple]:
+def _filter_program(own_pid: int, refuse: bool = False) -> list[tuple]:
     """The filter as (code, value, label if true, label if false) steps. A missing label means the next step."""
     program: list[tuple] = [
         (_BPF_LOAD_WORD, _SECCOMP_ARCHITECTURE, None, None),
@@ -284,7 +316,7 @@ def _filter_program(own_pid: int) -> list[tuple]:
     for number in sorted(DENIED_SYSCALLS.values()):
         program.append((_BPF_JUMP_EQUAL, number, "refuse", None))
     program += [
-        (_BPF_RETURN, SECCOMP_RET_ALLOW, None, None),
+        (_BPF_JUMP, None, "unlisted", None) if refuse else (_BPF_RETURN, SECCOMP_RET_ALLOW, None, None),
         ("label", "fcntl"),
         (_BPF_LOAD_WORD, _SECCOMP_SECOND_ARGUMENT, None, None),
         *((_BPF_JUMP_EQUAL, command, "refuse", None) for command in sorted(DENIED_FCNTL_COMMANDS.values())),
@@ -318,6 +350,19 @@ def _filter_program(own_pid: int) -> list[tuple]:
         ("label", "not_implemented"),
         (_BPF_RETURN, SECCOMP_RET_ERRNO | errno.ENOSYS, None, None),
     ]
+    if refuse:
+        program.append(("label", "unlisted"))
+        for number in sorted(CANDIDATE_SYSCALLS.values()):
+            program.append((_BPF_JUMP_EQUAL, number, "candidate", None))
+        program += [
+            (_BPF_JUMP_EQUAL, SYS_PRCTL, None, "refuse_unlisted"),
+            (_BPF_LOAD_WORD, _SECCOMP_FIRST_ARGUMENT, None, None),
+            (_BPF_JUMP_EQUAL, PR_SET_NAME, "candidate", None),
+            ("label", "refuse_unlisted"),
+            (_BPF_RETURN, SECCOMP_RET_ERRNO | errno.EPERM, None, None),
+            ("label", "candidate"),
+            (_BPF_RETURN, SECCOMP_RET_ALLOW, None, None),
+        ]
     return program
 
 
@@ -335,15 +380,17 @@ def _assemble(program: list[tuple]) -> bytes:
         code, value, if_true, if_false = step
         offset_true = labels[if_true] - position - 1 if if_true else 0
         offset_false = labels[if_false] - position - 1 if if_false else 0
+        if code == _BPF_JUMP:  # unconditional: the distance is its value
+            value, offset_true = offset_true, 0
         encoded.append(struct.pack("HBBI", code, offset_true, offset_false, value))
         position += 1
     return b"".join(encoded)
 
 
-def _apply_seccomp() -> None:
+def _apply_seccomp(refuse: bool = False) -> None:
     if platform.machine() != "x86_64":
         raise ConfinementError("the system call filter is written for x86-64")
-    encoded = _assemble(_filter_program(os.getpid()))
+    encoded = _assemble(_filter_program(os.getpid(), refuse))
     instructions = ctypes.create_string_buffer(encoded)
     # struct sock_fprog { unsigned short len; struct sock_filter *filter; }
     filter_program = ctypes.create_string_buffer(
@@ -423,10 +470,13 @@ def lacking(readable: tuple[str, ...] = ()) -> list[str]:
     return missing
 
 
-def confine(readable: tuple[str, ...] = ()) -> int:
-    """Confine the calling process for good and return the Landlock ABI used. `readable` adds readable paths."""
+def confine(readable: tuple[str, ...] = (), refuse: bool = False) -> int:
+    """Confine the calling process for good and return the Landlock ABI used. `readable` adds readable paths.
+
+    With `refuse`, the system calls that no rule decides and CANDIDATE_SYSCALLS does not list are refused.
+    """
     _check(_libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "prctl(PR_SET_NO_NEW_PRIVS)")
     _refuse_new_code()
     abi = _apply_landlock(readable)
-    _apply_seccomp()
+    _apply_seccomp(refuse)
     return abi
