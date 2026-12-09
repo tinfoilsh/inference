@@ -171,6 +171,7 @@ type requestPolicy struct {
 	// diarization serves diarization WebSocket sessions when the policy admits them.
 	diarization http.Handler
 	refusals    *refusalCounters
+	media       *mediaCounters
 }
 
 // modelServer is the server a policy stands in front of.
@@ -225,6 +226,9 @@ func newRequestPolicy(routes []string, server modelServer, options policy.Option
 		countOnly: options.CountOnly,
 		admit:     map[string]admitter{},
 		refusals:  newRefusalCounters(),
+	}
+	if slices.Contains(routes, policy.RouteChat) {
+		selected.media = newMediaCounters(options.Media)
 	}
 	for _, route := range routes {
 		if route == policy.RouteRealtime {
@@ -291,12 +295,18 @@ func withRequestPolicy(next http.Handler, policy requestPolicy) http.Handler {
 			policy.diarization.ServeHTTP(writer, request)
 			return
 		}
+		tally := &mediaTally{}
+		request = request.WithContext(withMediaTally(request.Context(), tally))
 		if policy.countOnly {
-			policy.observe(request)
+			if policy.observe(request) {
+				policy.media.add(tally)
+			}
 		} else if err := policy.enforce(request); err != nil {
 			policy.refusals.add(err)
 			writeRefusal(writer, err)
 			return
+		} else {
+			policy.media.add(tally)
 		}
 		if request.Method == http.MethodGet && request.URL.Path == metricsPath {
 			policy.serveMetrics(next, writer, request)
@@ -326,15 +336,18 @@ func (p requestPolicy) enforce(request *http.Request) error {
 	return nil
 }
 
-// observe counts request if the policy would refuse it and leaves it unchanged.
-func (p requestPolicy) observe(request *http.Request) {
+// observe counts request if the policy would refuse it and leaves it
+// unchanged. It reports whether the policy would admit it.
+func (p requestPolicy) observe(request *http.Request) bool {
 	var read bytes.Buffer
 	copied := request.Clone(request.Context())
 	copied.Body = io.NopCloser(io.TeeReader(request.Body, &read))
-	if _, err := p.admitRequest(copied); err != nil {
+	_, err := p.admitRequest(copied)
+	if err != nil {
 		p.refusals.add(err)
 	}
 	request.Body = &requestBody{Reader: io.MultiReader(&read, request.Body), Closer: request.Body}
+	return err == nil
 }
 
 // admitRequest returns the body to forward for a POST, and nil for a read.
@@ -411,7 +424,12 @@ func (rule chatRule) admit(request *http.Request) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	rewritten, unlisted, err := rule.inspect(body, document)
+	// A tokenize request reaches no model, so its media is not counted.
+	var tally *mediaTally
+	if request.URL.Path != tokenizePath {
+		tally = mediaTallyOf(request.Context())
+	}
+	rewritten, unlisted, err := rule.inspect(body, document, tally)
 	if err != nil {
 		return nil, err
 	}
@@ -479,7 +497,7 @@ func decodeObject(body []byte) (map[string]any, error) {
 // returns the members to write anew and the members to leave out, so that an
 // argument the rules do not list never reaches the model server, and takes
 // them out of document, so that the rules that follow read what is forwarded.
-func (rule chatRule) inspect(body []byte, document map[string]any) (set map[string]string, drop []string, err error) {
+func (rule chatRule) inspect(body []byte, document map[string]any, tally *mediaTally) (set map[string]string, drop []string, err error) {
 	for _, field := range refusedFields {
 		if _, present := document[field]; present {
 			return nil, nil, refuse(ruleTrustedField+"."+field, "field %q is not accepted", field)
@@ -533,7 +551,7 @@ func (rule chatRule) inspect(body []byte, document map[string]any) (set map[stri
 		}
 	}
 	for _, list := range []string{"messages", "input"} {
-		if err := rule.inspectMessages(document[list]); err != nil {
+		if err := rule.inspectMessages(document[list], tally); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -785,7 +803,7 @@ func rejectDuplicateKeys(body []byte) error {
 	}
 }
 
-func (rule chatRule) inspectMessages(value any) error {
+func (rule chatRule) inspectMessages(value any, tally *mediaTally) error {
 	messages, ok := value.([]any)
 	if !ok {
 		return nil
@@ -808,7 +826,7 @@ func (rule chatRule) inspectMessages(value any) error {
 			if !ok {
 				return refuse(rulePartShape, "message content parts must be objects or text")
 			}
-			if err := rule.inspectContentPart(part); err != nil {
+			if err := rule.inspectContentPart(part, tally); err != nil {
 				return err
 			}
 			if carriesMedia(part) {
@@ -837,7 +855,7 @@ func carriesMedia(part map[string]any) bool {
 	})
 }
 
-func (rule chatRule) inspectContentPart(part map[string]any) error {
+func (rule chatRule) inspectContentPart(part map[string]any, tally *mediaTally) error {
 	kind, _ := part["type"].(string)
 	// The engine reads a part that is one media field and nothing else as that media.
 	if _, typed := part["type"]; !typed && len(part) == 1 {
@@ -872,7 +890,35 @@ func (rule chatRule) inspectContentPart(part map[string]any) error {
 	if kind == inputAudioPart && !isInputAudio(part[inputAudioPart]) {
 		return refuse(ruleInlineAudio, "%s must hold base64 data and a format name", inputAudioPart)
 	}
+	if media, ok := partKinds[kind]; ok {
+		if size, present := partSize(part, kind); present {
+			tally.add(media, size)
+		}
+	}
 	return nil
+}
+
+// partSize returns the decoded size of the payload a media part of the given
+// type carries, and whether it carries one.
+func partSize(part map[string]any, kind string) (int64, bool) {
+	if kind == inputAudioPart {
+		audio, _ := part[inputAudioPart].(map[string]any)
+		data, ok := audio[audioDataField].(string)
+		return base64Size(data), ok
+	}
+	field := kind
+	if kind == "input_image" {
+		field = "image_url"
+	}
+	reference := part[field]
+	if object, ok := reference.(map[string]any); ok {
+		reference = object["url"]
+	}
+	location, ok := reference.(string)
+	if !ok {
+		return 0, false
+	}
+	return inlineSize(location), true
 }
 
 // isInputAudio accepts an object of base64 data and a format name.
