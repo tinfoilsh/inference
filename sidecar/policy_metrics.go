@@ -1,7 +1,7 @@
 package main
 
 // Request policy metrics: refusals by rule, or what count mode would refuse,
-// appended to the metrics page.
+// and the media of admitted requests, appended to the metrics page.
 
 import (
 	"bytes"
@@ -87,6 +87,7 @@ func (p requestPolicy) serveMetrics(next http.Handler, writer http.ResponseWrite
 			page.body.WriteByte('\n')
 		}
 		p.refusals.write(&page.body, !p.countOnly)
+		p.media.write(&page.body)
 	}
 	for name, values := range page.header {
 		writer.Header()[name] = values

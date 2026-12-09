@@ -28,7 +28,7 @@ func inspectBodyWith(options policy.Options, body []byte) error {
 	if err != nil {
 		return err
 	}
-	_, _, err = newChatRule(options).inspect(body, document)
+	_, _, err = newChatRule(options).inspect(body, document, nil)
 	return err
 }
 
