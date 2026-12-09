@@ -44,6 +44,9 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
           "NUMBA_CACHE_DIR": "/home/model/numba-cache"
         },
         {
