@@ -49,6 +49,9 @@
           "VLLM_GRAMMAR_REPETITION_DETECTION": "1"
         },
         {
+          "SIDECAR_START_LIMIT_MINUTES": "30"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
@@ -59,6 +62,9 @@
         },
         {
           "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
         },
         {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
@@ -107,6 +113,8 @@
         "--enable-prefix-caching",
         "--enable-chunked-prefill",
         "--async-scheduling",
+        "--load-format",
+        "fastsafetensors",
         "--port",
         "8001"
       ],

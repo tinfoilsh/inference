@@ -29,6 +29,12 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
+          "SIDECAR_START_LIMIT_MINUTES": "30"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
@@ -53,6 +59,8 @@
         "--enable-force-include-usage",
         "--reasoning-effort-map",
         "{\"none\":\"low\",\"minimal\":\"low\",\"xhigh\":\"high\",\"max\":\"high\"}",
+        "--load-format",
+        "fastsafetensors",
         "--port",
         "8001"
       ],

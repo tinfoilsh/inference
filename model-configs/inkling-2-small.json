@@ -44,6 +44,9 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
           "NUMBA_CACHE_DIR": "/home/model/numba-cache"
         },
         {
@@ -54,6 +57,12 @@
         },
         {
           "VLLM_MAX_MEDIA_REQUEST_DECODE_BYTES": "209715200"
+        },
+        {
+          "SIDECAR_START_LIMIT_MINUTES": "60"
+        },
+        {
+          "SIDECAR_END_PAUSE_SECONDS": "60"
         },
         {
           "SIDECAR_REQUEST_POLICY": "strict"

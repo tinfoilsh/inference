@@ -11,6 +11,7 @@ SIDECAR_COMMAND = ("/opt/tinfoil/inference-sidecar", "vllm", "serve")
 MODELS_DIRECTORY = Path("/opt/tinfoil/models")
 TABLE_NAME = "hardware.json"
 CACHE_FILES = "vllm-cache"
+IMAGE_CACHE_FILES = Path("/opt/tinfoil") / CACHE_FILES
 KERNEL_CHOICES = "flashinfer_autotune_cache"
 REQUIRE_KERNEL_CHOICES = "VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE"
 RANK = "{rank}"
@@ -131,18 +132,25 @@ def seed_cache(source, target, ranks=1):
     return written, errors
 
 
+def copy_cache(source, ranks=1):
+    """Seed vLLM's cache from a directory the image ships, and say what was copied."""
+    written, errors = seed_cache(source, cache_root(os.environ), ranks)
+    print(f"launch: {len(written)} cache files copied from {source}", flush=True)
+    for error in errors:
+        print(f"launch: a cache file was not copied: {error}", flush=True)
+
+
 def main():
     arguments = sys.argv[1:]
     command = [*SIDECAR_COMMAND, *arguments]
     directory = model_directory(arguments)
     if directory is not None and (directory / CACHE_FILES).is_dir():
-        written, errors = seed_cache(directory / CACHE_FILES, cache_root(os.environ), rank_count(arguments))
-        print(f"launch: {len(written)} cache files copied from {directory / CACHE_FILES}", flush=True)
-        for error in errors:
-            print(f"launch: a cache file was not copied: {error}", flush=True)
+        copy_cache(directory / CACHE_FILES, rank_count(arguments))
         if (directory / CACHE_FILES / KERNEL_CHOICES).is_dir():
             # A start that finds no kernel choices for its configuration fails, unless the config says otherwise.
             os.environ.setdefault(REQUIRE_KERNEL_CHOICES, "1")
+    if IMAGE_CACHE_FILES.is_dir():
+        copy_cache(IMAGE_CACHE_FILES)
     path = table_path(arguments)
     if path is not None:
         import torch

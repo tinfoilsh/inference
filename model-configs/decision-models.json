@@ -68,6 +68,12 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
+          "SIDECAR_START_LIMIT_MINUTES": "30"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
@@ -138,6 +144,12 @@
           "FLASHINFER_NO_DOWNLOAD": "1"
         },
         {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
+          "SIDECAR_START_LIMIT_MINUTES": "30"
+        },
+        {
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
@@ -206,6 +218,12 @@
         },
         {
           "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
+          "SIDECAR_START_LIMIT_MINUTES": "30"
         },
         {
           "SIDECAR_REQUEST_POLICY": "strict"
