@@ -89,6 +89,8 @@
         "runai_streamer",
         "--ignore-patterns",
         "mtp.safetensors",
+        "--speculative-config",
+        "{\"method\":\"dspark\",\"model\":\"/tinfoil/mpk/mpk-2eb1ad6339674a38f3e9179c2933c16fc52f66d8e8b48047007665d4d48b477f\",\"num_speculative_tokens\":7,\"draft_load_config\":{\"load_format\":\"runai_streamer\",\"ignore_patterns\":[\"model-*.safetensors\"]}}",
         "--max-model-len",
         "524288",
         "--max-num-seqs",
