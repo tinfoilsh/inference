@@ -18,7 +18,7 @@ B200 = (10, 0)
 B300 = (10, 3)
 ALL_GPUS = [HOPPER, B200, B300]
 HOPPER_BACKEND = ["--attention-backend", "FLASH_ATTN"]
-B300_BACKEND = ["--attention-backend", "TRITON_FLASHINFER"]
+BLACKWELL_BACKEND = ["--attention-backend", "TRITON_FLASHINFER"]
 REALTIME_TABLE = json.loads(Path("/opt/tinfoil/models/voxtral-mini-4b-realtime/hardware.json").read_text())
 REALTIME_ARGUMENTS = ["/tinfoil/models/voxtral-mini-4b-realtime", "--served-model-name", "voxtral-mini-4b-realtime"]
 DEEPSEEK_TABLE = json.loads(Path("/opt/tinfoil/models/deepseek-v4-1-flash/hardware.json").read_text())
@@ -31,13 +31,20 @@ BATCH_FLAG = "--max-num-batched-tokens"
 
 @pytest.mark.parametrize("capability,added", [
     (HOPPER, [*HOPPER_BACKEND, "--spec-tokens", "4"]),
-    (B200, ["--spec-tokens", "4"]),
-    (B300, [*B300_BACKEND, "--spec-tokens", "6"]),
+    (B200, [*BLACKWELL_BACKEND, "--spec-tokens", "4"]),
+    (B300, [*BLACKWELL_BACKEND, "--spec-tokens", "6"]),
 ])
 def test_each_gpu_gets_its_defaults(capability, added):
     assert launch.serving_command(MTP_ARGUMENTS, TABLE, capability) == [
         *BASE_COMMAND, *MTP_ARGUMENTS, *added
     ]
+
+
+@pytest.mark.parametrize("capability", ALL_GPUS)
+def test_every_gpu_names_the_backend(capability):
+    # vLLM hands the draft layers the target's backend only when one is named. Left to choose, they take another
+    # one on Blackwell, read the shared KV cache with it, and few draft tokens after the first are accepted.
+    assert "--attention-backend" in launch.serving_command(MTP_ARGUMENTS, TABLE, capability)
 
 
 @pytest.mark.parametrize("capability", ALL_GPUS)
@@ -61,7 +68,7 @@ def test_a_backend_set_by_the_config_is_kept(capability, backend):
 def test_a_proposal_count_set_by_a_flag_is_kept(option):
     arguments = [*MTP_ARGUMENTS, *option]
     assert launch.serving_command(arguments, TABLE, B300) == [
-        *BASE_COMMAND, *arguments, *B300_BACKEND
+        *BASE_COMMAND, *arguments, *BLACKWELL_BACKEND
     ]
 
 
@@ -72,7 +79,7 @@ def test_a_proposal_count_set_in_the_json_value_is_kept(flag, key):
     option = [flag + config] if flag.endswith("=") else [flag, config]
     arguments = [*MODEL_ARGUMENTS, *option]
     assert launch.serving_command(arguments, TABLE, B300) == [
-        *BASE_COMMAND, *arguments, *B300_BACKEND
+        *BASE_COMMAND, *arguments, *BLACKWELL_BACKEND
     ]
 
 
