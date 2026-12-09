@@ -4,8 +4,7 @@
       "flag": "--attention-backend",
       "by_gpu": {
         "default": "FLASH_ATTN",
-        "10": null,
-        "10.3": "TRITON_FLASHINFER"
+        "10": "TRITON_FLASHINFER"
       }
     },
     {

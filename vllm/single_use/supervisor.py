@@ -64,6 +64,8 @@ GPU_DEVICE_PREFIX = "/dev/nvidia"
 GPU_LIBRARY = "libnvidia-ml.so.1"
 GPU_LIBRARY_OPENINGS = 64
 REHEARSAL_HOST = "http://rehearsal"
+# A rehearsal this long is named in the log: it is start-up time the model's readiness waits for.
+REHEARSAL_SLOW_SECONDS = 1.0
 REHEARSAL_SECONDS = 60
 REHEARSAL_CLOSING_TURNS = 100
 REHEARSAL_IMAGE_SIZE = (640, 480)
@@ -209,6 +211,7 @@ class Rehearsal:
     def __init__(self, application, engine, core, serve_arguments: argparse.Namespace, configuration) -> None:
         self.application, self.engine, self.core = application, engine, core
         self.configuration = configuration
+        self.seconds: dict[str, float] = {}
         model = (serve_arguments.served_model_name or [serve_arguments.model])[0]
         self.end_of_text = getattr(engine.renderer.tokenizer, "eos_token_id", None) or 0
         message = {"role": "user", "content": "Hello."}
@@ -265,7 +268,9 @@ class Rehearsal:
                 payload = json.dumps(body).encode()
                 head = f"POST {path} HTTP/1.1\r\n{headers}\r\nContent-Length: {len(payload)}\r\n\r\n"
                 writer.write(head.encode() + payload)
+                began = time.monotonic()
                 answered[name] = await asyncio.wait_for(self.answer(reader), REHEARSAL_SECONDS)
+                self.seconds[name] = time.monotonic() - began
         finally:
             writer.close()
             # Wait for the served end to notice that the connection closed.
@@ -305,6 +310,7 @@ class Rehearsal:
                 async with httpx.AsyncClient(transport=transport, base_url=REHEARSAL_HOST) as client:
                     for name, path, body in self.once:
                         answered[name] = None
+                        began = time.monotonic()
                         try:
                             response = await client.post(path, json=body)
                             answered[name] = response.status_code
@@ -312,7 +318,11 @@ class Rehearsal:
                                 log(f"rehearsal of {name} answered {response.status_code}: {response.text[:200]}")
                         except Exception as error:
                             log(f"rehearsal of {name} failed: {error!r}")
+                        self.seconds[name] = time.monotonic() - began
                 log("rehearsed: " + ", ".join(f"{name} ({status or 'failed'})" for name, status in answered.items()))
+                slow = {name: seconds for name, seconds in self.seconds.items() if seconds >= REHEARSAL_SLOW_SECONDS}
+                if slow:
+                    log("slow rehearsals: " + ", ".join(f"{name} {seconds:.1f} s" for name, seconds in slow.items()))
         finally:
             self.core.stop_rehearsing()
             # The output task read from the rehearsal, not from the engine.

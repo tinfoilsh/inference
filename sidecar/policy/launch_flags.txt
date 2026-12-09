@@ -32,6 +32,7 @@ pooler-config
 port
 reasoning-effort-map
 reasoning-parser
+safetensors-load-strategy
 scheduling-policy
 seed
 served-model-name
