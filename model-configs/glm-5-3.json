@@ -25,12 +25,6 @@
           "HOME": "/home/model"
         },
         {
-          "RUNAI_STREAMER_MEMORY_LIMIT": "2147483648"
-        },
-        {
-          "RUNAI_STREAMER_CONCURRENCY": "8"
-        },
-        {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
         },
         {
@@ -93,8 +87,8 @@
         "glm45",
         "--scheduling-policy",
         "priority",
-        "--load-format",
-        "runai_streamer",
+        "--safetensors-load-strategy",
+        "prefetch",
         "--disable-custom-all-reduce",
         "--compilation-config",
         "{\"pass_config\":{\"fuse_allreduce_rms\":false}}",
