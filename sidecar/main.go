@@ -383,7 +383,7 @@ func modifyResponse(response *http.Response) error {
 		return nil
 	}
 	if !isEventStreamContentType(response.Header.Get("Content-Type")) {
-		if metered(response.Request) {
+		if metered(response.Request) && holdsDocument(response) {
 			return annotateUsage(response)
 		}
 		return nil
@@ -398,6 +398,14 @@ func modifyResponse(response *http.Response) error {
 	}
 	response.Body = newStreamFilter(response.Body, trailer, keepUsageChunk(response.Request))
 	return nil
+}
+
+// holdsDocument reports that a response is declared as JSON, the one kind of
+// body that can hold a usage report and that is read whole to find it. Any
+// other body, such as audio, is passed on as it comes.
+func holdsDocument(response *http.Response) bool {
+	contentType := response.Header.Get("Content-Type")
+	return contentType != "" && isJSONContentType(contentType)
 }
 
 func annotateUsage(response *http.Response) error {
