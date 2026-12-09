@@ -151,16 +151,20 @@ func checkCommand(command []string) error {
 	return nil
 }
 
-// checkAdditionalConfig admits only the qualified built-in GDN kernel selector,
-// not arbitrary additional configuration or dotted paths into it.
+// checkAdditionalConfig admits the built-in kernel selections used by KnowLine
+// and Kimi, not arbitrary additional configuration or dotted paths into it.
 func checkAdditionalConfig(arguments []string) error {
 	flag, _, _ := strings.Cut(arguments[0], "=")
 	var settings map[string]string
-	if strings.Contains(flag, ".") || json.Unmarshal([]byte(flagValue(arguments)), &settings) != nil ||
-		len(settings) != 1 || settings["gdn_prefill_backend"] != "flashinfer" {
-		return fmt.Errorf("--additional-config may only set gdn_prefill_backend to flashinfer in a JSON object")
+	if !strings.Contains(flag, ".") && json.Unmarshal([]byte(flagValue(arguments)), &settings) == nil {
+		switch {
+		case len(settings) == 1 && settings["gdn_prefill_backend"] == "flashinfer":
+			return nil
+		case len(settings) == 2 && settings["decode_backend"] == "auto" && settings["kda_spec_decode_backend"] == "flashinfer":
+			return nil
+		}
 	}
-	return nil
+	return fmt.Errorf("--additional-config must be a known GDN or Kimi kernel selection in a JSON object")
 }
 
 // checkModelOverrides refuses a key outside modelOverrides, JSON or dotted.

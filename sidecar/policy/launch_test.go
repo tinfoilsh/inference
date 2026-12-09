@@ -46,10 +46,12 @@ func TestLaunchAdmitsATextToSpeechCommand(t *testing.T) {
 	}
 }
 
-func TestLaunchAdmitsOnlyQualifiedGDNAdditionalConfig(t *testing.T) {
+func TestLaunchAdmitsOnlyKnownKernelAdditionalConfig(t *testing.T) {
 	for _, command := range [][]string{
 		serve("--additional-config", `{"gdn_prefill_backend":"flashinfer"}`),
 		serve(`--additional-config={"gdn_prefill_backend":"flashinfer"}`),
+		// Preserve the existing Kimi profile's built-in kernel choices.
+		serve("--additional-config", `{"decode_backend":"auto","kda_spec_decode_backend":"flashinfer"}`),
 	} {
 		if err := CheckLaunch(command, baseEnvironment); err != nil {
 			t.Errorf("%q refused: %v", strings.Join(command, " "), err)
@@ -62,6 +64,8 @@ func TestLaunchAdmitsOnlyQualifiedGDNAdditionalConfig(t *testing.T) {
 		serve("--additional-config", `{"gdn_prefill_backend":"triton"}`),
 		serve("--additional-config", `{"gdn_prefill_backend":"flashinfer","other":"value"}`),
 		serve("--additional-config.gdn_prefill_backend", "flashinfer"),
+		serve("--additional-config", `{"decode_backend":"auto","kda_spec_decode_backend":"flashinfer","other":"value"}`),
+		serve("--additional-config", `{"decode_backend":"arbitrary","kda_spec_decode_backend":"flashinfer"}`),
 	} {
 		if err := CheckLaunch(command, baseEnvironment); err == nil {
 			t.Errorf("%q was not refused", strings.Join(command, " "))

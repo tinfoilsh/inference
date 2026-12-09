@@ -1,5 +1,5 @@
 {
-  "cvm-version": "0.15.6+gpu@sha256:7fa7abc415cfddbeb6b88a9f9746212fc97cb6d091bc492b00f2e996e5382c11",
+  "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
   "cpus": 16,
   "memory": 131072,
   "gpus": 1,
@@ -30,6 +30,12 @@
         },
         {
           "FLASHINFER_NO_DOWNLOAD": "1"
+        },
+        {
+          "FLASHINFER_AUTOTUNE_TIMER": "cuda_event"
+        },
+        {
+          "SIDECAR_START_LIMIT_MINUTES": "30"
         },
         {
           "HF_HUB_OFFLINE": "1"
