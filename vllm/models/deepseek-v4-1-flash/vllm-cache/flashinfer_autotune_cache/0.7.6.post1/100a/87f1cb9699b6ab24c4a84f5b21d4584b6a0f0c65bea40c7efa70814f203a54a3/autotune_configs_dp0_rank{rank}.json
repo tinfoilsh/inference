@@ -1,0 +1,6510 @@
+{
+  "_metadata": {
+    "flashinfer_version": "0.7.6.post1",
+    "cuda_version": "13.0",
+    "cublas_version": "13.1.1",
+    "cudnn_version": "92400",
+    "cudnn_frontend_version": "1.34.0",
+    "cutlass_dsl_version": "cpython-314;cpython-314-x86_64-linux-gnu;apache-tvm-ffi==0.1.11:c629a6482e1715655fdd9957334eb97d604bb8ae4a65cd9ef61f23fb95fc48b8;nvidia-cutlass-dsl-libs-base==4.8.0:229105db5347aae790f8db3e03d6fedf3deb3c4d9ff7668f94f017164c4fb8f2;nvidia-cutlass-dsl-libs-core==4.8.0:b13540e90431e787e7a8f471bd4d33c33b7523933b5b752e8875d9193d93a25d;nvidia-cutlass-dsl-libs-cu12==4.8.0:f7e6d4f9202254dde78c8817a67b1dfb0b1eea17e78260b27e69bcf51fd54cc9;nvidia-cutlass-dsl-libs-cu13==4.8.0:9a5157581a02be7097e463d0b6ba22ddc7060fef3585e21dcc50dd755bbf5008;nvidia-cutlass-dsl==4.8.0:b166b4850f417452e6b81c6c1e7a02e358786cbb1eef0a4fc5e7b04cdaceff2e;torch==2.14.0:c0d31ea19d399793383cc55d8ca394f4d9aba629c5566d11ae8a23297f93ff75",
+    "gpu": "NVIDIA B200"
+  },
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1, 5120), (0,), (1, 3), (1, 3), (1, 5120), (1, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      16,
+      521
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.14356,
+      "runner_up_ms": 0.143568,
+      "margin": 5.6e-05,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1, 5120), (0,), (1, 6), (1, 6), (1, 5120), (1, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      8,
+      198
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.144804,
+      "runner_up_ms": 0.144828,
+      "margin": 0.000166,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1024, 5120), (0,), (1024, 3), (1024, 3), (1024, 5120), (1024, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      32,
+      167
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.15676,
+      "runner_up_ms": 0.156932,
+      "margin": 0.001097,
+      "candidates": 1540
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1024, 5120), (0,), (1024, 6), (1024, 6), (1024, 5120), (1024, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      32,
+      167
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.343736,
+      "runner_up_ms": 0.346004,
+      "margin": 0.006598,
+      "candidates": 1524
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((128, 5120), (0,), (128, 3), (128, 3), (128, 5120), (128, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      8,
+      625
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.160656,
+      "runner_up_ms": 0.161128,
+      "margin": 0.002938,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((128, 5120), (0,), (128, 6), (128, 6), (128, 5120), (128, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      16,
+      391
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.207364,
+      "runner_up_ms": 0.207392,
+      "margin": 0.000135,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1280, 5120), (0,), (1280, 3), (1280, 3), (1280, 5120), (1280, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      64,
+      10
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.174724,
+      "runner_up_ms": 0.175236,
+      "margin": 0.00293,
+      "candidates": 1540
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1280, 5120), (0,), (1280, 6), (1280, 6), (1280, 5120), (1280, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      64,
+      10
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.360084,
+      "runner_up_ms": 0.36022,
+      "margin": 0.000378,
+      "candidates": 1540
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1536, 5120), (0,), (1536, 3), (1536, 3), (1536, 5120), (1536, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      64,
+      10
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.17714,
+      "runner_up_ms": 0.178124,
+      "margin": 0.005555,
+      "candidates": 712
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1536, 5120), (0,), (1536, 6), (1536, 6), (1536, 5120), (1536, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      64,
+      10
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.381796,
+      "runner_up_ms": 0.382796,
+      "margin": 0.002619,
+      "candidates": 1540
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((16, 5120), (0,), (16, 3), (16, 3), (16, 5120), (16, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      8,
+      354
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.156308,
+      "runner_up_ms": 0.15652,
+      "margin": 0.001356,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((16, 5120), (0,), (16, 6), (16, 6), (16, 5120), (16, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      8,
+      747
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.15928,
+      "runner_up_ms": 0.159316,
+      "margin": 0.000226,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1792, 5120), (0,), (1792, 3), (1792, 3), (1792, 5120), (1792, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      64,
+      10
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.178644,
+      "runner_up_ms": 0.179048,
+      "margin": 0.002261,
+      "candidates": 712
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((1792, 5120), (0,), (1792, 6), (1792, 6), (1792, 5120), (1792, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      64,
+      10
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.404944,
+      "runner_up_ms": 0.405512,
+      "margin": 0.001403,
+      "candidates": 1540
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((2, 5120), (0,), (2, 3), (2, 3), (2, 5120), (2, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      8,
+      186
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.14502,
+      "runner_up_ms": 0.1453,
+      "margin": 0.001931,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((2, 5120), (0,), (2, 6), (2, 6), (2, 5120), (2, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      8,
+      1555
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.159276,
+      "runner_up_ms": 0.159552,
+      "margin": 0.001733,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((2048, 5120), (0,), (2048, 3), (2048, 3), (2048, 5120), (2048, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      64,
+      10
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.18342,
+      "runner_up_ms": 0.184176,
+      "margin": 0.004122,
+      "candidates": 712
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((2048, 5120), (0,), (2048, 6), (2048, 6), (2048, 5120), (2048, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      128,
+      15
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.420896,
+      "runner_up_ms": 0.42104,
+      "margin": 0.000342,
+      "candidates": 1540
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((256, 5120), (0,), (256, 3), (256, 3), (256, 5120), (256, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      16,
+      128
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.16106,
+      "runner_up_ms": 0.161844,
+      "margin": 0.004868,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((256, 5120), (0,), (256, 6), (256, 6), (256, 5120), (256, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      16,
+      391
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.246784,
+      "runner_up_ms": 0.246988,
+      "margin": 0.000827,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((2560, 5120), (0,), (2560, 3), (2560, 3), (2560, 5120), (2560, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      64,
+      10
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.20372,
+      "runner_up_ms": 0.204292,
+      "margin": 0.002808,
+      "candidates": 712
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((2560, 5120), (0,), (2560, 6), (2560, 6), (2560, 5120), (2560, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      128,
+      15
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.443548,
+      "runner_up_ms": 0.445292,
+      "margin": 0.003932,
+      "candidates": 712
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((3072, 5120), (0,), (3072, 3), (3072, 3), (3072, 5120), (3072, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      128,
+      7
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.216608,
+      "runner_up_ms": 0.217504,
+      "margin": 0.004137,
+      "candidates": 322
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((3072, 5120), (0,), (3072, 6), (3072, 6), (3072, 5120), (3072, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      128,
+      15
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.473596,
+      "runner_up_ms": 0.473868,
+      "margin": 0.000574,
+      "candidates": 712
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((32, 5120), (0,), (32, 3), (32, 3), (32, 5120), (32, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      8,
+      384
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.157532,
+      "runner_up_ms": 0.158072,
+      "margin": 0.003428,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((32, 5120), (0,), (32, 6), (32, 6), (32, 5120), (32, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      16,
+      444
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.161472,
+      "runner_up_ms": 0.161572,
+      "margin": 0.000619,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((3584, 5120), (0,), (3584, 3), (3584, 3), (3584, 5120), (3584, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      128,
+      15
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.219148,
+      "runner_up_ms": 0.21956,
+      "margin": 0.00188,
+      "candidates": 322
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((3584, 5120), (0,), (3584, 6), (3584, 6), (3584, 5120), (3584, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      128,
+      7
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.499764,
+      "runner_up_ms": 0.500976,
+      "margin": 0.002425,
+      "candidates": 712
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((4, 5120), (0,), (4, 3), (4, 3), (4, 5120), (4, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      32,
+      406
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.159168,
+      "runner_up_ms": 0.160352,
+      "margin": 0.007439,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((4, 5120), (0,), (4, 6), (4, 6), (4, 5120), (4, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      8,
+      700
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.158124,
+      "runner_up_ms": 0.158268,
+      "margin": 0.000911,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((4096, 5120), (0,), (4096, 3), (4096, 3), (4096, 5120), (4096, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      128,
+      15
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.225608,
+      "runner_up_ms": 0.22698,
+      "margin": 0.006081,
+      "candidates": 322
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((4096, 5120), (0,), (4096, 6), (4096, 6), (4096, 5120), (4096, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      128,
+      7
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.535024,
+      "runner_up_ms": 0.5352,
+      "margin": 0.000329,
+      "candidates": 712
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((512, 5120), (0,), (512, 3), (512, 3), (512, 5120), (512, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      16,
+      360
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.162656,
+      "runner_up_ms": 0.16316,
+      "margin": 0.003099,
+      "candidates": 1524
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((512, 5120), (0,), (512, 6), (512, 6), (512, 5120), (512, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      32,
+      167
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.294688,
+      "runner_up_ms": 0.29546,
+      "margin": 0.00262,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((64, 5120), (0,), (64, 3), (64, 3), (64, 5120), (64, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      16,
+      611
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.160108,
+      "runner_up_ms": 0.160144,
+      "margin": 0.000225,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((64, 5120), (0,), (64, 6), (64, 6), (64, 5120), (64, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      16,
+      362
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.168832,
+      "runner_up_ms": 0.168928,
+      "margin": 0.000569,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((768, 5120), (0,), (768, 3), (768, 3), (768, 5120), (768, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      32,
+      94
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.164408,
+      "runner_up_ms": 0.165668,
+      "margin": 0.007664,
+      "candidates": 1540
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((768, 5120), (0,), (768, 6), (768, 6), (768, 5120), (768, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      32,
+      287
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.328912,
+      "runner_up_ms": 0.329204,
+      "margin": 0.000888,
+      "candidates": 1524
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((8, 5120), (0,), (8, 3), (8, 3), (8, 5120), (8, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      16,
+      274
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.156308,
+      "runner_up_ms": 0.157288,
+      "margin": 0.00627,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((8, 5120), (0,), (8, 6), (8, 6), (8, 5120), (8, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      8,
+      1275
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.15778,
+      "runner_up_ms": 0.158364,
+      "margin": 0.003701,
+      "candidates": 1516
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((8192, 5120), (0,), (8192, 3), (8192, 3), (8192, 5120), (8192, 160), (0,), (0,)), ('Module', 3, 128, 128, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      256,
+      0
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.327404,
+      "runner_up_ms": 0.33012,
+      "margin": 0.008296,
+      "candidates": 34
+    }
+  ],
+  "('flashinfer::trtllm_fp4_block_scale_moe', 'MoERunner', ((8192, 5120), (0,), (8192, 6), (8192, 6), (8192, 5120), (8192, 160), (0,), (0,)), ('Module', 6, 384, 384, 0, 17827853, 17826828, 0, 5120, 5120, 640, 3, True, 0, False, False, 0))": [
+    "MoERunner",
+    [
+      128,
+      7
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold"
+    ],
+    {
+      "time_ms": 0.73558,
+      "runner_up_ms": 0.73562,
+      "margin": 5.4e-05,
+      "candidates": 322
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.016382,
+      "runner_up_ms": 0.019274,
+      "margin": 0.176533,
+      "candidates": 260
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010355,
+      "runner_up_ms": 0.010465,
+      "margin": 0.010647,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010081,
+      "runner_up_ms": 0.010401,
+      "margin": 0.031818,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010214,
+      "runner_up_ms": 0.010441,
+      "margin": 0.022224,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        4,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009852,
+      "runner_up_ms": 0.009889,
+      "margin": 0.003832,
+      "candidates": 170
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011117,
+      "runner_up_ms": 0.011215,
+      "margin": 0.008816,
+      "candidates": 172
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1024, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.00974,
+      "runner_up_ms": 0.009806,
+      "margin": 0.006725,
+      "candidates": 162,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1024, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.012786,
+      "runner_up_ms": 0.012889,
+      "margin": 0.007997,
+      "candidates": 132,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1024, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        4,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.061191,
+      "runner_up_ms": 0.061641,
+      "margin": 0.007342,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1024, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.013249,
+      "runner_up_ms": 0.01332,
+      "margin": 0.005378,
+      "candidates": 142,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1024, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009826,
+      "runner_up_ms": 0.009859,
+      "margin": 0.003435,
+      "candidates": 151,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1024, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011349,
+      "runner_up_ms": 0.011457,
+      "margin": 0.009516,
+      "candidates": 153,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1024, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011611,
+      "runner_up_ms": 0.011703,
+      "margin": 0.007902,
+      "candidates": 168,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1024, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        4,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009921,
+      "runner_up_ms": 0.009944,
+      "margin": 0.002318,
+      "candidates": 142
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1024, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.029532,
+      "runner_up_ms": 0.031394,
+      "margin": 0.063059,
+      "candidates": 138
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((128, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        4,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009798,
+      "runner_up_ms": 0.00982,
+      "margin": 0.00222,
+      "candidates": 150,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((128, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.008998,
+      "runner_up_ms": 0.009036,
+      "margin": 0.004223,
+      "candidates": 164,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((128, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        64
+      ],
+      [
+        1,
+        4
+      ],
+      false,
+      true,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.020621,
+      "runner_up_ms": 0.020734,
+      "margin": 0.005504,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((128, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009063,
+      "runner_up_ms": 0.009079,
+      "margin": 0.001821,
+      "candidates": 164,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((128, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.00905,
+      "runner_up_ms": 0.009079,
+      "margin": 0.00326,
+      "candidates": 122,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((128, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.00895,
+      "runner_up_ms": 0.009068,
+      "margin": 0.013241,
+      "candidates": 126,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((128, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009045,
+      "runner_up_ms": 0.009093,
+      "margin": 0.005362,
+      "candidates": 126,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((128, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        192
+      ],
+      [
+        1,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009912,
+      "runner_up_ms": 0.009953,
+      "margin": 0.004136,
+      "candidates": 164
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((128, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        64
+      ],
+      [
+        1,
+        4
+      ],
+      false,
+      true,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01178,
+      "runner_up_ms": 0.01208,
+      "margin": 0.025423,
+      "candidates": 164
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1280, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010165,
+      "runner_up_ms": 0.010248,
+      "margin": 0.008141,
+      "candidates": 141,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1280, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01352,
+      "runner_up_ms": 0.014706,
+      "margin": 0.087722,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1280, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.070962,
+      "runner_up_ms": 0.075313,
+      "margin": 0.061315,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1280, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.013607,
+      "runner_up_ms": 0.013717,
+      "margin": 0.008066,
+      "candidates": 129,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1280, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011427,
+      "runner_up_ms": 0.011446,
+      "margin": 0.001707,
+      "candidates": 164,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1280, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011534,
+      "runner_up_ms": 0.011614,
+      "margin": 0.006915,
+      "candidates": 174,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1280, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011714,
+      "runner_up_ms": 0.012206,
+      "margin": 0.041957,
+      "candidates": 175,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1280, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009658,
+      "runner_up_ms": 0.0097,
+      "margin": 0.004349,
+      "candidates": 129
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1280, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.0362,
+      "runner_up_ms": 0.036307,
+      "margin": 0.002963,
+      "candidates": 122
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1536, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010327,
+      "runner_up_ms": 0.010557,
+      "margin": 0.022223,
+      "candidates": 141,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1536, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        4,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.015854,
+      "runner_up_ms": 0.015911,
+      "margin": 0.003548,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1536, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        4,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.08307,
+      "runner_up_ms": 0.084414,
+      "margin": 0.016185,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1536, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.016553,
+      "runner_up_ms": 0.016759,
+      "margin": 0.012445,
+      "candidates": 127,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1536, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        4,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011422,
+      "runner_up_ms": 0.01145,
+      "margin": 0.002364,
+      "candidates": 165,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1536, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011795,
+      "runner_up_ms": 0.011805,
+      "margin": 0.000784,
+      "candidates": 174,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1536, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.015293,
+      "runner_up_ms": 0.01533,
+      "margin": 0.002469,
+      "candidates": 171,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1536, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.00925,
+      "runner_up_ms": 0.009317,
+      "margin": 0.007243,
+      "candidates": 127
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1536, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.043057,
+      "runner_up_ms": 0.044424,
+      "margin": 0.03176,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((16, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        64
+      ],
+      [
+        4,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.008908,
+      "runner_up_ms": 0.008932,
+      "margin": 0.002694,
+      "candidates": 167,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((16, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        4,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009955,
+      "runner_up_ms": 0.009958,
+      "margin": 0.000251,
+      "candidates": 181,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((16, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        16
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.016919,
+      "runner_up_ms": 0.019194,
+      "margin": 0.134468,
+      "candidates": 260
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((16, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        4,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009965,
+      "runner_up_ms": 0.00997,
+      "margin": 0.000477,
+      "candidates": 173
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((16, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        16
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011043,
+      "runner_up_ms": 0.011294,
+      "margin": 0.022776,
+      "candidates": 175
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1792, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.012048,
+      "runner_up_ms": 0.012208,
+      "margin": 0.013322,
+      "candidates": 132,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1792, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.017803,
+      "runner_up_ms": 0.018396,
+      "margin": 0.03328,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1792, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.093209,
+      "runner_up_ms": 0.098556,
+      "margin": 0.057368,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1792, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.016765,
+      "runner_up_ms": 0.017107,
+      "margin": 0.020384,
+      "candidates": 122,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1792, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011644,
+      "runner_up_ms": 0.01177,
+      "margin": 0.0108,
+      "candidates": 177,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1792, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.014942,
+      "runner_up_ms": 0.014994,
+      "margin": 0.003463,
+      "candidates": 171,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1792, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.015339,
+      "runner_up_ms": 0.015561,
+      "margin": 0.014489,
+      "candidates": 170,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1792, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.00937,
+      "runner_up_ms": 0.009589,
+      "margin": 0.023346,
+      "candidates": 122
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((1792, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.051157,
+      "runner_up_ms": 0.051902,
+      "margin": 0.014568,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.016361,
+      "runner_up_ms": 0.019006,
+      "margin": 0.161667,
+      "candidates": 260
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010329,
+      "runner_up_ms": 0.010382,
+      "margin": 0.00518,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010204,
+      "runner_up_ms": 0.010373,
+      "margin": 0.016537,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010162,
+      "runner_up_ms": 0.010362,
+      "margin": 0.019755,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        4,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009864,
+      "runner_up_ms": 0.009928,
+      "margin": 0.006463,
+      "candidates": 170
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01112,
+      "runner_up_ms": 0.011153,
+      "margin": 0.003013,
+      "candidates": 172
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2048, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.012614,
+      "runner_up_ms": 0.012735,
+      "margin": 0.009613,
+      "candidates": 132,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2048, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.018833,
+      "runner_up_ms": 0.019079,
+      "margin": 0.013076,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2048, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.107883,
+      "runner_up_ms": 0.114225,
+      "margin": 0.058786,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2048, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.017814,
+      "runner_up_ms": 0.018085,
+      "margin": 0.015241,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2048, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011695,
+      "runner_up_ms": 0.012496,
+      "margin": 0.068534,
+      "candidates": 176,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2048, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01507,
+      "runner_up_ms": 0.015208,
+      "margin": 0.009124,
+      "candidates": 171,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2048, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01717,
+      "runner_up_ms": 0.017219,
+      "margin": 0.002854,
+      "candidates": 162,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2048, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010061,
+      "runner_up_ms": 0.010376,
+      "margin": 0.031284,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2048, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.054657,
+      "runner_up_ms": 0.056589,
+      "margin": 0.035348,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((256, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        1,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009839,
+      "runner_up_ms": 0.009862,
+      "margin": 0.002414,
+      "candidates": 159,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((256, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        64
+      ],
+      [
+        1,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009279,
+      "runner_up_ms": 0.009291,
+      "margin": 0.001212,
+      "candidates": 171,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((256, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      true,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.023021,
+      "runner_up_ms": 0.023433,
+      "margin": 0.017853,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((256, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        128
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      true,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009945,
+      "runner_up_ms": 0.009967,
+      "margin": 0.002212,
+      "candidates": 168,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((256, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.008985,
+      "runner_up_ms": 0.009038,
+      "margin": 0.005815,
+      "candidates": 122,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((256, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009039,
+      "runner_up_ms": 0.009104,
+      "margin": 0.007247,
+      "candidates": 126,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((256, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.00909,
+      "runner_up_ms": 0.009122,
+      "margin": 0.00352,
+      "candidates": 126,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((256, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        4,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009992,
+      "runner_up_ms": 0.009994,
+      "margin": 0.000175,
+      "candidates": 168
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((256, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      true,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.013606,
+      "runner_up_ms": 0.014095,
+      "margin": 0.035939,
+      "candidates": 168
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2560, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.013484,
+      "runner_up_ms": 0.014655,
+      "margin": 0.086825,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2560, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.020673,
+      "runner_up_ms": 0.02129,
+      "margin": 0.029858,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2560, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.138144,
+      "runner_up_ms": 0.140558,
+      "margin": 0.017474,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2560, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.020469,
+      "runner_up_ms": 0.020566,
+      "margin": 0.004739,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2560, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.015106,
+      "runner_up_ms": 0.015108,
+      "margin": 0.000182,
+      "candidates": 168,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2560, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.017421,
+      "runner_up_ms": 0.017527,
+      "margin": 0.006099,
+      "candidates": 161,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2560, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.017739,
+      "runner_up_ms": 0.017797,
+      "margin": 0.003255,
+      "candidates": 152,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2560, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011595,
+      "runner_up_ms": 0.01211,
+      "margin": 0.044349,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((2560, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.069373,
+      "runner_up_ms": 0.069581,
+      "margin": 0.002987,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3072, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        2
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.015744,
+      "runner_up_ms": 0.015834,
+      "margin": 0.0057,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3072, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.023742,
+      "runner_up_ms": 0.024523,
+      "margin": 0.032895,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3072, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        4,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.167361,
+      "runner_up_ms": 0.168876,
+      "margin": 0.009052,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3072, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        4,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.023869,
+      "runner_up_ms": 0.023883,
+      "margin": 0.000576,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3072, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.015208,
+      "runner_up_ms": 0.015413,
+      "margin": 0.01343,
+      "candidates": 166,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3072, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.017487,
+      "runner_up_ms": 0.01778,
+      "margin": 0.016784,
+      "candidates": 161,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3072, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.022289,
+      "runner_up_ms": 0.022325,
+      "margin": 0.001615,
+      "candidates": 144,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3072, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        4,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.013813,
+      "runner_up_ms": 0.013836,
+      "margin": 0.001665,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3072, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.083046,
+      "runner_up_ms": 0.084313,
+      "margin": 0.01526,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((32, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        4,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009841,
+      "runner_up_ms": 0.009865,
+      "margin": 0.002439,
+      "candidates": 163,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((32, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        1,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.00989,
+      "runner_up_ms": 0.009925,
+      "margin": 0.00359,
+      "candidates": 174,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((32, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        32
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.018208,
+      "runner_up_ms": 0.019711,
+      "margin": 0.082547,
+      "candidates": 260
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((32, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        4,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.008874,
+      "runner_up_ms": 0.008884,
+      "margin": 0.001155,
+      "candidates": 175,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((32, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        16
+      ],
+      [
+        4,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.008803,
+      "runner_up_ms": 0.00883,
+      "margin": 0.003067,
+      "candidates": 133,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((32, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        32
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.008886,
+      "runner_up_ms": 0.009064,
+      "margin": 0.020059,
+      "candidates": 137,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((32, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009111,
+      "runner_up_ms": 0.009229,
+      "margin": 0.012896,
+      "candidates": 137,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((32, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        4,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009899,
+      "runner_up_ms": 0.009927,
+      "margin": 0.002904,
+      "candidates": 173
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((32, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        16
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011428,
+      "runner_up_ms": 0.011624,
+      "margin": 0.017128,
+      "candidates": 175
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3584, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.017706,
+      "runner_up_ms": 0.017898,
+      "margin": 0.010815,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3584, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.028959,
+      "runner_up_ms": 0.029029,
+      "margin": 0.002391,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3584, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.191056,
+      "runner_up_ms": 0.196429,
+      "margin": 0.02812,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3584, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.026229,
+      "runner_up_ms": 0.027318,
+      "margin": 0.041509,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3584, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01744,
+      "runner_up_ms": 0.017524,
+      "margin": 0.004802,
+      "candidates": 151,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3584, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.022057,
+      "runner_up_ms": 0.022072,
+      "margin": 0.00068,
+      "candidates": 141,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3584, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.023321,
+      "runner_up_ms": 0.023698,
+      "margin": 0.016166,
+      "candidates": 134,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3584, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.014545,
+      "runner_up_ms": 0.01494,
+      "margin": 0.02714,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((3584, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.09118,
+      "runner_up_ms": 0.096051,
+      "margin": 0.053416,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.016425,
+      "runner_up_ms": 0.019141,
+      "margin": 0.165358,
+      "candidates": 260
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010349,
+      "runner_up_ms": 0.010451,
+      "margin": 0.009808,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010188,
+      "runner_up_ms": 0.010379,
+      "margin": 0.018673,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010225,
+      "runner_up_ms": 0.010443,
+      "margin": 0.02127,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009987,
+      "runner_up_ms": 0.010003,
+      "margin": 0.001552,
+      "candidates": 170
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011139,
+      "runner_up_ms": 0.011141,
+      "margin": 0.000157,
+      "candidates": 172
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4096, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.018768,
+      "runner_up_ms": 0.019062,
+      "margin": 0.015652,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4096, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.032963,
+      "runner_up_ms": 0.033292,
+      "margin": 0.009989,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4096, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.223458,
+      "runner_up_ms": 0.224209,
+      "margin": 0.003363,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4096, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.029866,
+      "runner_up_ms": 0.030572,
+      "margin": 0.023605,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4096, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.017884,
+      "runner_up_ms": 0.018042,
+      "margin": 0.008849,
+      "candidates": 146,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4096, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.022799,
+      "runner_up_ms": 0.023009,
+      "margin": 0.009211,
+      "candidates": 141,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4096, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.028416,
+      "runner_up_ms": 0.028516,
+      "margin": 0.003528,
+      "candidates": 132,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4096, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.016499,
+      "runner_up_ms": 0.016564,
+      "margin": 0.00394,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((4096, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.106653,
+      "runner_up_ms": 0.109295,
+      "margin": 0.024777,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((512, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        4,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009831,
+      "runner_up_ms": 0.009852,
+      "margin": 0.002111,
+      "candidates": 174,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((512, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      true,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009945,
+      "runner_up_ms": 0.009955,
+      "margin": 0.00098,
+      "candidates": 158,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((512, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        4,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.033137,
+      "runner_up_ms": 0.033386,
+      "margin": 0.007514,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((512, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        192
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      true,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009956,
+      "runner_up_ms": 0.009993,
+      "margin": 0.003716,
+      "candidates": 168,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((512, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009079,
+      "runner_up_ms": 0.009191,
+      "margin": 0.012253,
+      "candidates": 130,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((512, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009368,
+      "runner_up_ms": 0.009381,
+      "margin": 0.001414,
+      "candidates": 141,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((512, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009495,
+      "runner_up_ms": 0.009522,
+      "margin": 0.002896,
+      "candidates": 141,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((512, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        4,
+        4
+      ],
+      true,
+      true,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009903,
+      "runner_up_ms": 0.009939,
+      "margin": 0.003635,
+      "candidates": 168
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((512, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.017747,
+      "runner_up_ms": 0.018884,
+      "margin": 0.064095,
+      "candidates": 167
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((64, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        4,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009844,
+      "runner_up_ms": 0.00988,
+      "margin": 0.003632,
+      "candidates": 150,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((64, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        1,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009105,
+      "runner_up_ms": 0.009149,
+      "margin": 0.00475,
+      "candidates": 161,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((64, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        64
+      ],
+      [
+        1,
+        4
+      ],
+      false,
+      true,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.020289,
+      "runner_up_ms": 0.020315,
+      "margin": 0.001269,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((64, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        128
+      ],
+      [
+        4,
+        2
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.008868,
+      "runner_up_ms": 0.008898,
+      "margin": 0.003383,
+      "candidates": 161,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((64, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.00892,
+      "runner_up_ms": 0.009003,
+      "margin": 0.009248,
+      "candidates": 122,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((64, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.00895,
+      "runner_up_ms": 0.009041,
+      "margin": 0.01014,
+      "candidates": 126,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((64, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009066,
+      "runner_up_ms": 0.009151,
+      "margin": 0.009348,
+      "candidates": 126,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((64, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        4,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009931,
+      "runner_up_ms": 0.01,
+      "margin": 0.006847,
+      "candidates": 161
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((64, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        64
+      ],
+      [
+        1,
+        4
+      ],
+      false,
+      true,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011732,
+      "runner_up_ms": 0.011933,
+      "margin": 0.017154,
+      "candidates": 161
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((768, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009811,
+      "runner_up_ms": 0.009862,
+      "margin": 0.005122,
+      "candidates": 171,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((768, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01038,
+      "runner_up_ms": 0.010784,
+      "margin": 0.03897,
+      "candidates": 138,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((768, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.044917,
+      "runner_up_ms": 0.04523,
+      "margin": 0.00698,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((768, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010993,
+      "runner_up_ms": 0.011035,
+      "margin": 0.003798,
+      "candidates": 155,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((768, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009408,
+      "runner_up_ms": 0.009485,
+      "margin": 0.008184,
+      "candidates": 146,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((768, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        64
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009602,
+      "runner_up_ms": 0.009834,
+      "margin": 0.024188,
+      "candidates": 150,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((768, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        128
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011486,
+      "runner_up_ms": 0.011538,
+      "margin": 0.004571,
+      "candidates": 153,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((768, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        64
+      ],
+      [
+        4,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010031,
+      "runner_up_ms": 0.010044,
+      "margin": 0.001296,
+      "candidates": 155
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((768, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        4
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.025878,
+      "runner_up_ms": 0.025998,
+      "margin": 0.004608,
+      "candidates": 144
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01645,
+      "runner_up_ms": 0.01917,
+      "margin": 0.165347,
+      "candidates": 260
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010298,
+      "runner_up_ms": 0.010395,
+      "margin": 0.009468,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01007,
+      "runner_up_ms": 0.010379,
+      "margin": 0.03071,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010236,
+      "runner_up_ms": 0.010521,
+      "margin": 0.027843,
+      "candidates": 9,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        256
+      ],
+      [
+        4,
+        4
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009918,
+      "runner_up_ms": 0.010012,
+      "margin": 0.009452,
+      "candidates": 170
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        128,
+        8
+      ],
+      [
+        1,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.011123,
+      "runner_up_ms": 0.011155,
+      "margin": 0.002877,
+      "candidates": 172
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8192, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.031958,
+      "runner_up_ms": 0.032781,
+      "margin": 0.025745,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8192, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.063872,
+      "runner_up_ms": 0.065095,
+      "margin": 0.01916,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8192, 15360), (15360, 5120), (-1,), (2457600,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      true,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.441908,
+      "runner_up_ms": 0.453018,
+      "margin": 0.025142,
+      "candidates": 240
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8192, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.059023,
+      "runner_up_ms": 0.05956,
+      "margin": 0.009102,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8192, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.033011,
+      "runner_up_ms": 0.033592,
+      "margin": 0.017592,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8192, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.043326,
+      "runner_up_ms": 0.044402,
+      "margin": 0.024841,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8192, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        192
+      ],
+      [
+        2,
+        2
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.054237,
+      "runner_up_ms": 0.054567,
+      "margin": 0.006089,
+      "candidates": 120,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8192, 576), (576, 5120), (-1,), (102400,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.026418,
+      "runner_up_ms": 0.026548,
+      "margin": 0.004921,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8GemmRunner', ((8192, 6144), (6144, 6400), (-1,), (1228800,), (0,), (-1, 6400), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8GemmRunner",
+    [
+      [
+        256,
+        256
+      ],
+      [
+        2,
+        1
+      ],
+      false,
+      false,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.20893,
+      "runner_up_ms": 0.20978,
+      "margin": 0.004071,
+      "candidates": 120
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((1, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      32,
+      8,
+      256,
+      4,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009262,
+      "runner_up_ms": 0.009267,
+      "margin": 0.000567,
+      "candidates": 6,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((1, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      32,
+      8,
+      256,
+      4,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010378,
+      "runner_up_ms": 0.010408,
+      "margin": 0.002891,
+      "candidates": 6,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((1, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      16,
+      8,
+      512,
+      4,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010404,
+      "runner_up_ms": 0.010419,
+      "margin": 0.001514,
+      "candidates": 11,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((16, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      32,
+      16,
+      512,
+      4,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009328,
+      "runner_up_ms": 0.009987,
+      "margin": 0.070565,
+      "candidates": 196,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((16, 5120), (5120, 1152), (-1,), (184320,), (0,), (-1, 1152), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      16,
+      16,
+      512,
+      8,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009052,
+      "runner_up_ms": 0.009178,
+      "margin": 0.013892,
+      "candidates": 151,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((16, 5120), (5120, 1536), (-1,), (245760,), (0,), (-1, 1536), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      16,
+      16,
+      512,
+      4,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009151,
+      "runner_up_ms": 0.009328,
+      "margin": 0.019342,
+      "candidates": 156,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((16, 5120), (5120, 1792), (-1,), (286720,), (0,), (-1, 1792), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      16,
+      8,
+      512,
+      4,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.008919,
+      "runner_up_ms": 0.008926,
+      "margin": 0.000869,
+      "candidates": 156,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((2, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      32,
+      8,
+      256,
+      4,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009041,
+      "runner_up_ms": 0.00905,
+      "margin": 0.000995,
+      "candidates": 6,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((2, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      32,
+      8,
+      256,
+      4,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010356,
+      "runner_up_ms": 0.010358,
+      "margin": 0.000145,
+      "candidates": 6,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((2, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      16,
+      8,
+      512,
+      4,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010569,
+      "runner_up_ms": 0.010652,
+      "margin": 0.007924,
+      "candidates": 11,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((4, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      16,
+      8,
+      256,
+      5,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.009088,
+      "runner_up_ms": 0.009209,
+      "margin": 0.013315,
+      "candidates": 6,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((4, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      32,
+      8,
+      256,
+      4,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01042,
+      "runner_up_ms": 0.010423,
+      "margin": 0.000288,
+      "candidates": 6,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((4, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      16,
+      8,
+      512,
+      4,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.01066,
+      "runner_up_ms": 0.010669,
+      "margin": 0.000797,
+      "candidates": 11,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((8, 1280), (1280, 4096), (-1,), (163840,), (0,), (-1, 4096), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      32,
+      8,
+      256,
+      5,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.0091,
+      "runner_up_ms": 0.009104,
+      "margin": 0.000385,
+      "candidates": 6,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((8, 1280), (1280, 8192), (-1,), (327680,), (0,), (-1, 8192), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      32,
+      8,
+      256,
+      5,
+      1
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010418,
+      "runner_up_ms": 0.010507,
+      "margin": 0.008639,
+      "candidates": 6,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "('mxfp8_gemm', 'CuteDSLMxfp8WarpSplitKRunner', ((8, 2048), (2048, 5120), (-1,), (327680,), (0,), (-1, 5120), (41943040,)), ('torch.bfloat16', True))": [
+    "CuteDSLMxfp8WarpSplitKRunner",
+    [
+      32,
+      8,
+      256,
+      4,
+      2
+    ],
+    [
+      "cuda_graph_profile_replays",
+      1,
+      "l2_cache_policy",
+      "cold-chain:16"
+    ],
+    {
+      "time_ms": 0.010662,
+      "runner_up_ms": 0.010665,
+      "margin": 0.000211,
+      "candidates": 11,
+      "candidate_keys": [
+        "('CuteDSLMxfp8GemmRunner', ('torch.bfloat16', True))",
+        "('CuteDSLMxfp8WarpSplitKRunner', ('torch.bfloat16', True))"
+      ]
+    }
+  ],
+  "_generation": "4bbc0101ca06e84b5af362ce1a5e918f8fddde81d4301fece3c446d817df72ec"
+}
