@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sat, 5 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Wait for a graph capture's stream before it ends
+
+A graph capture waits for its stream before it ends, so everything that
+was launched on the stream during the capture has finished when the
+capture's context exits.
+
+Switch: none.
+Upstream: not proposed yet.
+Drop when: upstream waits for a capture's stream before the capture ends.
+---
+ vllm/distributed/parallel_state.py | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/vllm/distributed/parallel_state.py b/vllm/distributed/parallel_state.py
+index a5edf71..b3ffdb8 100644
+--- a/vllm/distributed/parallel_state.py
++++ b/vllm/distributed/parallel_state.py
+@@ -1776,6 +1776,9 @@ def graph_capture(device: torch.device, stream: torch.cuda.Stream | None = None)
+         dp.graph_capture(context),
+     ):
+         yield context
++        # Everything launched on the capture's stream has finished when the
++        # capture ends.
++        context.stream.synchronize()
+ 
+ 
+ logger = init_logger(__name__)
