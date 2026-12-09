@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sat, 5 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Share the tokenizer pool when it is deep-copied
+
+The renderer's tokenizer is a pool of deep copies of the tokenizer. A
+copy.deepcopy() of the pool is now the pool itself, so a deep copy of an
+object that holds the pool holds the same pool instead of a new one with
+copies of its own. Pickling still builds a new pool.
+
+Switch: none.
+Upstream: not proposed yet.
+Drop when: upstream shares the pool on a deep copy.
+---
+ vllm/tokenizers/hf.py | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/vllm/tokenizers/hf.py b/vllm/tokenizers/hf.py
+index 9950457..e3d9ca2 100644
+--- a/vllm/tokenizers/hf.py
++++ b/vllm/tokenizers/hf.py
+@@ -111,6 +111,11 @@ def maybe_make_thread_pool(tokenizer: _T, copies: int = 1):
+         def __reduce__(self):
+             return maybe_make_thread_pool, (og_tokenizer, copies)
+ 
++        def __deepcopy__(self, memo):
++            # The pool is shared: a deep copy is the pool itself. __reduce__
++            # still builds another pool for pickling and for copy.copy().
++            return self
++
+     TokenizerPool.__name__ = f"TokenizerPool{og_tokenizer.__class__.__name__}"
+ 
+     tokenizer.__class__ = TokenizerPool
