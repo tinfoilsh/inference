@@ -38,6 +38,7 @@ mm-encoder-tp-mode
 override-generation-config
 pooler-config
 port
+prefill-schedule-interval
 reasoning-effort-map
 reasoning-parser
 safetensors-load-strategy

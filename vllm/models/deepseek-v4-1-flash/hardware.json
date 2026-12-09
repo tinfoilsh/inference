@@ -10,6 +10,15 @@
       ]
     },
     {
+      "flag": "--prefill-schedule-interval",
+      "by_gpu": {
+        "10.3": "4"
+      },
+      "unless_set": [
+        "--compilation-config"
+      ]
+    },
+    {
       "flag": "--compilation-config",
       "by_gpu": {
         "default": "{\"mode\":0,\"cudagraph_mode\":\"FULL_DECODE_ONLY\",\"pass_config\":{\"fuse_allreduce_rms\":false}}",
