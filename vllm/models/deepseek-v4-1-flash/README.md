@@ -8,23 +8,35 @@ architecture and configuration hash fails instead of measuring.
 
 | Config | Configuration hash | Measured on |
 | --- | --- | --- |
-| `model-configs/deepseek-v4-1-flash.json` | `e4ab39bfa10a522e8b9dc9e83974733fb8c168d224037082461b78c99ec84fc6` | B300 |
-| `model-configs/deepseek-v4-1-flash.json` | `87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3` | B200 |
+| `model-configs/deepseek-v4-1-flash.json` | `87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3` | B200; B300 is still to be measured |
+| the same with the decode-only graph settings | `e4ab39bfa10a522e8b9dc9e83974733fb8c168d224037082461b78c99ec84fc6` | B300 |
 
 The files were measured with FlashInfer 0.7.6.post1 on vLLM v0.35.0. `model-configs/deepseek-v4-1-flash.throughput.json`
 has no file for this release yet, so a start of it fails until one is measured.
 
 `hardware.json` holds what `model-configs/deepseek-v4-1-flash.json` leaves to the GPU: its `--compilation-config`
-(CUDA graphs for decode batches everywhere, and on B200 also for batches that carry a prefill, at 512 to 8192
-tokens) and, on B200, a step limit of 8192 tokens so that every step fits a graph. These settings are part of the
-configuration hash, so B200 has its own.
+(CUDA graphs for decode batches everywhere, and on B200 and B300 also for batches that carry a prefill, at 512 to
+8192 tokens) and, on B200 and B300, a step limit of 8192 tokens so that every step fits a graph. These settings are
+part of the configuration hash. A config that sets `--compilation-config` itself gets nothing added: with
+`cudagraph_mode` `FULL_DECODE_ONLY` it runs on the choices of the second row, as B300 did before.
 
-The B200 and B300 values also set `cudagraph_decode_attn_metadata` (patch `0022`): at graph capture the engine records the
+On four B300 the prefill graphs and the step limit about doubled the output rate under load and halved the time
+to the first token (one lab guest, 2026-12-05, vLLM v0.34.0; requests of about 1,040 prompt tokens and 400 output
+tokens, 60 s per level, mean of two passes):
+
+| Callers | Output tok/s, decode-only | Output tok/s, with prefill graphs | First token, decode-only | First token, with prefill graphs |
+| --- | --- | --- | --- | --- |
+| 1 | 200 | 245 | 420 ms | 187 ms |
+| 8 | 763 | 1,331 | 593 ms | 266 ms |
+| 32 | 1,583 | 3,105 | 704 ms | 310 ms |
+| 64 | 2,357 | 4,660 | 764 ms | 352 ms |
+
+The value for B200 and B300 also sets `cudagraph_decode_attn_metadata` (patch `0022`): at graph capture the engine records the
 attention-metadata build of every decode step shape its decode graphs serve, and a step on a decode graph replays
 the recording of its shape instead of launching the build's kernels from the host one by one. Every other step
 builds on the host as before: a step that is not on a decode graph, one with a request that is still prefilling or
 with query lengths that are not uniform, one whose shape or attention groups were not recorded. The setting is left
-out of the configuration hash, so the graph settings of both GPUs keep their files. It was measured on B200.
+out of the configuration hash. It was measured on B200.
 
 `model-configs/deepseek-v4-1-flash.json` is meant for four B300 or four B200: it asks for the machine the B200
 hosts give (32 CPUs, 512 GiB, a 448g container). That machine has been booted and put under load on both. On
