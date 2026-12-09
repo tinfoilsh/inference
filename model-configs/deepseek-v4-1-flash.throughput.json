@@ -35,7 +35,7 @@
           "VLLM_ALLREDUCE_USE_SYMM_MEM": "0"
         },
         {
-          "VLLM_ALLREDUCE_USE_FLASHINFER": "0"
+          "VLLM_ALLREDUCE_USE_FLASHINFER": "1"
         },
         {
           "VLLM_ENGINE_READY_TIMEOUT_S": "3600"
