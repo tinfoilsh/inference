@@ -174,7 +174,7 @@
         "--additional-config",
         "{\"decode_backend\":\"auto\",\"kda_spec_decode_backend\":\"flashinfer\"}",
         "--speculative-config",
-        "{\"model\":\"/tinfoil/models/kimi-k3-1-pro-dspark\",\"method\":\"dspark\",\"num_speculative_tokens\":5,\"draft_sample_method\":\"probabilistic\",\"rejection_sample_method\":\"standard\",\"attention_backend\":\"FLASHINFER_MLA\",\"kv_cache_dtype\":\"fp8\"}",
+        "{\"model\":\"/tinfoil/models/kimi-k3-1-pro-dspark\",\"method\":\"dspark\",\"num_speculative_tokens\":3,\"draft_sample_method\":\"probabilistic\",\"rejection_sample_method\":\"standard\",\"attention_backend\":\"FLASHINFER_MLA\",\"kv_cache_dtype\":\"fp8\"}",
         "--reasoning-effort-map",
         "{\"minimal\":\"low\",\"xhigh\":\"max\"}",
         "--port",
