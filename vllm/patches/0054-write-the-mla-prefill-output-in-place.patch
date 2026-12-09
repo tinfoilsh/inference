@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sun, 6 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Write the MLA prefill output of new tokens in place
+
+MLACommonBaseImpl.forward_mha passes the layer's output rows to a
+prefill backend that takes an `out` argument, when the step has no
+chunked context and the backend's output type is the rows' type. The
+allocation of a result and its slice, flatten and copy per layer go
+away. The Kimi K3 attention already does this (writes_out).
+
+Switch: none; it applies to MLA layers whose prefill backend reports supports_out().
+Upstream: not proposed yet.
+Drop when: upstream passes `out` on this path.
+---
+ vllm/model_executor/layers/attention/mla_attention.py | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/vllm/model_executor/layers/attention/mla_attention.py b/vllm/model_executor/layers/attention/mla_attention.py
+index 20f67f2..f20fd51 100644
+--- a/vllm/model_executor/layers/attention/mla_attention.py
++++ b/vllm/model_executor/layers/attention/mla_attention.py
+@@ -3567,6 +3567,11 @@ class MLACommonBaseImpl(MLAAttentionImpl[A], Generic[A]):
+             k = k.to(prefill_metadata.q_data_type)
+             v = v.to(prefill_metadata.q_data_type)
+ 
++        writes_out = output_scale is not None or (
++            not has_context
++            and prefill_metadata.prefill_backend.supports_out()
++            and output.dtype == prefill_metadata.output_dtype
++        )
+         output_prefill = prefill_metadata.prefill_backend.run_prefill_new_tokens(
+             q=q,
+             k=k,
+@@ -3574,7 +3579,7 @@ class MLACommonBaseImpl(MLAAttentionImpl[A], Generic[A]):
+             return_softmax_lse=has_context,
+             out=(
+                 output.view(-1, self.num_heads, self.v_head_dim)
+-                if output_scale is not None
++                if writes_out
+                 else None
+             ),
+             output_scale=output_scale,
+@@ -3609,8 +3614,8 @@ class MLACommonBaseImpl(MLAAttentionImpl[A], Generic[A]):
+                 suffix_output=suffix_output,
+                 suffix_lse=suffix_lse,
+             )
+-        elif output_scale is None:
+-            # With output_scale set, backend already wrote into `output` in place.
++        elif not writes_out:
++            # Otherwise the backend already wrote into `output` in place.
+             assert isinstance(output_prefill, torch.Tensor)
+             output_prefill = output_prefill[..., : self.v_head_dim]
+             output_prefill = output_prefill.flatten(start_dim=-2)

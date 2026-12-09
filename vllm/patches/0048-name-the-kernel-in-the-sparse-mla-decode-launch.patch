@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sun, 6 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Name the trtllm-gen kernel in the sparse MLA decode launch
+
+The sparse MLA decode launch names its FlashInfer backend. With "auto",
+FlashInfer asks its tuner for a runner at each launch, although a sparse
+launch has one candidate (the CuTe DSL kernel takes no sparse top-k) with
+one tactic. With the backend named and no tuning under way, FlashInfer
+takes that runner directly. The kernel and its arguments are the same.
+FlashInferMLASparseImpl only serves backends for compute capability 10.x,
+where "auto" resolves a sparse launch to trtllm-gen.
+
+Switch: none; it applies to FLASHINFER_MLA_SPARSE and FLASH_ATTN_MLA_SPARSE_FA4.
+Upstream: not proposed yet.
+Drop when: upstream names the backend, or FlashInfer's "auto" stops asking the tuner for a single candidate.
+---
+ vllm/v1/attention/backends/mla/flashinfer_mla_sparse.py | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/vllm/v1/attention/backends/mla/flashinfer_mla_sparse.py b/vllm/v1/attention/backends/mla/flashinfer_mla_sparse.py
+index 6acd457..8f0cd76 100644
+--- a/vllm/v1/attention/backends/mla/flashinfer_mla_sparse.py
++++ b/vllm/v1/attention/backends/mla/flashinfer_mla_sparse.py
+@@ -52,6 +52,8 @@ logger = init_logger(__name__)
+ 
+ # CUDA's gridDim.z limit; trtllm-gen MLA decode launches one z-slice per request.
+ _TRTLLM_GEN_MAX_REQUESTS = 65535
++# FlashInfer's name for the backend of the sparse MLA decode launch.
++_TRTLLM_GEN_BACKEND = "trtllm-gen"
+ 
+ 
+ class _FlashInferMLASparseBackendBase(AttentionBackend):
+@@ -1140,6 +1142,7 @@ class FlashInferMLASparseImpl(SparseMLACommonImpl[FlashInferMLASparseMetadata]):
+                 bmm2_scale=self.bmm2_scale,
+                 sparse_mla_top_k=sparse_topk_capacity,
+                 return_lse=lse is not None,
++                backend=_TRTLLM_GEN_BACKEND,
+                 **extra_kwargs,
+             )
+         out = out[:, :num_heads]
