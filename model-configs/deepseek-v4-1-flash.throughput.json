@@ -1,5 +1,5 @@
 {
-  "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
+  "cvm-version": "0.15.7+gpu@sha256:0ce15b60f372a3256cbbdae19020b8bf19fb1ca41fa0d8ad65de12b8ac226e38",
   "cpus": 56,
   "memory": 786432,
   "gpus": 4,
