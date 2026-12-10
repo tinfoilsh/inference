@@ -13,7 +13,7 @@
   "containers": [
     {
       "name": "gpt-oss-safeguard-120b",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:7e32288966702dba3a3663352730d9d348896ccb68bb99f9560675e286ed8481",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:0b259074e9a495cd093d712cdabf04c4ec80a4000f8079244b07ad727622ac6f",
       "runtime": "nvidia",
       "user": "65534:65534",
       "gpus": "all",
@@ -84,8 +84,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.13",
-          "commit": "e43e9d69df01ed170c55b1f9b23e8d539c06d021"
+          "ref": "refs/tags/v0.1.15",
+          "commit": "e14939ecaabb464eacb9892d60d980975df55fa5"
         }
       }
     }
