@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -8,10 +9,15 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 const (
+	// streamWait is how long a response may take to start in a test whose
+	// upstream holds the rest of the body back.
+	streamWait    = 5 * time.Second
 	deltaEvent    = `data: {"id":"chunk-1","choices":[{"delta":{"content":"hi"}}]}`
 	countsEvent   = `data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":3,"total_tokens":14,"prompt_tokens_details":{"cached_tokens":5}}}`
 	doneEvent     = "data: [DONE]"
@@ -159,6 +165,48 @@ func TestNonStreamingMeteredReportsOnHeader(t *testing.T) {
 	}
 	if response.ContentLength != int64(len(document)) {
 		t.Errorf("Content-Length = %d, want %d", response.ContentLength, len(document))
+	}
+}
+
+func TestMeteredAudioIsPassedOnAsItComes(t *testing.T) {
+	const first, second = "the first packet", "the second packet"
+	written := make(chan struct{})
+	release := sync.OnceFunc(func() { close(written) })
+	proxy := startProxy(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "audio/pcm")
+		io.WriteString(writer, first)
+		writer.(http.Flusher).Flush()
+		<-written
+		io.WriteString(writer, second)
+	}))
+	// Registered last, so that it runs before the servers wait for the
+	// upstream to return.
+	t.Cleanup(release)
+
+	ctx, cancel := context.WithTimeout(t.Context(), streamWait)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, proxy.URL+"/v1/audio/speech", strings.NewReader(`{"model":"qwen3-tts","input":"Hello."}`))
+	if err != nil {
+		t.Fatalf("cannot build request: %v", err)
+	}
+	request.Header.Set(usageRequestHeader, "true")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("the response waited for the end of the audio: %v", err)
+	}
+	defer response.Body.Close()
+
+	packet := make([]byte, len(first))
+	if _, err := io.ReadFull(response.Body, packet); err != nil || string(packet) != first {
+		t.Fatalf("first packet = %q, %v", packet, err)
+	}
+	release()
+	rest, err := io.ReadAll(response.Body)
+	if err != nil || string(rest) != second {
+		t.Fatalf("rest = %q, %v", rest, err)
+	}
+	if got := response.Header.Get(usageResponseHeader); got != "" {
+		t.Errorf("header = %q for a body without a usage report", got)
 	}
 }
 
