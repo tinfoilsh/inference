@@ -12,11 +12,12 @@ set -euo pipefail
 readonly OWNER="tinfoilsh"
 readonly REPOSITORY="inference"
 readonly REGISTRY="ghcr.io/${OWNER}/${REPOSITORY}"
-readonly IMAGES=(sidecar vllm omni diarize)
+# The images a release builds. omni is not built on this vLLM base: its pins and provenance stay.
+readonly IMAGES=(sidecar vllm diarize)
 readonly DIGEST_PATTERN='sha256:[0-9a-f]{64}'
 # The base branch with configs of its own, and those configs.
 readonly BRANCH_BASE="v0.34.1rc0"
-readonly BRANCH_CONFIGS=" inkling-2-small.json kimi-k3-1-pro.json "
+readonly BRANCH_CONFIGS=" "
 readonly BRANCH_TAG='^v[0-9]+\.[0-9]+\.[0-9]+-(v.+)$'
 readonly RELEASE_TAG='^v[0-9]+\.[0-9]+\.[0-9]+(-v.+)?$'
 # The build an attestation's certificate names, as a config states it.
@@ -116,14 +117,15 @@ done
 
 for config in "${configs[@]}"; do
   jq --indent 2 --arg registry "${REGISTRY}/" --argjson build "${build}" '
-    .containers |= map(
-      if (.image // "" | startswith($registry)) then
+    ($ARGS.positional | map($registry + .)) as $pinned
+    | .containers |= map(
+      if (.image // "") as $image | $pinned | index($image) then
         if $build == null then del(.provenance)
         else .provenance = {github: ($build | {repository, repository_id, workflow, ref, commit})} end
       else . end
     )
     | if $build == null then . else .security."include-config-in-attestation" = true end
-  ' "${config}" > "${config}.new"
+  ' "${config}" --args "${resolved[@]}" > "${config}.new"
   mv "${config}.new" "${config}"
 done
 if [[ "${build}" != "null" ]]; then
