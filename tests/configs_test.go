@@ -483,10 +483,11 @@ func checkPrivileges(container tinfoilconfig.Container, environment []string) er
 	return nil
 }
 
-// mountOption returns the value the options of a mount give name, or "".
+// mountOption returns the value the options of a mount give name, or "". Of an
+// option given more than once the last one counts, as it does at the mount.
 func mountOption(options []string, name string) string {
-	for _, option := range options {
-		if value, found := strings.CutPrefix(option, name+"="); found {
+	for index := len(options) - 1; index >= 0; index-- {
+		if value, found := strings.CutPrefix(options[index], name+"="); found {
 			return value
 		}
 	}
@@ -574,6 +575,7 @@ func TestOnlyAModelServerWithAUserIDPerWorkerStartsAsRootWithCapabilities(t *tes
 		{"a home that names no owner", mounted("size=2g,mode=0700,exec"), unique},
 		{"a home that root owns", mounted("size=2g,mode=0700,exec,uid=0,gid=0"), unique},
 		{"a home of root's group", mounted("size=2g,mode=0700,exec,uid=65534,gid=0"), unique},
+		{"a home whose owner a later option makes root", mounted("size=2g,mode=0700,exec,uid=65534,gid=65534,uid=0"), unique},
 		{"no home", server("", workerIDCapabilities...), []string{workerIDsVariable + "=" + uniqueWorkerIDs}},
 	}
 	for _, test := range refused {
