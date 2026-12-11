@@ -153,7 +153,10 @@ func TestModelConfigs(t *testing.T) {
 						name, requestWorkersVariable, sharedRequestParser)
 				}
 				single := variable(environment, requestWorkersVariable) != sharedRequestParser
-				switch refuses := variable(environment, refuseUnlistedVariable) == refuseUnlisted; {
+				set := variable(environment, refuseUnlistedVariable)
+				switch refuses := set == refuseUnlisted; {
+				case set != "" && !refuses:
+					t.Errorf("%s sets %s to %q; set it to %s or leave it unset", name, refuseUnlistedVariable, set, refuseUnlisted)
 				case !single && refuses:
 					t.Errorf("%s sets %s without single-use request workers", name, refuseUnlistedVariable)
 				case single && !refuses && unlistedCallContainers[name] == "":
