@@ -229,6 +229,11 @@ def _check(result: int, what: str) -> int:
     return result
 
 
+def refuse_new_privileges() -> None:
+    """Have the kernel give no program more privilege than the process that starts it, from here on."""
+    _check(_libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "prctl(PR_SET_NO_NEW_PRIVS)")
+
+
 def die_with_parent(signal_number: int, parent: int) -> None:
     """Have the kernel send this process `signal_number` when `parent`, the process that forked it, ends."""
     _check(_libc.prctl(PR_SET_PDEATHSIG, signal_number, 0, 0, 0), "prctl(PR_SET_PDEATHSIG)")

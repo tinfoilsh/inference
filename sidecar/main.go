@@ -63,6 +63,9 @@ func main() {
 		if len(child) != 0 {
 			log.Fatalf("%s is set, so no upstream command may be given", backendsVariable)
 		}
+		if os.Getenv(workerIDsVariable) != "" {
+			log.Fatalf("%s is set, and a routing sidecar has no request workers", workerIDsVariable)
+		}
 		route(env("SIDECAR_LISTEN", defaultListenPort), os.Getenv(routedPathsVariable))
 	}
 	if len(child) == 0 {
@@ -82,6 +85,10 @@ func main() {
 	singleUse, err := selectRequestWorkers(os.Getenv(requestWorkersVariable))
 	if err != nil {
 		log.Fatalf("%s: %v", requestWorkersVariable, err)
+	}
+	engineIDs, err := engineUser(os.Getenv(workerIDsVariable), singleUse, os.Geteuid(), os.Getenv(homeVariable))
+	if err != nil {
+		log.Fatalf("%s: %v", workerIDsVariable, err)
 	}
 	startLimit, err := startLimitFrom(os.Getenv(startLimitVariable))
 	if err != nil {
@@ -126,12 +133,20 @@ func main() {
 		child = upstreamCommand(child, upstreamPort)
 	}
 
-	cmd := exec.Command(child[0], child[1:]...)
+	cmd := runAs(exec.Command(child[0], child[1:]...), engineIDs)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Start(); err != nil {
 		log.Fatalf("cannot start %s: %v", child[0], err)
 	}
 	commands = append(commands, cmd)
+	if engineIDs != nil {
+		// Root was for starting the supervisor, which gives each worker its id,
+		// and the engine under ids of its own.
+		if err := kernelIDs.become(engineIDs); err != nil {
+			log.Fatalf("%s: the sidecar cannot leave root: %v", workerIDsVariable, err)
+		}
+		log.Printf("request workers run under user ids of their own; the engine and the sidecar run as user %d and group %d", engineIDs.Uid, engineIDs.Gid)
+	}
 
 	var stopping atomic.Bool
 	signals := make(chan os.Signal, 1)
