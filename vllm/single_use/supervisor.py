@@ -812,7 +812,8 @@ def unique_ids() -> tuple[int, int] | None:
     except OSError as error:
         log(f"{ids.VARIABLE}={ids.UNIQUE}, but the owner of the home directory cannot be read: {error}; giving up")
         sys.exit(1)
-    if lacking := ids.lacking(os.getresuid(), ids.capabilities(ids.EFFECTIVE_SET), owner):
+    held = (ids.capabilities(ids.EFFECTIVE_SET), ids.capabilities(ids.PERMITTED_SET))
+    if lacking := ids.lacking(os.getresuid(), *held, owner):
         log(f"{ids.VARIABLE}={ids.UNIQUE}, but " + "; ".join(lacking) + "; giving up")
         sys.exit(1)
     log(

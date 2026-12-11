@@ -82,29 +82,31 @@ def test_a_capability_set_is_read_from_the_status_of_the_process():
 
 
 def test_a_root_supervisor_with_exactly_the_capabilities_it_needs_lacks_nothing():
-    assert ids.lacking(ROOT_USERS, NEEDED, ENGINE) == []
+    assert ids.lacking(ROOT_USERS, NEEDED, NEEDED, ENGINE) == []
 
 
 @pytest.mark.parametrize(
-    "users,effective,owner,named",
+    "users,effective,permitted,owner,named",
     [
-        ((65534, 65534, 65534), NEEDED, ENGINE, "not as root"),
-        ((65534, 0, 0), NEEDED, ENGINE, "not as root"),
-        (ROOT_USERS, 0, ENGINE, "lacks CAP_KILL, CAP_SETGID, CAP_SETUID"),
+        ((65534, 65534, 65534), NEEDED, NEEDED, ENGINE, "not as root"),
+        ((65534, 0, 0), NEEDED, NEEDED, ENGINE, "not as root"),
+        (ROOT_USERS, 0, NEEDED, ENGINE, "lacks CAP_KILL, CAP_SETGID, CAP_SETUID"),
         *(
-            (ROOT_USERS, NEEDED & ~(1 << place), ENGINE, f"lacks {name}")
+            (ROOT_USERS, NEEDED & ~(1 << place), NEEDED, ENGINE, f"lacks {name}")
             for name, place in ids.NEEDED_CAPABILITIES.items()
         ),
         # With the capability that passes over file permissions as well.
-        (ROOT_USERS, NEEDED | 1 << 1, ENGINE, "no use for (0x2 "),
-        (ROOT_USERS, NEEDED, (ids.ROOT, ENGINE[1]), "belongs to root"),
-        (ROOT_USERS, NEEDED, (ENGINE[0], ids.ROOT), "belongs to root"),
-        (ROOT_USERS, NEEDED, (ids.WORKER_IDS[0], ENGINE[1]), "one of the ids workers run under"),
-        (ROOT_USERS, NEEDED, (ENGINE[0], ids.WORKER_IDS[-1]), "one of the ids workers run under"),
+        (ROOT_USERS, NEEDED | 1 << 1, NEEDED, ENGINE, "no use for (0x2 of its effective"),
+        # Permitted only: it would become effective again when the supervisor returns to root.
+        (ROOT_USERS, NEEDED, NEEDED | 1 << 1, ENGINE, "no use for (0x2 of its permitted"),
+        (ROOT_USERS, NEEDED, NEEDED, (ids.ROOT, ENGINE[1]), "belongs to root"),
+        (ROOT_USERS, NEEDED, NEEDED, (ENGINE[0], ids.ROOT), "belongs to root"),
+        (ROOT_USERS, NEEDED, NEEDED, (ids.WORKER_IDS[0], ENGINE[1]), "one of the ids workers run under"),
+        (ROOT_USERS, NEEDED, NEEDED, (ENGINE[0], ids.WORKER_IDS[-1]), "one of the ids workers run under"),
     ],
 )
-def test_what_a_supervisor_lacks_to_give_workers_their_ids_is_named(users, effective, owner, named):
-    lacking = ids.lacking(users, effective, owner)
+def test_what_a_supervisor_lacks_to_give_workers_their_ids_is_named(users, effective, permitted, owner, named):
+    lacking = ids.lacking(users, effective, permitted, owner)
     assert len(lacking) == 1 and named in lacking[0]
 
 

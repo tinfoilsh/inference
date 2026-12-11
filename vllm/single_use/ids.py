@@ -58,10 +58,11 @@ def capabilities(name: str, status: str | None = None) -> int:
     raise ValueError(f"the process status names no {name}")
 
 
-def lacking(users: tuple[int, ...], effective: int, owner: tuple[int, int]) -> list[str]:
+def lacking(users: tuple[int, ...], effective: int, permitted: int, owner: tuple[int, int]) -> list[str]:
     """Why a supervisor cannot run every worker under an id of its own; empty if it can.
 
-    `users` are its real, effective and saved user ids, `effective` is its effective capability set and `owner`
+    `users` are its real, effective and saved user ids, `effective` and `permitted` are its capability sets of
+    those names (what is permitted becomes effective again each time the supervisor returns to root) and `owner`
     is who owns the home directory.
     """
     reasons = []
@@ -71,8 +72,9 @@ def lacking(users: tuple[int, ...], effective: int, owner: tuple[int, int]) -> l
     if missing:
         reasons.append(f"the supervisor lacks {', '.join(missing)}")
     needed = sum(1 << place for place in NEEDED_CAPABILITIES.values())
-    if extra := effective & ~needed:
-        reasons.append(f"the supervisor holds capabilities it has no use for ({extra:#x} of its effective set)")
+    for held, name in ((effective, "effective"), (permitted, "permitted")):
+        if extra := held & ~needed:
+            reasons.append(f"the supervisor holds capabilities it has no use for ({extra:#x} of its {name} set)")
     if ROOT in owner:
         reasons.append("the home directory belongs to root, and the engine is to run as its owner")
     elif owner[0] in WORKER_IDS or owner[1] in WORKER_IDS:
