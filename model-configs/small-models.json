@@ -254,7 +254,6 @@
       "name": "voxtral-mini-4b-realtime",
       "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "memory": "32g",
       "restart": "always",
@@ -285,6 +284,9 @@
         },
         {
           "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -334,6 +336,11 @@
         "timeout": "5s",
         "start_period": "15m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
@@ -348,7 +355,6 @@
       "name": "whisper-large-v3-turbo",
       "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "memory": "16g",
       "restart": "always",
@@ -379,6 +385,9 @@
         },
         {
           "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -414,6 +423,11 @@
         "timeout": "5s",
         "start_period": "10m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
@@ -428,7 +442,6 @@
       "name": "nomic-embed-text",
       "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "memory": "16g",
       "restart": "always",
@@ -459,6 +472,9 @@
         },
         {
           "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -494,6 +510,11 @@
         "timeout": "5s",
         "start_period": "10m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
@@ -556,7 +577,6 @@
       "name": "qwen-embed-text",
       "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "memory": "6g",
       "restart": "always",
@@ -587,6 +607,9 @@
         },
         {
           "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -625,6 +648,11 @@
         "timeout": "5s",
         "start_period": "10m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",

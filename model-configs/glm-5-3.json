@@ -16,7 +16,6 @@
       "name": "glm-5-3",
       "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "shm_size": "384g",
       "restart": "always",
@@ -62,6 +61,9 @@
         },
         {
           "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -127,6 +129,11 @@
         "timeout": "5s",
         "start_period": "120m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
