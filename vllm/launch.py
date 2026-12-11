@@ -7,6 +7,10 @@ import shutil
 import sys
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))
+
+from single_use import ids  # noqa: E402
+
 SIDECAR_COMMAND = ("/opt/tinfoil/inference-sidecar", "vllm", "serve")
 MODELS_DIRECTORY = Path("/opt/tinfoil/models")
 TABLE_NAME = "hardware.json"
@@ -145,6 +149,13 @@ def copy_cache(source, ranks=1):
 def main():
     arguments = sys.argv[1:]
     command = [*SIDECAR_COMMAND, *arguments]
+    # A launcher that starts as root, for workers with user ids of their own, fills the home directory as its owner.
+    borrows = ids.wanted() and os.geteuid() == ids.ROOT
+    if borrows:
+        try:
+            ids.act_as(*ids.home_owner())
+        except OSError as error:
+            sys.exit(f"launch: {ids.VARIABLE}={ids.UNIQUE}, but the home directory's owner cannot be acted as: {error}")
     directory = model_directory(arguments)
     if directory is not None and (directory / CACHE_FILES).is_dir():
         copy_cache(directory / CACHE_FILES, rank_count(arguments))
@@ -162,6 +173,8 @@ def main():
 
         table = json.loads(path.read_text())
         command = serving_command(arguments, table, torch.cuda.get_device_capability())
+    if borrows:
+        ids.act_as_root()
     os.execv(command[0], command)
 
 
