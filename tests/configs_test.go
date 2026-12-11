@@ -48,6 +48,10 @@ const (
 	// Every setting of the sidecar starts with this.
 	sidecarPrefix       = "SIDECAR_"
 	sharedRequestParser = "shared"
+	// refuseUnlistedVariable set to refuseUnlisted has the single-use request
+	// workers refused every system call outside their list.
+	refuseUnlistedVariable = "SINGLE_USE_SECCOMP_REFUSE_UNLISTED"
+	refuseUnlisted         = "1"
 
 	// workerIDsVariable is set to uniqueWorkerIDs by a config to run every
 	// request worker of a model server under a user id of its own.
@@ -69,6 +73,11 @@ var (
 		"small-models.json/qwen3-tts":   speechServerReason,
 		"small-models.json/voxtral-tts": speechServerReason,
 	}
+
+	// unlistedCallContainers is every container with single-use request
+	// workers that are not refused the system calls outside their list, as
+	// "<config file>/<container>", with the reason.
+	unlistedCallContainers = map[string]string{}
 
 	// processorArguments is every container whose callers may set processor
 	// arguments, as "<config file>/<container>", with what they may set.
@@ -145,12 +154,30 @@ func TestModelConfigs(t *testing.T) {
 					t.Errorf("%s runs the text-to-speech server, which needs %s=%s and an entry in the list of opt-outs",
 						name, requestWorkersVariable, sharedRequestParser)
 				}
+				single := variable(environment, requestWorkersVariable) != sharedRequestParser
+				set := variable(environment, refuseUnlistedVariable)
+				switch refuses := set == refuseUnlisted; {
+				case set != "" && !refuses:
+					t.Errorf("%s sets %s to %q; set it to %s or leave it unset", name, refuseUnlistedVariable, set, refuseUnlisted)
+				case !single && refuses:
+					t.Errorf("%s sets %s without single-use request workers", name, refuseUnlistedVariable)
+				case single && !refuses && unlistedCallContainers[name] == "":
+					t.Errorf("%s runs single-use request workers without %s=%s; set it, or list the container with its reason",
+						name, refuseUnlistedVariable, refuseUnlisted)
+				case single && refuses && unlistedCallContainers[name] != "":
+					t.Errorf("%s is listed as not refusing unlisted system calls but does", name)
+				}
 			}
 		})
 	}
 	for name := range sharedParserContainers {
 		if !optedOut[name] {
 			t.Errorf("%s is listed as opting out of single-use request workers but does not", name)
+		}
+	}
+	for name := range unlistedCallContainers {
+		if !containers[name] {
+			t.Errorf("%s is listed as not refusing unlisted system calls but no config has it", name)
 		}
 	}
 	for name := range processorArguments {

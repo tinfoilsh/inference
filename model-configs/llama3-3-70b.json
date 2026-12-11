@@ -1,5 +1,5 @@
 {
-  "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
+  "cvm-version": "0.15.8+gpu@sha256:5f328fdbb69cb1430e15bcc0f4ca11ecffd9afd85301fe27691a147b81511883",
   "cpus": 16,
   "memory": 65536,
   "gpus": 1,
@@ -13,9 +13,8 @@
   "containers": [
     {
       "name": "llama3-3-70b-fp8",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:0449276872de04bcf7251a0677cffc72f47010171936da7373c01a1ac9b418e8",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "restart": "always",
       "env": [
@@ -42,6 +41,12 @@
         },
         {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
+        },
+        {
+          "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -77,13 +82,18 @@
         "timeout": "5s",
         "start_period": "30m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.6",
-          "commit": "3126f77addd34de8524bc58a4e17163152fab1ba"
+          "ref": "refs/tags/v0.1.17",
+          "commit": "3ee6ee6c09af1fa4182b5ff310f61a6325e7c062"
         }
       }
     }

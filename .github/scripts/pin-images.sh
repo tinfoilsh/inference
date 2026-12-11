@@ -4,7 +4,7 @@
 # usage: .github/scripts/pin-images.sh <tag> [config file name ...]
 #
 # The tag is one the Containers workflow pushed; gh must be able to read the organization's packages.
-# A tag of a base/<base> branch (<version>-<base>) pins that branch's configs, any other tag the rest.
+# A tag of a base/<base> branch (<version>-<base>) is refused: no config runs such a branch's images.
 # A release's images are attested: their containers get the build as `provenance`. Other tags remove it.
 # With config file names, only those configs are pinned.
 set -euo pipefail
@@ -12,13 +12,11 @@ set -euo pipefail
 readonly OWNER="tinfoilsh"
 readonly REPOSITORY="inference"
 readonly REGISTRY="ghcr.io/${OWNER}/${REPOSITORY}"
-readonly IMAGES=(sidecar vllm omni diarize)
+# The images a release builds. omni is not built on this vLLM base: its pins and provenance stay.
+readonly IMAGES=(sidecar vllm diarize)
 readonly DIGEST_PATTERN='sha256:[0-9a-f]{64}'
-# The base branch with configs of its own, and those configs.
-readonly BRANCH_BASE="v0.34.1rc0"
-readonly BRANCH_CONFIGS=" inkling-2-small.json kimi-k3-1-pro.json "
 readonly BRANCH_TAG='^v[0-9]+\.[0-9]+\.[0-9]+-(v.+)$'
-readonly RELEASE_TAG='^v[0-9]+\.[0-9]+\.[0-9]+(-v.+)?$'
+readonly RELEASE_TAG='^v[0-9]+\.[0-9]+\.[0-9]+$'
 # The build an attestation's certificate names, as a config states it.
 readonly BUILD_OF_ATTESTATION='.[0].verificationResult.signature.certificate | {
   repository: (.sourceRepositoryURI | ltrimstr("https://github.com/")),
@@ -45,33 +43,16 @@ for name in "$@"; do
   fi
 done
 
-of_branch="no"
 if [[ "${TAG}" =~ ${BRANCH_TAG} ]]; then
-  if [[ "${BASH_REMATCH[1]}" != "${BRANCH_BASE}" ]]; then
-    echo "no configs are listed for base/${BASH_REMATCH[1]}" >&2
-    exit 1
-  fi
-  of_branch="yes"
+  echo "no config runs the images of base/${BASH_REMATCH[1]}" >&2
+  exit 1
 fi
 configs=()
 for config in model-configs/*.json; do
-  listed="no"
-  if [[ "${BRANCH_CONFIGS}" == *" ${config##*/} "* ]]; then
-    listed="yes"
-  fi
-  if [[ "${listed}" == "${of_branch}" ]] && [[ "${ONLY}" == "  " || "${ONLY}" == *" ${config##*/} "* ]]; then
+  if [[ "${ONLY}" == "  " || "${ONLY}" == *" ${config##*/} "* ]]; then
     configs+=("${config}")
   fi
 done
-
-if [[ ${#configs[@]} -eq 0 ]]; then
-  echo "no config to pin for ${TAG}" >&2
-  exit 1
-fi
-if [[ $# -gt 0 && ${#configs[@]} -ne $# ]]; then
-  echo "${TAG} does not release every named config; it would pin only: ${configs[*]}" >&2
-  exit 1
-fi
 
 # Resolve every image first, so a missing one leaves the configs untouched.
 resolved=()
@@ -116,14 +97,15 @@ done
 
 for config in "${configs[@]}"; do
   jq --indent 2 --arg registry "${REGISTRY}/" --argjson build "${build}" '
-    .containers |= map(
-      if (.image // "" | startswith($registry)) then
+    ($ARGS.positional | map($registry + .)) as $pinned
+    | .containers |= map(
+      if (.image // "") as $image | $pinned | index($image) then
         if $build == null then del(.provenance)
         else .provenance = {github: ($build | {repository, repository_id, workflow, ref, commit})} end
       else . end
     )
     | if $build == null then . else .security."include-config-in-attestation" = true end
-  ' "${config}" > "${config}.new"
+  ' "${config}" --args "${resolved[@]}" > "${config}.new"
   mv "${config}.new" "${config}"
 done
 if [[ "${build}" != "null" ]]; then

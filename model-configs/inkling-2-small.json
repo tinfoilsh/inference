@@ -1,5 +1,5 @@
 {
-  "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
+  "cvm-version": "0.15.8+gpu@sha256:5f328fdbb69cb1430e15bcc0f4ca11ecffd9afd85301fe27691a147b81511883",
   "cpus": 32,
   "memory": 786432,
   "gpus": 4,
@@ -14,9 +14,8 @@
   "containers": [
     {
       "name": "inkling-2-small",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:b1acebe21a1aa223fd0acc4567608ff6df5ededc1f306f124c97ebd7d82a7e6f",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "memory": "704g",
       "shm_size": "16g",
@@ -66,6 +65,12 @@
         },
         {
           "SIDECAR_REQUEST_POLICY": "strict"
+        },
+        {
+          "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -118,13 +123,18 @@
         "timeout": "5s",
         "start_period": "120m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.9-v0.34.1rc0",
-          "commit": "c3d3d368b5a3b814d151abe3788102b0c3780391"
+          "ref": "refs/tags/v0.1.17",
+          "commit": "3ee6ee6c09af1fa4182b5ff310f61a6325e7c062"
         }
       }
     }

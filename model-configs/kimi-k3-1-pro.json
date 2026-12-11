@@ -1,5 +1,5 @@
 {
-  "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
+  "cvm-version": "0.15.8+gpu@sha256:5f328fdbb69cb1430e15bcc0f4ca11ecffd9afd85301fe27691a147b81511883",
   "cpus": 32,
   "memory": 1048576,
   "gpus": 8,
@@ -24,9 +24,8 @@
         "kimi-k3-1-pro",
         "kimi-k3-1-pro-dspark"
       ],
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:d8c1e17d1634685811c685b87d52e402a941f05f4fa28307bd08545d237a6f9b",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "memory": "960g",
       "shm_size": "800g",
@@ -121,6 +120,12 @@
         },
         {
           "SIDECAR_REGEX_CONSTRAINTS": "refuse"
+        },
+        {
+          "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -197,13 +202,18 @@
         "timeout": "5s",
         "start_period": "120m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.13-v0.34.1rc0",
-          "commit": "eb8d5da616f0db2b79b101202ae0a217759b23e7"
+          "ref": "refs/tags/v0.1.17",
+          "commit": "3ee6ee6c09af1fa4182b5ff310f61a6325e7c062"
         }
       }
     }

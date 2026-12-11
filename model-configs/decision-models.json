@@ -1,5 +1,5 @@
 {
-  "cvm-version": "0.15.5+gpu@sha256:e965aa0ec36b7338752a08aaec37dd7d46109f582dbd67b36ff87453f8b56480",
+  "cvm-version": "0.15.8+gpu@sha256:5f328fdbb69cb1430e15bcc0f4ca11ecffd9afd85301fe27691a147b81511883",
   "cpus": 16,
   "memory": 131072,
   "gpus": 1,
@@ -26,7 +26,7 @@
   "containers": [
     {
       "name": "router",
-      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:e07f893dbad6d57317ffa847ae1ea55141267064cb1e22d8245a6cc10ca0059e",
+      "image": "ghcr.io/tinfoilsh/inference/sidecar@sha256:df9dc8e775206c1723ea5f172d00b170c6491790ee8b7356353d5dcb4055cdf6",
       "user": "65534:65534",
       "restart": "always",
       "env": [
@@ -48,16 +48,15 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.12",
-          "commit": "69696a82ab12e8abc1be759b5a5ff61b857299ee"
+          "ref": "refs/tags/v0.1.17",
+          "commit": "3ee6ee6c09af1fa4182b5ff310f61a6325e7c062"
         }
       }
     },
     {
       "name": "decision-large",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:aaa49d6ed4b2e35f78df9d2d2264e58aa16b6a5d958c4bf3491919feed20b6d5",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "restart": "always",
       "env": [
@@ -81,6 +80,12 @@
         },
         {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
+        },
+        {
+          "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -119,21 +124,25 @@
         "timeout": "5s",
         "start_period": "15m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.12",
-          "commit": "69696a82ab12e8abc1be759b5a5ff61b857299ee"
+          "ref": "refs/tags/v0.1.17",
+          "commit": "3ee6ee6c09af1fa4182b5ff310f61a6325e7c062"
         }
       }
     },
     {
       "name": "decision-medium",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:aaa49d6ed4b2e35f78df9d2d2264e58aa16b6a5d958c4bf3491919feed20b6d5",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "restart": "always",
       "env": [
@@ -157,6 +166,12 @@
         },
         {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
+        },
+        {
+          "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -195,21 +210,25 @@
         "timeout": "5s",
         "start_period": "10m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.12",
-          "commit": "69696a82ab12e8abc1be759b5a5ff61b857299ee"
+          "ref": "refs/tags/v0.1.17",
+          "commit": "3ee6ee6c09af1fa4182b5ff310f61a6325e7c062"
         }
       }
     },
     {
       "name": "decision-small",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:aaa49d6ed4b2e35f78df9d2d2264e58aa16b6a5d958c4bf3491919feed20b6d5",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
       "runtime": "nvidia",
-      "user": "65534:65534",
       "gpus": "all",
       "restart": "always",
       "env": [
@@ -233,6 +252,12 @@
         },
         {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
+        },
+        {
+          "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
+        },
+        {
+          "SIDECAR_WORKER_IDS": "unique"
         }
       ],
       "command": [
@@ -271,13 +296,18 @@
         "timeout": "5s",
         "start_period": "10m"
       },
+      "cap_add": [
+        "SETUID",
+        "SETGID",
+        "KILL"
+      ],
       "provenance": {
         "github": {
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.12",
-          "commit": "69696a82ab12e8abc1be759b5a5ff61b857299ee"
+          "ref": "refs/tags/v0.1.17",
+          "commit": "3ee6ee6c09af1fa4182b5ff310f61a6325e7c062"
         }
       }
     }
