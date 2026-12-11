@@ -48,6 +48,11 @@ const (
 	// Every setting of the sidecar starts with this.
 	sidecarPrefix       = "SIDECAR_"
 	sharedRequestParser = "shared"
+
+	// workerIDsVariable is set to uniqueWorkerIDs by a config to run every
+	// request worker of a model server under a user id of its own.
+	workerIDsVariable = "SIDECAR_WORKER_IDS"
+	uniqueWorkerIDs   = "unique"
 )
 
 var (
@@ -169,11 +174,8 @@ func checkContainer(t *testing.T, container tinfoilconfig.Container, baseline []
 	if container.ReadOnly != nil && !*container.ReadOnly {
 		t.Errorf("%s: the root filesystem must stay read-only", container.Name)
 	}
-	if len(container.CapAdd)+len(container.Devices) != 0 {
-		t.Errorf("%s: added capabilities and devices are not allowed", container.Name)
-	}
-	if !unprivilegedUser.MatchString(container.User) {
-		t.Errorf("%s: user %q must be a numeric user and group other than root", container.Name, container.User)
+	if len(container.Devices) != 0 {
+		t.Errorf("%s: added devices are not allowed", container.Name)
 	}
 	if container.CVMAdmin || container.SealRegister || container.Attestation {
 		t.Errorf("%s: a model container gets none of the enclave's own interfaces", container.Name)
@@ -190,6 +192,9 @@ func checkContainer(t *testing.T, container tinfoilconfig.Container, baseline []
 	environment, err := containerEnvironment(container, baseline)
 	if err != nil {
 		t.Fatalf("%s: %v", container.Name, err)
+	}
+	if err := checkPrivileges(container, environment); err != nil {
+		t.Errorf("%s: %v", container.Name, err)
 	}
 	switch {
 	case strings.HasPrefix(container.Image, modelServer), strings.HasPrefix(container.Image, speechServer):
@@ -438,6 +443,56 @@ func TestEffortMapsSendEveryEffortToAServedOne(t *testing.T) {
 // unprivilegedUser matches a numeric user and group, neither of them root.
 var unprivilegedUser = regexp.MustCompile(`^[1-9][0-9]*:[1-9][0-9]*$`)
 
+var (
+	// rootUsers are the ways a container starts as root: no user, or root's numbers.
+	rootUsers = []string{"", "0:0"}
+
+	// workerIDCapabilities are what a model server adds to give every request
+	// worker a user id of its own and to end it, and what no other container adds.
+	workerIDCapabilities = []string{"KILL", "SETGID", "SETUID"}
+)
+
+// checkPrivileges holds a container to a user other than root and to no added
+// capability. A model server that runs every request worker under a user id
+// of its own is the exception: it starts as root with workerIDCapabilities and
+// no other, and the owner its home's mount names is who its engine runs as.
+func checkPrivileges(container tinfoilconfig.Container, environment []string) error {
+	ids := variable(environment, workerIDsVariable)
+	if ids == "" {
+		if len(container.CapAdd) != 0 {
+			return errors.New("added capabilities are not allowed")
+		}
+		if !unprivilegedUser.MatchString(container.User) {
+			return fmt.Errorf("user %q must be a numeric user and group other than root", container.User)
+		}
+		return nil
+	}
+	home := strings.Split(container.Tmpfs[variable(environment, homeVariable)], ",")
+	switch {
+	case ids != uniqueWorkerIDs:
+		return fmt.Errorf("%s is %q, want %q or nothing", workerIDsVariable, ids, uniqueWorkerIDs)
+	case !strings.HasPrefix(container.Image, modelServer) || variable(environment, requestWorkersVariable) != "":
+		return fmt.Errorf("%s is for a model server with single-use request workers", workerIDsVariable)
+	case !slices.Contains(rootUsers, container.User):
+		return fmt.Errorf("with %s the container starts as root, and its user is %q", workerIDsVariable, container.User)
+	case !slices.Equal(slices.Sorted(slices.Values(container.CapAdd)), workerIDCapabilities):
+		return fmt.Errorf("with %s the added capabilities are %v and no other, not %v", workerIDsVariable, workerIDCapabilities, container.CapAdd)
+	case !unprivilegedUser.MatchString(mountOption(home, "uid") + ":" + mountOption(home, "gid")):
+		return fmt.Errorf("with %s the home's mount names the user and group the engine runs as, neither of them root", workerIDsVariable)
+	}
+	return nil
+}
+
+// mountOption returns the value the options of a mount give name, or "".
+func mountOption(options []string, name string) string {
+	for _, option := range options {
+		if value, found := strings.CutPrefix(option, name+"="); found {
+			return value
+		}
+	}
+	return ""
+}
+
 // checkHome requires the model server's home, where its caches go, to be a
 // scratch mount owned by the user it runs as.
 func checkHome(t *testing.T, container tinfoilconfig.Container, environment []string) {
@@ -453,10 +508,78 @@ func checkHome(t *testing.T, container tinfoilconfig.Container, environment []st
 		t.Errorf("%s: %s must name one of the container's tmpfs mounts", container.Name, homeVariable)
 		return
 	}
+	if variable(environment, workerIDsVariable) != "" {
+		// The container starts as root, and checkPrivileges reads the owner.
+		return
+	}
 	user, group, _ := strings.Cut(container.User, ":")
 	settings := strings.Split(options, ",")
 	if !slices.Contains(settings, "uid="+user) || !slices.Contains(settings, "gid="+group) {
 		t.Errorf("%s: the tmpfs at %s must be owned by user %s and group %s", container.Name, home, user, group)
+	}
+}
+
+func TestOnlyAModelServerWithAUserIDPerWorkerStartsAsRootWithCapabilities(t *testing.T) {
+	const home = "/home/model"
+	owned := map[string]string{home: "size=2g,mode=0700,exec,uid=65534,gid=65534"}
+	usual := []string{homeVariable + "=" + home}
+	unique := append(slices.Clone(usual), workerIDsVariable+"="+uniqueWorkerIDs)
+	server := func(user string, added ...string) tinfoilconfig.Container {
+		return tinfoilconfig.Container{Image: modelServer + "sha256:0", User: user, CapAdd: added, Tmpfs: owned}
+	}
+	admitted := []struct {
+		name        string
+		container   tinfoilconfig.Container
+		environment []string
+	}{
+		{"a user other than root and no capability", server("65534:65534"), usual},
+		{"root with the capabilities for worker ids", server("", "SETUID", "SETGID", "KILL"), unique},
+		{"root by its numbers", server("0:0", "KILL", "SETGID", "SETUID"), unique},
+	}
+	for _, test := range admitted {
+		if err := checkPrivileges(test.container, test.environment); err != nil {
+			t.Errorf("%s was refused: %v", test.name, err)
+		}
+	}
+
+	elsewhere := func(image string) tinfoilconfig.Container {
+		container := server("", workerIDCapabilities...)
+		container.Image = image + "sha256:0"
+		return container
+	}
+	mounted := func(options string) tinfoilconfig.Container {
+		container := server("", workerIDCapabilities...)
+		container.Tmpfs = map[string]string{home: options}
+		return container
+	}
+	refused := []struct {
+		name        string
+		container   tinfoilconfig.Container
+		environment []string
+	}{
+		{"root without the setting", server(""), usual},
+		{"the capabilities without the setting", server("65534:65534", workerIDCapabilities...), usual},
+		{"one capability without the setting", server("65534:65534", "KILL"), usual},
+		{"the setting with a user other than root", server("65534:65534", workerIDCapabilities...), unique},
+		{"the setting with a user of root's group", server("65534:0", workerIDCapabilities...), unique},
+		{"the setting without capabilities", server(""), unique},
+		{"a capability missing", server("", "SETUID", "SETGID"), unique},
+		{"a capability more", server("", "KILL", "SETGID", "SETUID", "SYS_NICE"), unique},
+		{"a capability twice", server("", "KILL", "KILL", "SETGID", "SETUID"), unique},
+		{"a value that is not known", server("", workerIDCapabilities...), append(slices.Clone(usual), workerIDsVariable+"=1")},
+		{"vLLM's own server parsing requests", server("", workerIDCapabilities...), append(slices.Clone(unique), requestWorkersVariable+"="+sharedRequestParser)},
+		{"the text-to-speech server", elsewhere(speechServer), unique},
+		{"a routing sidecar", elsewhere(routingSidecar), unique},
+		{"the diarization server", elsewhere(diarizationServer), unique},
+		{"a home that names no owner", mounted("size=2g,mode=0700,exec"), unique},
+		{"a home that root owns", mounted("size=2g,mode=0700,exec,uid=0,gid=0"), unique},
+		{"a home of root's group", mounted("size=2g,mode=0700,exec,uid=65534,gid=0"), unique},
+		{"no home", server("", workerIDCapabilities...), []string{workerIDsVariable + "=" + uniqueWorkerIDs}},
+	}
+	for _, test := range refused {
+		if checkPrivileges(test.container, test.environment) == nil {
+			t.Errorf("%s was admitted", test.name)
+		}
 	}
 }
 
