@@ -59,6 +59,9 @@
         },
         {
           "SIDECAR_REQUEST_POLICY": "strict"
+        },
+        {
+          "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
         }
       ],
       "command": [

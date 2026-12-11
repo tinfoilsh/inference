@@ -81,6 +81,9 @@
         },
         {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
+        },
+        {
+          "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
         }
       ],
       "command": [
@@ -157,6 +160,9 @@
         },
         {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
+        },
+        {
+          "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
         }
       ],
       "command": [
@@ -233,6 +239,9 @@
         },
         {
           "VLLM_CONFIDENTIAL_COMPUTE": "1"
+        },
+        {
+          "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
         }
       ],
       "command": [
