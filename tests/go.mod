@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/tinfoilsh/inference/sidecar v0.0.0
-	github.com/tinfoilsh/tinfoil-config v0.3.0
+	github.com/tinfoilsh/tinfoil-config v0.3.2
 )
 
 require (
