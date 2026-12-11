@@ -52,7 +52,6 @@ const (
 	// workers refused every system call outside their list.
 	refuseUnlistedVariable = "SINGLE_USE_SECCOMP_REFUSE_UNLISTED"
 	refuseUnlisted         = "1"
-	untracedReason         = "its request workers' system calls were not traced on a lab host yet"
 )
 
 var (
@@ -73,9 +72,7 @@ var (
 	// unlistedCallContainers is every container with single-use request
 	// workers that are not refused the system calls outside their list, as
 	// "<config file>/<container>", with the reason.
-	unlistedCallContainers = map[string]string{
-		"kimi-k3-1-pro.json/kimi-k3-1-pro": untracedReason,
-	}
+	unlistedCallContainers = map[string]string{}
 
 	// processorArguments is every container whose callers may set processor
 	// arguments, as "<config file>/<container>", with what they may set.
