@@ -33,7 +33,7 @@ from unittest import mock
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 import msgspec  # noqa: E402
-from single_use import confine, life, memory, parts, wire  # noqa: E402
+from single_use import confine, ids, life, memory, parts, wire  # noqa: E402
 
 HELLO_RETRY_SECONDS = 1.0
 REAP_INTERVAL_SECONDS = 0.2
@@ -452,6 +452,7 @@ def keep_workers(listener: socket.socket, serve, options, ready: int) -> None:
             began = time.monotonic()
             # Where the worker shows that it lives once it has a request.
             sign_read, sign_write = os.pipe()
+            identity = None if options.id_pool is None else options.id_pool.take()
             pid = os.fork()
             if pid == 0:
                 code = 1
@@ -463,12 +464,14 @@ def keep_workers(listener: socket.socket, serve, options, ready: int) -> None:
                     os.close(notify_read)
                     if not announced:
                         os.close(ready)
-                    code = work(listener, notify_write, serve, options, forker, sign_write)
+                    code = work(listener, notify_write, serve, options, forker, sign_write, identity)
                 except BaseException:  # the worker must never return into the forker's loop
                     traceback.print_exc()
                 finally:
                     os._exit(code)
             os.close(sign_write)
+            if identity is not None:
+                options.id_pool.hold(pid, identity)
             watch.follow(pid, sign_read)
             idle.add(pid)
             if options.stage_times:
@@ -506,6 +509,8 @@ def keep_workers(listener: socket.socket, serve, options, ready: int) -> None:
             waiting.discard(pid)
             busy.pop(pid, None)
             watch.forget(pid)
+            if options.id_pool is not None:
+                options.id_pool.reaped(pid)
             if os.WIFSIGNALED(status):
                 log(f"worker {pid} died on signal {os.WTERMSIG(status)}")
             # A worker that ends before it takes a request is a failed start,
@@ -541,6 +546,8 @@ def supervise(listener: socket.socket, serve, options) -> None:
     shares: dict[int, argparse.Namespace] = {}
 
     def start_forker(share: argparse.Namespace, ready: int) -> None:
+        # A replacement gets ids of its own too: the workers of the forker that stopped may not have gone yet.
+        share.id_pool = None if options.worker_ids is None else options.worker_ids.pool(share.max_workers)
         pid = os.fork()
         if pid == 0:
             if ready == ready_write:
@@ -664,13 +671,16 @@ def await_greeting(gate: socket.socket) -> None:
         raise wire.WireError("the gate did not pass on the engine's greeting")
 
 
-def work(listener: socket.socket, notify: int, serve, options, forker: int, sign: int) -> int:
+def work(listener: socket.socket, notify: int, serve, options, forker: int, sign: int, identity: int | None) -> int:
     stages = Stages() if options.stage_times else None
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     confine.die_with_parent(signal.SIGKILL, forker)
     # Before confinement, after which the worker can write no file.
     memory.kill_first_when_memory_runs_out()
+    if identity is not None:
+        # After the write above: that file belongs to root, which the worker is no more from here on.
+        ids.become(identity, forker)
     for pool in options.pools:
         revive(pool)
     gate = socket.socket(socket.AF_UNIX)
@@ -786,6 +796,33 @@ def refuses_unlisted() -> bool:
     return True
 
 
+def unique_ids() -> tuple[int, int] | None:
+    """Who owns the home directory, where every worker is to run under a user id of its own; None where not.
+
+    Asked for where the supervisor cannot give a worker its id or end a worker that has one, the supervisor gives up.
+    """
+    asked = os.environ.get(ids.VARIABLE, "")
+    if not asked:
+        return None
+    if asked != ids.UNIQUE:
+        log(f"{ids.VARIABLE}={asked} is not a known value; giving up")
+        sys.exit(1)
+    try:
+        owner = ids.home_owner()
+    except OSError as error:
+        log(f"{ids.VARIABLE}={ids.UNIQUE}, but the owner of the home directory cannot be read: {error}; giving up")
+        sys.exit(1)
+    held = (ids.capabilities(ids.EFFECTIVE_SET), ids.capabilities(ids.PERMITTED_SET))
+    if lacking := ids.lacking(os.getresuid(), *held, owner):
+        log(f"{ids.VARIABLE}={ids.UNIQUE}, but " + "; ".join(lacking) + "; giving up")
+        sys.exit(1)
+    log(
+        f"{ids.VARIABLE}={ids.UNIQUE}: every worker runs under a user id of its own, "
+        f"from {ids.WORKER_IDS.start} on; the server is loaded as user {owner[0]} and group {owner[1]}"
+    )
+    return owner
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--idle-workers", type=int, default=16, help="workers kept forked and waiting")
@@ -806,6 +843,11 @@ def main() -> None:
     parser.add_argument("--ready-fd", type=int, help="descriptor to write to once workers are waiting")
     parser.add_argument("serve_arguments", nargs=argparse.REMAINDER, help="-- followed by vllm serve arguments")
     options = parser.parse_args()
+    # Before anything is loaded: what is loaded reads and writes the home directory, as the engine's user does.
+    owner = unique_ids()
+    if owner is not None:
+        ids.act_as(*owner)
+    options.worker_ids = None if owner is None else ids.Slices()
     serve_arguments = parse_serve_arguments([argument for argument in options.serve_arguments if argument != "--"])
     # Before anything is loaded, so that a kernel that cannot confine a worker is reported at once.
     if lacking := confine.lacking():
@@ -820,6 +862,9 @@ def main() -> None:
     options.rehearsal = Rehearsal(application, engine, core, serve_arguments, configuration)
     asyncio.run(options.rehearsal.serve(report=True))
     rehearsed = time.monotonic()
+    if owner is not None:
+        # Root from here on, to give workers their ids and to end them. The engine's user stays the real id.
+        ids.act_as_root(*owner)
     options.pools = inherited_thread_pools()
     options.stage_times = wire.logs_stage_times()
     if options.stage_times:
@@ -857,7 +902,11 @@ def main() -> None:
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(wire.WORKERS_ADDRESS)
     listener.listen(LISTEN_BACKLOG)
-    supervise(listener, make_serve(configuration, core), options)
+    try:
+        supervise(listener, make_serve(configuration, core), options)
+    except ids.Exhausted as error:
+        log(f"{error}; giving up")
+        os._exit(1)
 
 
 if __name__ == "__main__":

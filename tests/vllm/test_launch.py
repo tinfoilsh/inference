@@ -331,3 +331,42 @@ def test_a_model_without_shipped_files_has_no_directory():
     assert launch.model_directory(["/tinfoil/models/x", "--served-model-name", "llama3-3-70b"]) is None
     assert launch.model_directory(["/tinfoil/models/x", "--served-model-name", "../gemma4-31b"]) is None
     assert launch.model_directory(MODEL_ARGUMENTS) == Path("/opt/tinfoil/models/gemma4-31b")
+
+
+def test_a_launcher_that_is_root_for_the_workers_ids_fills_the_home_directory_as_its_owner(tmp_path, monkeypatch):
+    ids = launch.ids
+    shipped = tmp_path / "models" / "some-model" / launch.CACHE_FILES
+    shipped.mkdir(parents=True)
+    steps = []
+    monkeypatch.setattr(launch, "MODELS_DIRECTORY", tmp_path / "models")
+    monkeypatch.setattr(launch, "IMAGE_CACHE_FILES", tmp_path / "absent")
+    monkeypatch.setattr(sys, "argv", ["launch.py", "/tinfoil/models/x", "--served-model-name", "some-model"])
+    monkeypatch.setattr(launch, "copy_cache", lambda source, ranks=1: steps.append("copy"))
+    monkeypatch.setattr(os, "execv", lambda path, command: steps.append("start"))
+    monkeypatch.setattr(os, "geteuid", lambda: ids.ROOT)
+    monkeypatch.setattr(ids, "home_owner", lambda: (1234, 5678))
+    monkeypatch.setattr(ids, "act_as", lambda user, group: steps.append(("act as", user, group)))
+    monkeypatch.setattr(ids, "act_as_root", lambda: steps.append("act as root"))
+    monkeypatch.setattr(launch.confine, "refuse_new_privileges", lambda: steps.append("no new privileges"))
+
+    def launched() -> list:
+        steps.clear()
+        launch.main()
+        return steps
+
+    monkeypatch.delenv(ids.VARIABLE, raising=False)
+    assert launched() == ["copy", "start"]
+    monkeypatch.setenv(ids.VARIABLE, ids.UNIQUE)
+    assert launched() == [("act as", 1234, 5678), "copy", "act as root", "no new privileges", "start"]
+    # The sidecar refuses to go on from a launcher that is not root.
+    monkeypatch.setattr(os, "geteuid", lambda: 65534)
+    assert launched() == ["copy", "start"]
+
+    def refused(user, group):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "geteuid", lambda: ids.ROOT)
+    monkeypatch.setattr(ids, "act_as", refused)
+    with pytest.raises(SystemExit) as ended:
+        launched()
+    assert ids.VARIABLE in str(ended.value.code) and steps == []
