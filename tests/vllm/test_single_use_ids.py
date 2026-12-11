@@ -14,6 +14,7 @@ ROOT_USERS = (ids.ROOT,) * 3
 # A user and a group that are neither root nor a worker's, as the engine's are.
 ENGINE = (65534, 65533)
 PR_GET_PDEATHSIG = 2
+NO_NEW_PRIVILEGES_FIELD = "NoNewPrivs:"
 # Longer than a process takes to end once its parent has.
 ENDING_SECONDS = 10.0
 
@@ -195,6 +196,24 @@ def in_a_child(act) -> tuple[int, dict]:
     os.close(report_write)
     with os.fdopen(report_read) as report:
         return child, json.loads(report.read() or "{}")
+
+
+def refuses_new_privileges() -> int:
+    """Whether the kernel gives programs the calling process starts no more privilege than it has."""
+    with open(ids.STATUS_FILE) as status:
+        return next(int(line.split()[1]) for line in status if line.startswith(NO_NEW_PRIVILEGES_FIELD))
+
+
+def test_a_process_that_refuses_new_privileges_is_marked_so_by_the_kernel():
+    def act() -> dict:
+        before = refuses_new_privileges()
+        confine.refuse_new_privileges()
+        return {"before": before, "after": refuses_new_privileges()}
+
+    child, seen = in_a_child(act)
+    os.kill(child, signal.SIGKILL)
+    os.waitpid(child, 0)
+    assert seen == {"before": 0, "after": 1}
 
 
 @needs_root

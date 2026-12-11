@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 
-from single_use import ids  # noqa: E402
+from single_use import confine, ids  # noqa: E402
 
 SIDECAR_COMMAND = ("/opt/tinfoil/inference-sidecar", "vllm", "serve")
 MODELS_DIRECTORY = Path("/opt/tinfoil/models")
@@ -175,6 +175,9 @@ def main():
         command = serving_command(arguments, table, torch.cuda.get_device_capability())
     if borrows:
         ids.act_as_root()
+        # The container's capabilities are for the supervisor: no program file that asks for root may hand
+        # them to whoever starts it.
+        confine.refuse_new_privileges()
     os.execv(command[0], command)
 
 

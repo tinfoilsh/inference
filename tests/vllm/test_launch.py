@@ -347,6 +347,7 @@ def test_a_launcher_that_is_root_for_the_workers_ids_fills_the_home_directory_as
     monkeypatch.setattr(ids, "home_owner", lambda: (1234, 5678))
     monkeypatch.setattr(ids, "act_as", lambda user, group: steps.append(("act as", user, group)))
     monkeypatch.setattr(ids, "act_as_root", lambda: steps.append("act as root"))
+    monkeypatch.setattr(launch.confine, "refuse_new_privileges", lambda: steps.append("no new privileges"))
 
     def launched() -> list:
         steps.clear()
@@ -356,7 +357,7 @@ def test_a_launcher_that_is_root_for_the_workers_ids_fills_the_home_directory_as
     monkeypatch.delenv(ids.VARIABLE, raising=False)
     assert launched() == ["copy", "start"]
     monkeypatch.setenv(ids.VARIABLE, ids.UNIQUE)
-    assert launched() == [("act as", 1234, 5678), "copy", "act as root", "start"]
+    assert launched() == [("act as", 1234, 5678), "copy", "act as root", "no new privileges", "start"]
     # The sidecar refuses to go on from a launcher that is not root.
     monkeypatch.setattr(os, "geteuid", lambda: 65534)
     assert launched() == ["copy", "start"]
