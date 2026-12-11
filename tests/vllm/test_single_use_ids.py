@@ -14,6 +14,7 @@ ROOT_USERS = (ids.ROOT,) * 3
 # A user and a group that are neither root nor a worker's, as the engine's are.
 ENGINE = (65534, 65533)
 PR_GET_PDEATHSIG = 2
+PR_SET_CHILD_SUBREAPER = 36
 NO_NEW_PRIVILEGES_FIELD = "NoNewPrivs:"
 # Longer than a process takes to end once its parent has.
 ENDING_SECONDS = 10.0
@@ -208,14 +209,14 @@ def refuses_new_privileges() -> int:
 
 def test_a_process_that_refuses_new_privileges_is_marked_so_by_the_kernel():
     def act() -> dict:
-        before = refuses_new_privileges()
         confine.refuse_new_privileges()
-        return {"before": before, "after": refuses_new_privileges()}
+        return {"refuses": refuses_new_privileges()}
 
     child, seen = in_a_child(act)
     os.kill(child, signal.SIGKILL)
     os.waitpid(child, 0)
-    assert seen == {"before": 0, "after": 1}
+    # A sandbox may have set it for the test process already, so only the state afterwards is told.
+    assert seen == {"refuses": 1}
 
 
 @needs_root
@@ -253,8 +254,17 @@ def test_a_worker_with_its_own_id_reaches_nobody_and_its_forker_still_ends_it():
     assert os.waitstatus_to_exitcode(status) == -signal.SIGKILL
 
 
+@pytest.fixture
+def adopts_orphans():
+    """Have processes whose parent ends become children of the test process, for as long as the test runs."""
+    libc = ctypes.CDLL(None)
+    libc.prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
+    yield
+    libc.prctl(PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0)
+
+
 @needs_root
-def test_a_worker_with_its_own_id_ends_when_its_forker_does():
+def test_a_worker_with_its_own_id_ends_when_its_forker_does(adopts_orphans):
     alive_read, alive_write = os.pipe()
     started_read, started_write = os.pipe()
     forker = os.fork()
@@ -282,7 +292,10 @@ def test_a_worker_with_its_own_id_ends_when_its_forker_does():
     _, status = os.waitpid(forker, 0)
     ended, _, _ = select.select([alive_read], [], [], ENDING_SECONDS)
     os.close(alive_read)
+    # The worker became this process's child when its forker ended; it is waited for like one.
+    _, worker_status = os.waitpid(-1, 0)
     assert os.waitstatus_to_exitcode(status) == 0 and ended
+    assert os.waitstatus_to_exitcode(worker_status) == -signal.SIGKILL
 
 
 @needs_root
