@@ -41,6 +41,9 @@ func engineUser(spec string, singleUse bool, startedAs int, home string) (*sysca
 	if err != nil {
 		return nil, fmt.Errorf("%s must name the home directory, whose owner the engine runs as: %w", homeVariable, err)
 	}
+	if !directory.IsDir() {
+		return nil, fmt.Errorf("%s must name a directory, and %s is none", homeVariable, home)
+	}
 	owner, ok := directory.Sys().(*syscall.Stat_t)
 	if !ok || owner.Uid == rootID || owner.Gid == rootID {
 		return nil, fmt.Errorf("%s must belong to a user and group other than root: the engine runs as its owner", home)

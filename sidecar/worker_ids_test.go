@@ -42,6 +42,10 @@ func TestWorkersGetTheirOwnIDsOnlyWhereTheSidecarCanLeaveRoot(t *testing.T) {
 	}
 	owner := directory.Sys().(*syscall.Stat_t)
 	absent := filepath.Join(home, "absent")
+	file := filepath.Join(home, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, home := range []string{home, absent, ""} {
 		if user, err := engineUser("", false, otherUser, home); user != nil || err != nil {
@@ -61,6 +65,7 @@ func TestWorkersGetTheirOwnIDsOnlyWhereTheSidecarCanLeaveRoot(t *testing.T) {
 		{"no home directory", workerIDsUnique, true, rootID, "", homeVariable},
 		{"a home directory that is not there", workerIDsUnique, true, rootID, absent, homeVariable},
 		{"a home directory that belongs to root", workerIDsUnique, true, rootID, "/", "other than root"},
+		{"a home that is a file", workerIDsUnique, true, rootID, file, "must name a directory"},
 	}
 	for _, test := range refused {
 		user, err := engineUser(test.spec, test.singleUse, test.startedAs, test.home)
