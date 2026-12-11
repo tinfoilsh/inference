@@ -204,7 +204,7 @@ CANDIDATE_SYSCALLS = {
 }  # fmt: skip
 # The vLLM release and the Python of the workers whose system calls were traced against this list. Workers
 # on another may make other calls, so the supervisor has unlisted calls refused on this one only.
-CANDIDATES_TRACED_ON = "vLLM 0.34.0, Python 3.12"
+CANDIDATES_TRACED_ON = "vLLM 0.35.0, Python 3.14"
 SOCKET_TYPE_MASK = 0xF
 SOCK_STREAM = 1
 # The field of /proc/<pid>/statm that counts data and stack pages.
