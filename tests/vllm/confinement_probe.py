@@ -33,6 +33,8 @@ ALLOWED = {
 }
 MEMORY_GROWTH = 256 << 20
 SYS_SHMGET = 29
+# One call the filter refuses and one it lets through that no worker is expected to make.
+SYS_SOCKET, SYS_GETCPU = 41, 309
 # Part of the C library and loaded by nothing the probe imports.
 UNLOADED_LIBRARY = "libresolv.so.2"
 RNDGETENTCNT = 0x80045200
@@ -235,6 +237,33 @@ def killable() -> bool:
     os.kill(child, signal.SIGKILL)
     _, status = os.waitpid(child, 0)
     return os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGKILL
+
+
+def refusing() -> dict[str, int]:
+    """Confine a child that refuses what nobody listed.
+
+    Returns the error number, 0 for none, of a call the filter refuses and of one outside the candidate list.
+    """
+    report_read, report_write = os.pipe()
+    child = os.fork()
+    if child == 0:
+        code = 1
+        try:
+            confine.confine(refuse=True)
+            libc = ctypes.CDLL(None, use_errno=True)
+            errors = {}
+            for name, number in (("socket", SYS_SOCKET), ("getcpu", SYS_GETCPU)):
+                errors[name] = ctypes.get_errno() if libc.syscall(number, None, None, None) < 0 else 0
+            os.write(report_write, json.dumps(errors).encode())
+            code = 0
+        finally:
+            os._exit(code)
+    os.close(report_write)
+    with os.fdopen(report_read) as report:
+        text = report.read()
+    if os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) != 0:
+        raise RuntimeError("the refusing process did not finish its attempts")
+    return json.loads(text)
 
 
 def main() -> None:

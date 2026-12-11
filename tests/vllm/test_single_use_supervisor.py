@@ -3,12 +3,13 @@
 import asyncio
 import os
 import socket
+import sys
 import tempfile
 import threading
 from types import SimpleNamespace
 
 import pytest
-from single_use import supervisor, wire
+from single_use import confine, supervisor, wire
 
 # Long enough to tell a worker that waits from one that gave up.
 SILENCE_SECONDS = 0.3
@@ -141,3 +142,23 @@ def test_a_picture_is_rehearsed_for_every_set_of_processor_arguments_a_request_m
     monkeypatch.setenv(supervisor.PROCESSOR_ARGUMENTS_VARIABLE, " size = 1 , 2 ,resample=-3,")
     both = [{"size": 1}, {"size": 2}, {"resample": -3}, {"size": 1, "resample": -3}, {"size": 2, "resample": -3}]
     assert rehearsed(trusted=True) == [None, *both]
+
+
+def test_what_a_supervisor_runs_on_is_named_by_its_vllm_release_and_its_python(monkeypatch):
+    # A build's own suffix is not part of the release.
+    monkeypatch.setitem(sys.modules, "vllm", SimpleNamespace(__version__="0.35.0+cpu"))
+    assert supervisor.running_on() == f"vLLM 0.35.0, Python {sys.version_info.major}.{sys.version_info.minor}"
+
+
+def test_unlisted_system_calls_are_refused_only_on_what_the_candidates_were_traced_on(monkeypatch, lines):
+    monkeypatch.delenv(supervisor.SECCOMP_REFUSE_VARIABLE, raising=False)
+    monkeypatch.setattr(supervisor, "running_on", lambda: confine.CANDIDATES_TRACED_ON)
+    assert not supervisor.refuses_unlisted()
+    assert lines == []
+    monkeypatch.setenv(supervisor.SECCOMP_REFUSE_VARIABLE, "1")
+    assert supervisor.refuses_unlisted()
+    monkeypatch.setattr(supervisor, "running_on", lambda: "vLLM 0.0.0, Python 3.0")
+    with pytest.raises(SystemExit) as ended:
+        supervisor.refuses_unlisted()
+    assert ended.value.code == 1
+    assert confine.CANDIDATES_TRACED_ON in lines[-1] and "vLLM 0.0.0, Python 3.0" in lines[-1]
