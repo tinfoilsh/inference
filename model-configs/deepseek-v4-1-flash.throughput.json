@@ -70,6 +70,8 @@
         "deepseek_v41",
         "--tensor-parallel-size",
         "4",
+        "--safetensors-load-strategy",
+        "prefetch",
         "--attention-backend",
         "FLASHMLA_SPARSE_DSV41",
         "--kv-cache-dtype",
