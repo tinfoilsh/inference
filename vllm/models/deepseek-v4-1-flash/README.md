@@ -6,10 +6,15 @@
 variable, sets `VLLM_FLASHINFER_AUTOTUNE_REQUIRE_CACHE=1`: a start that finds no usable file for its GPU
 architecture and configuration hash fails instead of measuring.
 
-| Config | Configuration hash | Measured on |
-| --- | --- | --- |
-| `model-configs/deepseek-v4-1-flash.json` | `87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3` | B200 and B300 |
-| `model-configs/deepseek-v4-1-flash.throughput.json` | `5679eca07283e02e1febb6aff7d48d2d9b2a51170255ede5790f3e1f1e9aa3d3` | B300 |
+The model path, and so the weights pack the config mounts, is part of the configuration hash: each pack has
+files of its own.
+
+| Config | Weights | Configuration hash | Measured on |
+| --- | --- | --- | --- |
+| `model-configs/deepseek-v4-1-flash.json` | DeepSeek-V4.1-Flash-1017 | `87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3` | B200 and B300 |
+| `model-configs/deepseek-v4-1-flash.throughput.json` | DeepSeek-V4.1-Flash-1017 | `5679eca07283e02e1febb6aff7d48d2d9b2a51170255ede5790f3e1f1e9aa3d3` | B300 |
+| `model-configs/deepseek-v4-1-flash.json` | DeepSeek-V4.1-Flash-1214 | `aa5a98812e0250aa04fca1ab1459eed564013e15ef5bd92ed576d642b45c60e1` | B200 and B300 |
+| `model-configs/deepseek-v4-1-flash.throughput.json` | DeepSeek-V4.1-Flash-1214 | `84f8e671563b710273b3e3a5e607e60e2035114163e6138f81e204023b394eb3` | B300 |
 
 The files were measured with FlashInfer 0.7.6.post1 on vLLM v0.35.0.
 

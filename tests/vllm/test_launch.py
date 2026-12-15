@@ -31,8 +31,12 @@ INTERVAL_FLAG = "--prefill-schedule-interval"
 B300_PREFILL_INTERVAL = "4"
 DECODE_GRAPHS = '{"mode":0,"cudagraph_mode":"FULL_DECODE_ONLY","pass_config":{"fuse_allreduce_rms":false}}'
 PREFILL_GRAPH_SIZES = [512, 1024, 2048, 4096, 8192]
-# The configuration hash of the default config with these graph settings: the directory of its kernel choices.
-DEFAULT_CONFIG_HASH = "87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3"
+# The configuration hashes of the default config with these graph settings, one per weights pack it has mounted:
+# the directories of its kernel choices. A pack stays here while a released config can still mount it.
+DEFAULT_CONFIG_HASHES = (
+    "87f1cb9699b6ab24c4a84f5b21d4584b6a0f0c65bea40c7efa70814f203a54a3",
+    "aa5a98812e0250aa04fca1ab1459eed564013e15ef5bd92ed576d642b45c60e1",
+)
 BATCH_FLAG = "--max-num-batched-tokens"
 
 
@@ -158,10 +162,11 @@ def test_no_step_on_blackwell_holds_more_tokens_than_its_largest_prefill_graph(c
     assert deepseek_defaults(capability)[:2] == [BATCH_FLAG, str(max(PREFILL_GRAPH_SIZES))]
 
 
+@pytest.mark.parametrize("config_hash", DEFAULT_CONFIG_HASHES)
 @pytest.mark.parametrize("capability", BLACKWELL)
-def test_the_default_deepseek_config_has_kernel_choices_for_blackwell(capability):
+def test_the_default_deepseek_config_has_kernel_choices_for_blackwell(capability, config_hash):
     architecture = {B200: "100a", B300: "103a"}[capability]
-    pattern = f"deepseek-v4-1-flash/{launch.CACHE_FILES}/{launch.KERNEL_CHOICES}/*/{architecture}/{DEFAULT_CONFIG_HASH}/*.json"
+    pattern = f"deepseek-v4-1-flash/{launch.CACHE_FILES}/{launch.KERNEL_CHOICES}/*/{architecture}/{config_hash}/*.json"
     assert list(launch.MODELS_DIRECTORY.glob(pattern))
 
 
