@@ -14,7 +14,7 @@
   "containers": [
     {
       "name": "deepseek-v4-1-flash",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:d61c622ae1ccbed0f98c84dbe0e1c809327b352c57eee987e1fc378b2fb09284",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:7170d6be75ea664fac91d4d0814659bfbca8098e8aa625f0f03b6d5e51943749",
       "runtime": "nvidia",
       "gpus": "all",
       "memory": "704g",
@@ -88,7 +88,7 @@
         "--enable-force-include-usage",
         "--enable-prompt-tokens-details",
         "--served-model-name",
-        "deepseek-v4-1-flash",
+        "deepseek-v4-1-flash-1214",
         "--scheduling-policy",
         "priority",
         "--allowed-media-domains",
@@ -136,8 +136,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.18",
-          "commit": "f90e5374b6fe174e954fd7d17ac71f520b261197"
+          "ref": "refs/tags/v0.1.19",
+          "commit": "6081297e0258f621fd4b225774d5077003b45087"
         }
       }
     }
