@@ -5,6 +5,8 @@
 ARG VLLM_BASE_IMAGE=vllm/vllm-openai:v0.35.0@sha256:6c27307dbe2b3a583956105529245b6a5d06c69c8892f538a049468321ca06d2
 # The Kimi K3 model repository at the revision the config pins.
 ARG KIMI_K3_FILES=https://huggingface.co/moonshotai/Kimi-K3.1-Pro/resolve/6d0a0202956796543364d666ab19c6ad1a494ee1
+# The Voxtral Small model repository at the revision the config pins.
+ARG VOXTRAL_SMALL_FILES=https://huggingface.co/mistralai/Voxtral-Small-24B-2507/resolve/da5b42409f279fdd92febee0511a6c32828569c1
 
 FROM ${VLLM_BASE_IMAGE} AS patched
 
@@ -54,6 +56,11 @@ COPY --from=policy testdata/handoff/ /opt/tests/handoff/
 ARG KIMI_K3_FILES
 ADD --chmod=644 --checksum=sha256:9fc322181b8ec44236e148916aea4b6c2467b66ded7bfaff0efe623ad750b852 \
     ${KIMI_K3_FILES}/tokenizer_config.json /opt/tests/kimi_k3/tokenizer_config.json
+ARG VOXTRAL_SMALL_FILES
+ADD --chmod=644 --checksum=sha256:f273e5826fb17fa3c2aa939211c2bb2997caa40d0084c337e11adb2541629a95 \
+    ${VOXTRAL_SMALL_FILES}/params.json /opt/tests/voxtral_small/params.json
+ADD --chmod=644 --checksum=sha256:4aaf3836c2a5332f029ce85a7a62255c966f47b6797ef81dedd0ade9c862e4a8 \
+    ${VOXTRAL_SMALL_FILES}/tekken.json /opt/tests/voxtral_small/tekken.json
 RUN uv venv --system-site-packages --python /usr/bin/python3.14 /opt/tests/.venv && \
     env -u UV_OVERRIDE uv pip install --python /opt/tests/.venv/bin/python --require-hashes \
       -r /opt/tests/requirements.txt && \

@@ -1,0 +1,178 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sacha Servan-Schreiber <8027773+sachaservan@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Hand mistral-common the audio vLLM decoded
+
+The Mistral renderer gives mistral-common, in place of each audio part of a
+chat request, the mono samples parse_chat_messages decoded from that part, as
+a WAV file of 32-bit floating-point samples. mistral-common counts the
+prompt's audio tokens from them instead of decoding the client's file again
+with libsndfile, which refuses audio of more than one channel and does not
+read formats such as m4a or webm. A chat request's audio is then taken in
+every format and channel layout vLLM decodes, and its audio tokens are those
+of the audio the model is given. Messages whose audio parts do not pair up
+one to one with the decoded audio are handed over as they are.
+
+Switch: none.
+Upstream: not proposed yet.
+Drop when: upstream gives mistral-common the audio it decoded.
+---
+ vllm/renderers/mistral.py | 106 ++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 102 insertions(+), 4 deletions(-)
+
+diff --git a/vllm/renderers/mistral.py b/vllm/renderers/mistral.py
+index 85e213c..e0da726 100644
+--- a/vllm/renderers/mistral.py
++++ b/vllm/renderers/mistral.py
+@@ -1,12 +1,14 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ 
+-from typing import Any
++import io
++from typing import Any, cast
+ 
++import numpy.typing as npt
+ from mistral_common.tokens.tokenizers.base import SpecialTokenPolicy
+ 
+ from vllm.config import VllmConfig
+-from vllm.inputs import TokensPrompt
++from vllm.inputs import MultiModalDataDict, TokensPrompt
+ from vllm.logger import init_logger
+ from vllm.renderers.chat_utils import (
+     ChatCompletionMessageParam,
+@@ -14,6 +16,9 @@ from vllm.renderers.chat_utils import (
+     parse_chat_messages,
+     parse_chat_messages_async,
+ )
++from vllm.renderers.chat_utils.chat_message import (
++    parse_chat_message_content_mm_part,
++)
+ from vllm.tokenizers.mistral import MistralTokenizer
+ from vllm.utils.async_utils import make_async
+ 
+@@ -30,6 +35,92 @@ from .params import ChatParams
+ 
+ logger = init_logger(__name__)
+ 
++# The content parts parse_chat_messages decodes audio from.
++_AUDIO_PART_TYPES = ("audio_url", "input_audio")
++# Decoded audio is handed to mistral-common as a WAV file of 32-bit
++# floating-point samples, which holds every decoded sample as it is.
++_DECODED_AUDIO_FORMAT = "wav"
++_DECODED_AUDIO_SUBTYPE = "FLOAT"
++
++
++def _is_audio_part(part: object) -> bool:
++    # Read as parse_chat_messages reads it, so that the audio parts are
++    # counted in the order it decoded them.
++    return (
++        isinstance(part, dict)
++        and parse_chat_message_content_mm_part(part)[0] in _AUDIO_PART_TYPES
++    )
++
++
++def _decoded_audio_file(samples: npt.NDArray, sample_rate: float) -> bytes:
++    import soundfile
++
++    with io.BytesIO() as file:
++        soundfile.write(
++            file,
++            samples,
++            int(sample_rate),
++            format=_DECODED_AUDIO_FORMAT,
++            subtype=_DECODED_AUDIO_SUBTYPE,
++        )
++        return file.getvalue()
++
++
++def _with_decoded_audio(
++    messages: list[ChatCompletionMessageParam],
++    mm_data: MultiModalDataDict | None,
++) -> list[ChatCompletionMessageParam]:
++    """Replace each audio part with the audio parse_chat_messages decoded
++    from it.
++
++    mistral-common counts a prompt's audio tokens from the audio of each
++    part. Left with a client's file, it decodes the file again with a decoder
++    of its own, which refuses audio of more than one channel and reads fewer
++    formats than vLLM's. Given the mono samples vLLM decoded, it counts the
++    tokens of the audio the model is given. Messages whose audio parts do not
++    pair up one to one with the decoded audio are returned as they are.
++    """
++    audios = mm_data.get("audio") if mm_data else None
++    if not isinstance(audios, list) or not audios:
++        return messages
++    audio_parts = sum(
++        _is_audio_part(part)
++        for message in messages
++        if isinstance(content := message.get("content"), (list, tuple))
++        for part in content
++    )
++    if audio_parts != len(audios):
++        return messages
++
++    decoded = iter(audios)
++
++    def convert(part: Any) -> Any:
++        if not _is_audio_part(part):
++            return part
++        audio = next(decoded)
++        # A part may name cached audio by its identifier alone, without data.
++        if not isinstance(audio, tuple):
++            return part
++        samples, sample_rate = audio
++        return {
++            "type": "input_audio",
++            "input_audio": {
++                "data": _decoded_audio_file(samples, sample_rate),
++                "format": _DECODED_AUDIO_FORMAT,
++            },
++        }
++
++    converted = []
++    for message in messages:
++        content = message.get("content")
++        if isinstance(content, (list, tuple)):
++            message = cast(
++                "ChatCompletionMessageParam",
++                {**message, "content": [convert(part) for part in content]},
++            )
++        converted.append(message)
++    return converted
++
+ 
+ def safe_apply_chat_template(
+     tokenizer: MistralTokenizer,
+@@ -83,6 +174,9 @@ class MistralRenderer(BaseHfRenderer[MistralTokenizer]):
+         self._apply_chat_template_async = make_async(
+             safe_apply_chat_template, executor=self._executor
+         )
++        self._with_decoded_audio_async = make_async(
++            _with_decoded_audio, executor=self._executor
++        )
+ 
+     def _detokenize_prompt(self, prompt: TokensPrompt) -> TokensPrompt:
+         tokenizer = self.get_tokenizer()
+@@ -119,7 +213,9 @@ class MistralRenderer(BaseHfRenderer[MistralTokenizer]):
+         )
+ 
+         prompt_raw = safe_apply_chat_template(
+-            tokenizer, messages, **_get_chat_template_kwargs(params)
++            tokenizer,
++            _with_decoded_audio(messages, mm_data),
++            **_get_chat_template_kwargs(params),
+         )
+ 
+         prompt = parse_dec_only_prompt(prompt_raw)
+@@ -145,7 +241,9 @@ class MistralRenderer(BaseHfRenderer[MistralTokenizer]):
+         )
+ 
+         prompt_raw = await self._apply_chat_template_async(
+-            tokenizer, messages, **_get_chat_template_kwargs(params)
++            tokenizer,
++            await self._with_decoded_audio_async(messages, mm_data),
++            **_get_chat_template_kwargs(params),
+         )
+ 
+         prompt = parse_dec_only_prompt(prompt_raw)
