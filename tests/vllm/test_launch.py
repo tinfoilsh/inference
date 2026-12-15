@@ -162,12 +162,20 @@ def test_no_step_on_blackwell_holds_more_tokens_than_its_largest_prefill_graph(c
     assert deepseek_defaults(capability)[:2] == [BATCH_FLAG, str(max(PREFILL_GRAPH_SIZES))]
 
 
+@pytest.mark.parametrize("served_name", ["deepseek-v4-1-flash", "deepseek-v4-1-flash-1214"])
 @pytest.mark.parametrize("config_hash", DEFAULT_CONFIG_HASHES)
 @pytest.mark.parametrize("capability", BLACKWELL)
-def test_the_default_deepseek_config_has_kernel_choices_for_blackwell(capability, config_hash):
+def test_the_default_deepseek_config_has_kernel_choices_for_blackwell(capability, config_hash, served_name):
     architecture = {B200: "100a", B300: "103a"}[capability]
-    pattern = f"deepseek-v4-1-flash/{launch.CACHE_FILES}/{launch.KERNEL_CHOICES}/*/{architecture}/{config_hash}/*.json"
+    pattern = f"{served_name}/{launch.CACHE_FILES}/{launch.KERNEL_CHOICES}/*/{architecture}/{config_hash}/*.json"
     assert list(launch.MODELS_DIRECTORY.glob(pattern))
+
+
+def test_the_1214_name_gets_what_the_image_ships_for_deepseek():
+    arguments = [*DEEPSEEK_ARGUMENTS]
+    arguments[arguments.index("deepseek-v4-1-flash")] = "deepseek-v4-1-flash-1214"
+    assert launch.model_directory(arguments).resolve() == launch.model_directory(DEEPSEEK_ARGUMENTS).resolve()
+    assert json.loads(launch.table_path(arguments).read_text()) == DEEPSEEK_TABLE
 
 
 @pytest.mark.parametrize("capability", ALL_GPUS)

@@ -383,8 +383,9 @@ var requestEfforts = []string{"none", "minimal", "low", "medium", "high", "xhigh
 // a model not listed serves every request effort. A listed model's effort map
 // must send every request effort to one of its own.
 var servedEfforts = map[string][]string{
-	"deepseek-v4-1-flash": {"none", "low", "high", "xhigh", "max"},
-	"kimi-k3-1-pro":       {"none", "low", "medium", "high", "max"},
+	"deepseek-v4-1-flash":      {"none", "low", "high", "xhigh", "max"},
+	"deepseek-v4-1-flash-1214": {"none", "low", "high", "xhigh", "max"},
+	"kimi-k3-1-pro":            {"none", "low", "medium", "high", "max"},
 	// The template reads any other effort, none included, as max.
 	"glm-5-3":                {"low", "high", "max"},
 	"gpt-oss-120b":           {"low", "medium", "high"},
