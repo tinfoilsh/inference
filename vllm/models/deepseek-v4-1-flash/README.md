@@ -1,5 +1,8 @@
 # deepseek-v4-1-flash
 
+`deepseek-v4-1-flash-1214` is a symlink to this directory, so a config serving the 1214 weights under that name gets
+the same files.
+
 `vllm-cache/` holds the kernel choices FlashInfer measured for the configs of this model, per GPU architecture:
 `103a` on four B300, `100a` on four B200.
 `vllm/launch.py` copies it into vLLM's cache directory when the container starts and, unless the config sets the
