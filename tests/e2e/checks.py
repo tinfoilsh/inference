@@ -3,6 +3,7 @@
     checks.py <base URL> <engine URL> <model> ready      wait until the server is healthy
     checks.py <base URL> <engine URL> <model> served     ordinary requests, strict request policy
     checks.py <base URL> <engine URL> <model> speech     recordings to transcribe, strict request policy
+    checks.py <base URL> <engine URL> <model> audio      recordings in chat requests, strict request policy
     checks.py <base URL> <engine URL> <model> salted     one picture under two cache salts
     checks.py <base URL> <engine URL> <model> arguments  one picture processed in two ways
     checks.py <base URL> <engine URL> <model> processor  pictures with a listed processor argument, many at once
@@ -47,6 +48,7 @@ SPEECH_RATE = 16000
 SPEECH_LANGUAGE = "en"
 TONE_AMPLITUDE = 8000
 TONE_PERIOD = 20
+STEREO = 2
 # A recording vLLM's server keeps in memory, and one too long for that and for a model to hear in one piece.
 SHORT_SPEECH_SECONDS = 5
 LONG_SPEECH_SECONDS = 95
@@ -75,14 +77,18 @@ def png(width: int, height: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
-def recording(seconds: int) -> bytes:
-    """A WAV file of a steady tone."""
+def recording(seconds: int, channels: int = 1) -> bytes:
+    """A WAV file of a steady tone, and of a lower one in each further channel."""
     encoded = io.BytesIO()
     with wave.open(encoded, "wb") as file:
-        file.setnchannels(1)
+        file.setnchannels(channels)
         file.setsampwidth(2)
         file.setframerate(SPEECH_RATE)
-        samples = (int(TONE_AMPLITUDE * math.sin(index / TONE_PERIOD)) for index in range(SPEECH_RATE * seconds))
+        samples = (
+            int(TONE_AMPLITUDE * math.sin(index / (TONE_PERIOD * (channel + 1))))
+            for index in range(SPEECH_RATE * seconds)
+            for channel in range(channels)
+        )
         file.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
     return encoded.getvalue()
 
@@ -350,6 +356,24 @@ def check_transcription(server: Server) -> None:
             assert text == expected, (seconds, text[:300])
 
 
+def check_audio_in_chat(server: Server) -> None:
+    """A recording in two channels takes as many prompt tokens as one in one channel, in either kind of audio part."""
+    prompt_tokens = set()
+    for channels in (1, STEREO):
+        data = base64.b64encode(recording(SHORT_SPEECH_SECONDS, channels)).decode()
+        parts = (
+            {"type": "input_audio", "input_audio": {"data": data, "format": "wav"}},
+            {"type": "audio_url", "audio_url": {"url": "data:audio/wav;base64," + data}},
+        )
+        for part in parts:
+            content = [part, {"type": "text", "text": "What do you hear?"}]
+            assert server.same_as_reference(content)["content"].strip()
+            status, _, raw = server.chat(content)
+            assert status == 200, (channels, part["type"], status, raw[:300])
+            prompt_tokens.add(json.loads(raw)["usage"]["prompt_tokens"])
+    assert len(prompt_tokens) == 1, prompt_tokens
+
+
 SERVED = (
     check_text,
     check_limits_from_headers,
@@ -365,6 +389,7 @@ SERVED = (
     check_concurrent,
 )
 SPEECH = (check_transcription,)
+AUDIO = (check_audio_in_chat,)
 SALTED = (check_picture_under_two_salts,)
 ARGUMENTS = (check_picture_processed_two_ways,)
 PROCESSOR = (check_listed_processor_argument, check_many_at_once_with_a_listed_argument)
@@ -373,6 +398,7 @@ MODES = {
     "ready": (),
     "served": SERVED,
     "speech": SPEECH,
+    "audio": AUDIO,
     "salted": SALTED,
     "arguments": ARGUMENTS,
     "processor": PROCESSOR,
