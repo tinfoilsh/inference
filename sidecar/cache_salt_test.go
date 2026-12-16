@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"maps"
@@ -95,25 +97,24 @@ func TestSetMemberChangesOnlyThatMember(t *testing.T) {
 	}
 }
 
-func TestCacheSaltSeparatesCallersAndTheirOwnSalts(t *testing.T) {
+func TestCacheSaltSeparatesItsParts(t *testing.T) {
 	salter := vectorSalter()
-	base := salter.salt("", "Bearer a", "")
+	base := salter.salt("a", "b")
 	if !saltShape.MatchString(base) {
 		t.Fatalf("salt %q is not 43 URL-safe characters", base)
 	}
-	if again := salter.salt("", "Bearer a", ""); again != base {
-		t.Error("one caller got two salts")
+	if again := salter.salt("a", "b"); again != base {
+		t.Error("the same parts got two salts")
 	}
 	different := map[string]string{
-		"another credential":                      salter.salt("", "Bearer b", ""),
-		"a caller salt":                           salter.salt("s", "Bearer a", ""),
-		"another caller salt":                     salter.salt("t", "Bearer a", ""),
-		"credential in another place":             salter.salt("", "", "Bearer a"),
-		"credential that ends as the salt starts": salter.salt("a", "Bearer ", ""),
-		"a salt equal to a derived salt":          salter.salt(base, "Bearer b", ""),
-		"another key":                             newCacheSalter().salt("", "Bearer a", ""),
+		"another part":                        salter.salt("a", "c"),
+		"parts in another order":              salter.salt("b", "a"),
+		"an empty part more":                  salter.salt("a", "b", ""),
+		"a part that ends as the next starts": salter.salt("ab", ""),
+		"a part equal to a derived salt":      salter.salt("a", base),
+		"another key":                         newCacheSalter().salt("a", "b"),
 	}
-	seen := map[string]string{base: "the first caller"}
+	seen := map[string]string{base: "the first parts"}
 	for name, salt := range different {
 		if other, clash := seen[salt]; clash {
 			t.Errorf("%s got the salt of %s", name, other)
@@ -125,8 +126,12 @@ func TestCacheSaltSeparatesCallersAndTheirOwnSalts(t *testing.T) {
 	}
 }
 
-// saltedServer puts a strict chat policy in front of a stub that echoes.
-func saltedServer(t *testing.T) func(path, credential, body string) (status int, forwarded map[string]any, raw string) {
+// saltedPost sends one body of a caller and returns what the model server got.
+type saltedPost func(path, credential, body string) (status int, forwarded map[string]any, raw string)
+
+// saltedServer puts a strict policy with the JSON routes in front of a stub
+// that echoes.
+func saltedServer(t *testing.T) saltedPost {
 	t.Helper()
 	backend := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		for _, header := range []string{authorizationHeader, alternateCredentials} {
@@ -134,9 +139,14 @@ func saltedServer(t *testing.T) func(path, credential, body string) (status int,
 				t.Errorf("a credential reached the model server in %s: %q", header, credential)
 			}
 		}
-		_, _ = io.Copy(writer, request.Body)
+		body, _ := io.ReadAll(request.Body)
+		if request.URL.Path != tokenizePath && bytes.Contains(body, []byte(cacheSecretField)) {
+			t.Errorf("a cache secret reached the model server: %q", body)
+		}
+		_, _ = writer.Write(body)
 	})
-	handler := withRequestPolicy(backend, newRequestPolicy(policy.DefaultRoutes, modelServer{}, defaultTestOptions))
+	routes := []string{policy.RouteChat, policy.RouteDecisions, policy.RouteEmbeddings}
+	handler := withRequestPolicy(backend, newRequestPolicy(routes, modelServer{}, defaultTestOptions))
 	return func(path, credential, body string) (int, map[string]any, string) {
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
@@ -153,52 +163,63 @@ func saltedServer(t *testing.T) func(path, credential, body string) (status int,
 	}
 }
 
+// salt returns the salt a request is forwarded with.
+func (post saltedPost) salt(t *testing.T, path, credential, body string) string {
+	t.Helper()
+	status, forwarded, raw := post(path, credential, body)
+	derived, _ := forwarded[cacheSaltField].(string)
+	if status != http.StatusOK || !saltShape.MatchString(derived) {
+		t.Fatalf("status %d, forwarded %q", status, raw)
+	}
+	if length := strings.Count(raw, cacheSaltField); length != 1 {
+		t.Fatalf("the forwarded body names the salt %d times: %q", length, raw)
+	}
+	return derived
+}
+
+// accessToken returns a bearer credential in the form of a compact JWS.
+func accessToken(header, claims, signature string) string {
+	encode := base64.RawURLEncoding.EncodeToString
+	return "Bearer " + encode([]byte(header)) + "." + encode([]byte(claims)) + "." + signature
+}
+
 func TestPolicySetsTheCacheSaltFromTheCaller(t *testing.T) {
 	post := saltedServer(t)
-	salt := func(path, credential, body string) string {
-		t.Helper()
-		status, forwarded, raw := post(path, credential, body)
-		derived, _ := forwarded[cacheSaltField].(string)
-		if status != http.StatusOK || !saltShape.MatchString(derived) {
-			t.Fatalf("status %d, forwarded %q", status, raw)
-		}
-		if length := strings.Count(raw, cacheSaltField); length != 1 {
-			t.Fatalf("the forwarded body names the salt %d times: %q", length, raw)
-		}
-		return derived
-	}
 	plain := chatBody("")
-	mine := salt(chatPath, vectorCredential, plain)
-	if again := salt(chatPath, vectorCredential, chatBody(`,"temperature":0`)); again != mine {
+	mine := post.salt(t, chatPath, vectorCredential, plain)
+	if again := post.salt(t, chatPath, vectorCredential, chatBody(`,"temperature":0`)); again != mine {
 		t.Error("one caller's requests must share a salt")
 	}
-	if responses := salt(responsesPath, vectorCredential, `{"model":"gpt-oss-120b","input":"hi"}`); responses != mine {
+	if responses := post.salt(t, responsesPath, vectorCredential, `{"model":"gpt-oss-120b","input":"hi"}`); responses != mine {
 		t.Error("one caller's chat and responses requests must share a salt")
 	}
-	if other := salt(chatPath, otherCallerHeader, plain); other == mine {
+	if other := post.salt(t, chatPath, otherCallerHeader, plain); other == mine {
 		t.Error("two callers share a salt")
 	}
-	keyed := salt(chatPath, alternateCredentials+": key-one", plain)
-	if keyed == mine || keyed == salt(chatPath, alternateCredentials+": key-two", plain) {
+	keyed := post.salt(t, chatPath, alternateCredentials+": key-one", plain)
+	if keyed == mine || keyed == post.salt(t, chatPath, alternateCredentials+": key-two", plain) {
 		t.Error("callers known by an API key header must each get their own salt")
 	}
-	if again := salt(chatPath, alternateCredentials+": key-one", plain); again != keyed {
+	if again := post.salt(t, chatPath, alternateCredentials+": key-one", plain); again != keyed {
 		t.Error("one API key got two salts")
 	}
 	if status, _, raw := post(chatPath, "", plain); status != http.StatusUnauthorized {
 		t.Errorf("a request with no credential and no salt: status %d, body %q", status, raw)
 	}
-	if unnamed := salt(chatPath, "", chatBody(`,"cache_salt":"from-the-router"`)); unnamed == mine {
+	if unnamed := post.salt(t, chatPath, "", chatBody(`,"cache_salt":"from-the-router"`)); unnamed == mine {
 		t.Error("a request without a credential got a caller's salt")
 	}
-	chosen := salt(chatPath, vectorCredential, chatBody(`,"cache_salt":"project-a"`))
-	if chosen == mine || chosen == salt(chatPath, vectorCredential, chatBody(`,"cache_salt":"project-b"`)) {
+	chosen := post.salt(t, chatPath, vectorCredential, chatBody(`,"cache_salt":"project-a"`))
+	if chosen == mine || chosen == post.salt(t, chatPath, vectorCredential, chatBody(`,"cache_salt":"project-b"`)) {
 		t.Error("a caller's own salts must give separate cache spaces")
 	}
-	if stolen := salt(chatPath, otherCallerHeader, chatBody(`,"cache_salt":"`+mine+`"`)); stolen == mine || stolen == chosen {
+	if shared := post.salt(t, chatPath, otherCallerHeader, chatBody(`,"cache_salt":"project-a"`)); shared == chosen {
+		t.Error("two callers that chose one salt were given one cache space")
+	}
+	if stolen := post.salt(t, chatPath, otherCallerHeader, chatBody(`,"cache_salt":"`+mine+`"`)); stolen == mine || stolen == chosen {
 		t.Error("a caller reached another caller's cache space by sending its salt")
 	}
-	if null := salt(chatPath, vectorCredential, chatBody(`,"cache_salt":null`)); null != mine {
+	if null := post.salt(t, chatPath, vectorCredential, chatBody(`,"cache_salt":null`)); null != mine {
 		t.Error("a null salt must count as no salt")
 	}
 
@@ -212,10 +233,193 @@ func TestPolicySetsTheCacheSaltFromTheCaller(t *testing.T) {
 			t.Errorf("%s: status %d, body %q", name, status, raw)
 		}
 	}
+}
 
-	tokenize := `{"model":"gpt-oss-120b","prompt":"hi"}`
-	if status, _, raw := post(tokenizePath, vectorCredential, tokenize); status != http.StatusOK || raw != tokenize {
-		t.Errorf("a tokenize request must pass unchanged: status %d, %q", status, raw)
+func TestACacheSecretSetsTheSaltAndStaysInTheSidecar(t *testing.T) {
+	post := saltedServer(t)
+	const chosen = "project-a"
+	secret := func(value string) string { return `,"` + cacheSecretField + `":"` + value + `"` }
+	salt := func(value string) string { return `,"` + cacheSaltField + `":"` + value + `"` }
+
+	byCaller := post.salt(t, chatPath, vectorCredential, chatBody(""))
+	bySalt := post.salt(t, chatPath, vectorCredential, chatBody(salt(chosen)))
+	bySecret := post.salt(t, chatPath, vectorCredential, chatBody(secret(chosen)))
+	if byCaller == bySalt || byCaller == bySecret || bySalt == bySecret {
+		t.Error("a caller with a secret, with a salt of the same text and with neither got one cache space")
+	}
+	if again := post.salt(t, chatPath, vectorCredential, chatBody(`,"temperature":0`+secret(chosen))); again != bySecret {
+		t.Error("one caller's requests with one secret must share a salt")
+	}
+	if responses := post.salt(t, responsesPath, vectorCredential, `{"model":"gpt-oss-120b","input":"hi"`+secret(chosen)+`}`); responses != bySecret {
+		t.Error("one caller's chat and responses requests with one secret must share a salt")
+	}
+	if other := post.salt(t, chatPath, vectorCredential, chatBody(secret("project-b"))); other == bySecret {
+		t.Error("a caller's own secrets must give separate cache spaces")
+	}
+	for name, extra := range map[string]string{
+		"a salt before the secret": salt("from-the-router") + secret(chosen),
+		"a salt after the secret":  secret(chosen) + salt(chosen),
+		"a null salt":              secret(chosen) + `,"cache_salt":null`,
+	} {
+		if both := post.salt(t, chatPath, vectorCredential, chatBody(extra)); both != bySecret {
+			t.Errorf("%s changed the salt a secret gives", name)
+		}
+	}
+	if null := post.salt(t, chatPath, vectorCredential, chatBody(`,"`+cacheSecretField+`":null`+salt(chosen))); null != bySalt {
+		t.Error("a null secret must count as no secret")
+	}
+
+	if shared := post.salt(t, chatPath, otherCallerHeader, chatBody(secret(chosen))); shared == bySecret {
+		t.Error("two callers that chose one secret were given one cache space")
+	}
+	for name, extra := range map[string]string{"salt": salt(bySecret), "secret": secret(bySecret)} {
+		if stolen := post.salt(t, chatPath, otherCallerHeader, chatBody(extra)); stolen == bySecret {
+			t.Errorf("a caller reached another caller's cache space by sending its salt as a %s", name)
+		}
+	}
+	if unnamed := post.salt(t, chatPath, "", chatBody(secret(chosen))); unnamed == bySecret {
+		t.Error("a request without a credential got a caller's salt")
+	}
+
+	sent := chatBody(`,"temperature":0` + secret(chosen) + `,"seed":7`)
+	if status, _, raw := post(chatPath, vectorCredential, sent); status != http.StatusOK || unsalted(t, []byte(raw)) != chatBody(`,"temperature":0,"seed":7`) || strings.Contains(raw, chosen) {
+		t.Errorf("a body with a secret was forwarded as %q (status %d)", raw, status)
+	}
+
+	decision := func(extra string) string {
+		return `{"model":"decision-small","input":"x","questions":[]` + extra + `}`
+	}
+	decided := post.salt(t, policy.DecisionsPath, vectorCredential, decision(secret(chosen)))
+	if decided != post.salt(t, policy.DecisionsPath, vectorCredential, decision(salt("from-the-router")+secret(chosen))) {
+		t.Error("a salt changed the salt a decision request's secret gives")
+	}
+	for name, other := range map[string]string{
+		"another secret": post.salt(t, policy.DecisionsPath, vectorCredential, decision(secret("project-b"))),
+		"another caller": post.salt(t, policy.DecisionsPath, otherCallerHeader, decision(secret(chosen))),
+		"a salt":         post.salt(t, policy.DecisionsPath, vectorCredential, decision(salt(chosen))),
+		"no secret":      post.salt(t, policy.DecisionsPath, vectorCredential, decision("")),
+	} {
+		if other == decided {
+			t.Errorf("a decision request with %s got the salt of the first", name)
+		}
+	}
+
+	for name, extra := range map[string]string{
+		"secret as a number": `,"user_cache_secret":7`,
+		"secret as a list":   `,"user_cache_secret":["a"]`,
+		"empty secret":       `,"user_cache_secret":""`,
+		"oversized secret":   secret(strings.Repeat("s", maxCallerSaltBytes+1)),
+	} {
+		for path, body := range map[string]string{chatPath: chatBody(extra), policy.DecisionsPath: decision(extra)} {
+			if status, _, raw := post(path, vectorCredential, body); status != http.StatusBadRequest {
+				t.Errorf("%s on %s: status %d, body %q", name, path, status, raw)
+			}
+		}
+	}
+}
+
+func TestACallerIsTheSubjectOfItsAccessToken(t *testing.T) {
+	post := saltedServer(t)
+	const (
+		header  = `{"alg":"EdDSA","kid":"k1","typ":"at+jwt"}`
+		subject = "user_1"
+	)
+	claims := func(subject string) string { return `{"iss":"https://issuer.example","sub":"` + subject + `","exp":1}` }
+	plain := chatBody("")
+	of := func(credential string) string {
+		t.Helper()
+		return post.salt(t, chatPath, credential, plain)
+	}
+
+	mine := of(accessToken(header, claims(subject), "first-signature"))
+	same := map[string]string{
+		"another signature":           accessToken(header, claims(subject), "second-signature"),
+		"other claims":                accessToken(header, `{"jti":"b","exp":2,"sub":"`+subject+`"}`, "third-signature"),
+		"another key and algorithm":   accessToken(`{"typ":"at+jwt","alg":"ML-DSA-44","kid":"k2"}`, claims(subject), "fourth-signature"),
+		"the type as a media type":    accessToken(`{"alg":"EdDSA","typ":"application/at+jwt"}`, claims(subject), "fifth-signature"),
+		"the type in capitals":        accessToken(`{"alg":"EdDSA","typ":"AT+JWT"}`, claims(subject), "sixth-signature"),
+		"the scheme in another case":  "bearer" + strings.TrimPrefix(accessToken(header, claims(subject), "seventh-signature"), "Bearer"),
+		"a space more after the name": "Bearer " + strings.TrimPrefix(accessToken(header, claims(subject), "eighth-signature"), "Bearer"),
+	}
+	for name, credential := range same {
+		if of(credential) != mine {
+			t.Errorf("a token of the same subject with %s got another salt", name)
+		}
+	}
+	if other := of(accessToken(header, claims("user_2"), "first-signature")); other == mine {
+		t.Error("the tokens of two subjects share a salt")
+	}
+
+	// Anything else is a credential: it is its own caller, whatever it holds.
+	token := func(header, claims string) func(string) string {
+		return func(signature string) string { return accessToken(header, claims, signature) }
+	}
+	padded := base64.URLEncoding.EncodeToString
+	credentials := map[string]func(signature string) string{
+		"a token of another type":      token(`{"alg":"EdDSA","typ":"JWT"}`, claims(subject)),
+		"a token without a type":       token(`{"alg":"EdDSA"}`, claims(subject)),
+		"a type that is not text":      token(`{"alg":"EdDSA","typ":["at+jwt"]}`, claims(subject)),
+		"a type under another name":    token(`{"alg":"EdDSA","Typ":"at+jwt"}`, claims(subject)),
+		"a type given twice":           token(`{"typ":"at+jwt","typ":"at+jwt"}`, claims(subject)),
+		"a header that is not JSON":    token(`at+jwt`, claims(subject)),
+		"a subject under another name": token(header, `{"Sub":"`+subject+`"}`),
+		"a subject given twice":        token(header, `{"sub":"`+subject+`","sub":"`+subject+`"}`),
+		"a subject that is not text":   token(header, `{"sub":7}`),
+		"an empty subject":             token(header, `{"sub":""}`),
+		"no subject":                   token(header, `{"exp":1}`),
+		"claims that are not JSON":     token(header, subject),
+		"a token of four parts": func(signature string) string {
+			return accessToken(header, claims(subject), signature+".more")
+		},
+		"padded parts": func(signature string) string {
+			return "Bearer " + padded([]byte(header)) + "." + padded([]byte(claims(subject))) + "." + signature
+		},
+		"another scheme": func(signature string) string {
+			return "Digest" + strings.TrimPrefix(accessToken(header, claims(subject), signature), "Bearer")
+		},
+		"an API key": func(signature string) string { return "Bearer tk_" + signature },
+	}
+	for name, credential := range credentials {
+		first, second := of(credential("first-signature")), of(credential("second-signature"))
+		if first == second || first == mine || second == mine {
+			t.Errorf("%s was taken for the subject it names", name)
+		}
+	}
+	unsigned := strings.TrimSuffix(accessToken(header, claims(subject), ""), ".")
+	if of(unsigned+".") == mine || of(unsigned) == mine {
+		t.Error("a token without a signature was taken for the subject it names")
+	}
+
+	// A subject and a credential of the same text are two callers.
+	if bare := of(subject); bare == mine {
+		t.Error("a credential got the salt of the subject it spells")
+	}
+	if keyed := of(alternateCredentials + ": " + subject); keyed == mine || keyed == of(subject) {
+		t.Error("an API key header got the salt of the subject or the credential it spells")
+	}
+
+	secret := `,"` + cacheSecretField + `":"project-a"`
+	first := post.salt(t, chatPath, accessToken(header, claims(subject), "first-signature"), chatBody(secret))
+	if again := post.salt(t, chatPath, accessToken(header, claims(subject), "second-signature"), chatBody(secret)); again != first {
+		t.Error("two tokens of one subject with one secret got two salts")
+	}
+	if other := post.salt(t, chatPath, accessToken(header, claims("user_2"), "first-signature"), chatBody(secret)); other == first {
+		t.Error("two subjects that chose one secret were given one cache space")
+	}
+}
+
+func TestRoutesThatTakeNoSaltAreLeftAsTheyAre(t *testing.T) {
+	post := saltedServer(t)
+	bodies := map[string]string{
+		tokenizePath:          `{"model":"gpt-oss-120b","prompt":"hi","cache_salt":"mine","user_cache_secret":"project-a"}`,
+		policy.EmbeddingsPath: `{"model":"nomic-embed-text","input":"hi"}`,
+	}
+	for path, body := range bodies {
+		for _, credential := range []string{"", vectorCredential} {
+			if status, _, raw := post(path, credential, body); status != http.StatusOK || raw != body {
+				t.Errorf("%s with credential %q: status %d, forwarded %q", path, credential, status, raw)
+			}
+		}
 	}
 }
 

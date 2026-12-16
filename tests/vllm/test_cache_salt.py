@@ -10,6 +10,7 @@ from vllm.entrypoints.openai.responses.protocol import ResponsesRequest
 
 VECTORS_FILE = "cache_salt_vectors.json"
 SALT_FIELD = "cache_salt"
+SECRET_FIELD = "user_cache_secret"
 REQUEST_MODELS = {
     "/v1/chat/completions": ChatCompletionRequest,
     "/v1/responses": ResponsesRequest,
@@ -23,6 +24,7 @@ def test_a_salted_body_is_the_original_with_the_derived_salt(vector):
     request_model = REQUEST_MODELS[vector["path"]]
     original = json.loads(vector["input"])
     forwarded = json.loads(vector["output"])
+    original.pop(SECRET_FIELD, None)
 
     assert forwarded == {**original, SALT_FIELD: vector["salt"]}
 

@@ -28,7 +28,7 @@ The gateway or router in front of the enclave sets a request's priority and limi
 | `X-Tinfoil-Max-Output-Tokens` | Replaces the output token limit of a chat completion or response. |
 | `X-Tinfoil-Model` | Picks the model server where an enclave has several. Without it the host name or the body's `model` does. |
 
-A strict policy also sets the `cache_salt` of every chat, responses and decisions request, which gives each caller prompt cache partitions of its own. The salt is a hash, under a key the sidecar makes when it starts, of the caller's credential and of the `cache_salt` the request came with.
+A strict policy also sets the `cache_salt` of every chat, responses and decisions request, which gives each caller prompt cache partitions of its own. The salt is a hash, under a key the sidecar makes when it starts, of the caller and of one value from the body: `user_cache_secret` when the body has one, which is left out of what is forwarded, else the `cache_salt` the request came with, else nothing. The caller is the subject of an access token, else the credential; the enclave's shim verifies either before a request reaches the sidecar.
 
 The diarization server is not vLLM and has no sidecar of its own. A routing sidecar with the `diarization` route ends each client WebSocket at `/v1/audio/diarization` and opens its own to the server: audio goes up as 16 kHz mono PCM, signed 16-bit little-endian, in binary messages of whole samples, and one event for each step comes back with the activity of up to eight speakers per 10 ms. A client sends the audio as it was recorded, without silence of its own in the gaps: after audio that is quieter than the room the model tells speakers apart worse.
 

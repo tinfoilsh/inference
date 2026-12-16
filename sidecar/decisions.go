@@ -12,6 +12,7 @@ var decisionFields = map[string]func(value any) bool{
 	"model":             textWithin(speechMaxNameBytes),
 	"questions":         isList,
 	"safety_identifier": textWithin(speechMaxNameBytes),
+	"user_cache_secret": textWithin(maxCallerSaltBytes),
 }
 
 // decisionRule is the rule for the decisions path.
