@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -140,7 +139,8 @@ func saltedServer(t *testing.T) saltedPost {
 			}
 		}
 		body, _ := io.ReadAll(request.Body)
-		if request.URL.Path != tokenizePath && bytes.Contains(body, []byte(cacheSecretField)) {
+		forwarded, _ := decodeObject(body)
+		if _, present := forwarded[cacheSecretField]; present && request.URL.Path != tokenizePath {
 			t.Errorf("a cache secret reached the model server: %q", body)
 		}
 		_, _ = writer.Write(body)
@@ -284,6 +284,10 @@ func TestACacheSecretSetsTheSaltAndStaysInTheSidecar(t *testing.T) {
 	sent := chatBody(`,"temperature":0` + secret(chosen) + `,"seed":7`)
 	if status, _, raw := post(chatPath, vectorCredential, sent); status != http.StatusOK || unsalted(t, []byte(raw)) != chatBody(`,"temperature":0,"seed":7`) || strings.Contains(raw, chosen) {
 		t.Errorf("a body with a secret was forwarded as %q (status %d)", raw, status)
+	}
+	escaped := chatBody(`,"user` + escapedUnderscore + `cache_secret":"` + chosen + `"`)
+	if status, forwarded, raw := post(chatPath, vectorCredential, escaped); status != http.StatusOK || forwarded[cacheSaltField] != bySecret || unsalted(t, []byte(raw)) != chatBody("") {
+		t.Errorf("a body with a secret under an escaped name was forwarded as %q (status %d)", raw, status)
 	}
 
 	decision := func(extra string) string {
