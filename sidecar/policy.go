@@ -382,7 +382,7 @@ func (p requestPolicy) admitRequest(request *http.Request) ([]byte, error) {
 // chatRule is the rule for the chat, responses and tokenize paths.
 type chatRule struct {
 	partTypes []string
-	// salter, when set, sets the cache salt of each request that generates.
+	// salter sets the cache salt of each request that generates.
 	salter *cacheSalter
 	// refuseRegex is set when the route refuses regular expression constraints.
 	refuseRegex bool
@@ -391,7 +391,7 @@ type chatRule struct {
 }
 
 func newChatRule(options policy.Options) chatRule {
-	rule := chatRule{partTypes: slices.Clone(textPartTypes), refuseRegex: options.RefuseRegex}
+	rule := chatRule{partTypes: slices.Clone(textPartTypes), salter: newCacheSalter(), refuseRegex: options.RefuseRegex}
 	for _, kind := range options.Media {
 		rule.partTypes = append(rule.partTypes, mediaPartTypes[kind]...)
 	}
@@ -403,18 +403,12 @@ func newChatRule(options policy.Options) chatRule {
 			rule.processorArguments[name] = append(rule.processorArguments[name], strconv.FormatInt(number, 10))
 		}
 	}
-	if options.CallerSalt {
-		rule.salter = newCacheSalter()
-	}
 	return rule
 }
 
 func (rule chatRule) admit(request *http.Request) ([]byte, error) {
 	// A body still fits maxRequestBytes once its salt is set.
-	limit := maxRequestBytes
-	if rule.salter != nil {
-		limit -= cacheSaltGrowth
-	}
+	limit := maxRequestBytes - cacheSaltGrowth
 	body, document, err := readJSONObject(request, limit)
 	if err != nil {
 		return nil, err
@@ -448,7 +442,7 @@ func (rule chatRule) admit(request *http.Request) ([]byte, error) {
 			return nil, refuseWith(ruleBodySize, http.StatusRequestEntityTooLarge, "request body is too large")
 		}
 	}
-	if rule.salter != nil && request.URL.Path != tokenizePath {
+	if request.URL.Path != tokenizePath {
 		return rule.salter.apply(request, body, document)
 	}
 	return body, nil

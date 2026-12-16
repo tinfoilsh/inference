@@ -246,28 +246,6 @@ func TestCountingPolicyTakesTheSameSettingsAsAStrictOne(t *testing.T) {
 	}
 }
 
-func TestCacheSaltNeedsAStrictPolicy(t *testing.T) {
-	options, err := Settings{Policy: PolicyStrict, CacheSalt: " caller "}.Options()
-	if err != nil || !options.CallerSalt {
-		t.Fatalf("got %+v, %v", options, err)
-	}
-	if options, err := (Settings{Policy: PolicyStrict}).Options(); err != nil || options.CallerSalt {
-		t.Fatalf("a salt was derived without being asked for: %+v, %v", options, err)
-	}
-	for name, settings := range map[string]Settings{
-		"policy off":      {CacheSalt: CacheSaltCaller},
-		"policy counting": {Policy: PolicyCount, CacheSalt: CacheSaltCaller},
-		"unknown value":   {Policy: PolicyStrict, CacheSalt: "router"},
-	} {
-		if _, err := settings.Options(); err == nil {
-			t.Errorf("%s: accepted", name)
-		}
-		if _, err := settings.ModelServerRoutes(); err == nil {
-			t.Errorf("%s: a model server accepted it", name)
-		}
-	}
-}
-
 func TestRegexConstraintsCanBeRefused(t *testing.T) {
 	for policySpec, regex := range map[string]string{PolicyStrict: " refuse ", PolicyCount: RegexRefuse} {
 		options, err := Settings{Policy: policySpec, Regex: regex}.Options()

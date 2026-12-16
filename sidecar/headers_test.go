@@ -21,7 +21,7 @@ func postChat(t *testing.T, path, body string, headers http.Header) (int, string
 		if int64(len(read)) != request.ContentLength {
 			t.Errorf("a body of %d bytes was announced as %d", len(read), request.ContentLength)
 		}
-		forwarded = string(read)
+		forwarded = unsalted(t, read)
 	})
 	handler := withRequestPolicy(backend, newRequestPolicy([]string{policy.RouteChat}, modelServer{}, defaultTestOptions))
 	request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
@@ -30,6 +30,7 @@ func postChat(t *testing.T, path, body string, headers http.Header) (int, string
 		request.Header = http.Header{}
 	}
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(authorizationHeader, testCredential)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
 	return recorder.Code, forwarded

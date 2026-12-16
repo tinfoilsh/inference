@@ -1,7 +1,7 @@
 package main
 
-// Per-caller cache salt. With SIDECAR_CACHE_SALT=caller the sidecar sets each
-// request's cache_salt to a keyed hash of its caller's credential and salt.
+// Per-caller cache salt. The sidecar sets the cache_salt of each request on a
+// route that takes one to a keyed hash of its caller's credential and salt.
 
 import (
 	"crypto/hmac"

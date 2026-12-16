@@ -34,13 +34,11 @@ const (
 	MediaImage = "image"
 	MediaAudio = "audio"
 
-	CacheSaltCaller = "caller"
-	RegexRefuse     = "refuse"
+	RegexRefuse = "refuse"
 
 	RequestPolicyVariable = "SIDECAR_REQUEST_POLICY"
 	RequestRoutesVariable = "SIDECAR_REQUEST_ROUTES"
 	RequestMediaVariable  = "SIDECAR_REQUEST_MEDIA"
-	CacheSaltVariable     = "SIDECAR_CACHE_SALT"
 	RegexVariable         = "SIDECAR_REGEX_CONSTRAINTS"
 	ArgumentsVariable     = "SIDECAR_PROCESSOR_ARGUMENTS"
 	BackendsVariable      = "SIDECAR_BACKENDS"
@@ -70,7 +68,6 @@ type Settings struct {
 	Policy        string
 	Routes        string
 	Media         string
-	CacheSalt     string
 	Regex         string
 	Arguments     string
 	Backends      string
@@ -85,8 +82,6 @@ type Options struct {
 	CountOnly bool
 	// Media lists the kinds of media a chat message may carry.
 	Media []string
-	// CallerSalt sets the cache salt of each chat or decision request from its caller's credential.
-	CallerSalt bool
 	// RefuseRegex refuses chat requests with a regular expression constraint.
 	RefuseRegex bool
 	// ProcessorArguments maps each argument a chat request may set to its numbers.
@@ -106,7 +101,6 @@ func SettingsFrom(lookup func(name string) string) Settings {
 		Policy:        lookup(RequestPolicyVariable),
 		Routes:        lookup(RequestRoutesVariable),
 		Media:         lookup(RequestMediaVariable),
-		CacheSalt:     lookup(CacheSaltVariable),
 		Regex:         lookup(RegexVariable),
 		Arguments:     lookup(ArgumentsVariable),
 		Backends:      lookup(BackendsVariable),
@@ -202,7 +196,7 @@ func (s Settings) Options() (Options, error) {
 		return Options{}, err
 	}
 	kinds := splitList(s.Media, listSeparator)
-	salt, regex := strings.TrimSpace(s.CacheSalt), strings.TrimSpace(s.Regex)
+	regex := strings.TrimSpace(s.Regex)
 	sessionKey := strings.TrimSpace(s.SessionKey)
 	if !enabled {
 		if sessionKey != "" {
@@ -210,9 +204,6 @@ func (s Settings) Options() (Options, error) {
 		}
 		if len(kinds) != 0 {
 			return Options{}, fmt.Errorf("%s is set but %s is off", RequestMediaVariable, RequestPolicyVariable)
-		}
-		if salt != "" {
-			return Options{}, fmt.Errorf("%s is set but %s is off", CacheSaltVariable, RequestPolicyVariable)
 		}
 		if regex != "" {
 			return Options{}, fmt.Errorf("%s is set but %s is off", RegexVariable, RequestPolicyVariable)
@@ -225,24 +216,16 @@ func (s Settings) Options() (Options, error) {
 	if regex != "" && regex != RegexRefuse {
 		return Options{}, fmt.Errorf("%s must be %q or unset", RegexVariable, RegexRefuse)
 	}
-	if salt != "" && salt != CacheSaltCaller {
-		return Options{}, fmt.Errorf("%s must be %q or unset", CacheSaltVariable, CacheSaltCaller)
-	}
 	if sessionKey != "" && (!path.IsAbs(sessionKey) || path.Clean(sessionKey) != sessionKey) {
 		return Options{}, fmt.Errorf("%s must be the absolute path of a key file", SessionKeyVariable)
 	}
 	options := Options{
 		CountOnly:   strings.TrimSpace(s.Policy) == PolicyCount,
-		CallerSalt:  salt == CacheSaltCaller,
 		RefuseRegex: regex == RegexRefuse,
 	}
 	options.RealtimeSessionKey = sessionKey
 	if options.ProcessorArguments, err = ParseProcessorArguments(s.Arguments); err != nil {
 		return Options{}, fmt.Errorf("%s: %w", ArgumentsVariable, err)
-	}
-	// A policy that only counts cannot set a salt.
-	if options.CallerSalt && options.CountOnly {
-		return Options{}, fmt.Errorf("%s needs %s=%s", CacheSaltVariable, RequestPolicyVariable, PolicyStrict)
 	}
 	switch {
 	case len(kinds) == 0:

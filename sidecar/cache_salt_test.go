@@ -125,7 +125,7 @@ func TestCacheSaltSeparatesCallersAndTheirOwnSalts(t *testing.T) {
 	}
 }
 
-// saltedServer puts a salting chat policy in front of a stub that echoes.
+// saltedServer puts a strict chat policy in front of a stub that echoes.
 func saltedServer(t *testing.T) func(path, credential, body string) (status int, forwarded map[string]any, raw string) {
 	t.Helper()
 	backend := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -136,8 +136,7 @@ func saltedServer(t *testing.T) func(path, credential, body string) (status int,
 		}
 		_, _ = io.Copy(writer, request.Body)
 	})
-	options := policy.Options{Media: policy.DefaultMedia, CallerSalt: true}
-	handler := withRequestPolicy(backend, newRequestPolicy(policy.DefaultRoutes, modelServer{}, options))
+	handler := withRequestPolicy(backend, newRequestPolicy(policy.DefaultRoutes, modelServer{}, defaultTestOptions))
 	return func(path, credential, body string) (int, map[string]any, string) {
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
@@ -217,13 +216,6 @@ func TestPolicySetsTheCacheSaltFromTheCaller(t *testing.T) {
 	tokenize := `{"model":"gpt-oss-120b","prompt":"hi"}`
 	if status, _, raw := post(tokenizePath, vectorCredential, tokenize); status != http.StatusOK || raw != tokenize {
 		t.Errorf("a tokenize request must pass unchanged: status %d, %q", status, raw)
-	}
-}
-
-func TestPolicyWithoutCallerSaltLeavesBodiesAlone(t *testing.T) {
-	body := chatBody(`,"cache_salt":"mine"`)
-	if status, received := postJSON(t, policy.RouteChat, chatPath, body, defaultTestOptions); status != http.StatusOK || len(received) != 1 || received[0] != body {
-		t.Errorf("status %d, forwarded %q", status, received)
 	}
 }
 
