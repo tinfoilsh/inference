@@ -28,6 +28,8 @@ The gateway or router in front of the enclave sets a request's priority and limi
 | `X-Tinfoil-Max-Output-Tokens` | Replaces the output token limit of a chat completion or response. |
 | `X-Tinfoil-Model` | Picks the model server where an enclave has several. Without it the host name or the body's `model` does. |
 
+A strict policy also sets the `cache_salt` of every chat, responses and decisions request, which gives each caller prompt cache partitions of its own. The salt is a hash, under a key the sidecar makes when it starts, of the caller and of one value from the body: `user_cache_secret` when the body has one, which is left out of what is forwarded, else the `cache_salt` the request came with, else nothing. The caller is the subject of an access token, else the credential; the enclave's shim verifies either before a request reaches the sidecar. A request without a credential is partitioned by that value alone, and refused when it has neither.
+
 The diarization server is not vLLM and has no sidecar of its own. A routing sidecar with the `diarization` route ends each client WebSocket at `/v1/audio/diarization` and opens its own to the server: audio goes up as 16 kHz mono PCM, signed 16-bit little-endian, in binary messages of whole samples, and one event for each step comes back with the activity of up to eight speakers per 10 ms. A client sends the audio as it was recorded, without silence of its own in the gaps: after audio that is quieter than the room the model tells speakers apart worse.
 
 `/health` reports a small request the sidecar sends along the same path every 30 seconds, and fails until the first one is answered (every 2 seconds until then), so that a replica is not routed before its engine has served a request. A server that passes its own health check for five minutes without answering one is reported by that check from then on, and the request goes back to every 30 seconds. A model server that answers none of them for five minutes and does no work in that time is ended, and the restart policy starts it again. A server with no route for such a request, or whose callers may send none (text to speech), is asked for its own health answer instead, under the same rule; its `/health` stays that answer.
@@ -47,7 +49,6 @@ The launch rules (`sidecar/policy/`) list the flags and variables a config may p
 | `SIDECAR_REQUEST_MEDIA` | `none`, `image`, `audio` | Media a chat request may carry. |
 | `SIDECAR_REGEX_CONSTRAINTS` | `refuse` | Refuse regular expressions as output constraints. |
 | `SIDECAR_PROCESSOR_ARGUMENTS` | `name=1,2,3` | Processor arguments a request may set, and to what. Its other processor arguments are left out. |
-| `SIDECAR_CACHE_SALT` | `caller` | Derive the cache salt from the caller's credential. |
 | `SIDECAR_REQUEST_WORKERS` | `shared` | Let vLLM's own server parse requests. Each use is listed with its reason in `tests/configs_test.go`. |
 | `SIDECAR_IDLE_WORKERS` | 16 | Workers waiting for a request. |
 | `SIDECAR_FORKERS` | 4 | Processes that fork workers. |

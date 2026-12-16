@@ -322,7 +322,7 @@ func TestWhatARequestAsksForIsReadFromTheWholeBody(t *testing.T) {
 
 func TestWhatARequestAsksForIsWhatThePolicyForwarded(t *testing.T) {
 	const callerSalt = "project-a"
-	options := policy.Options{Media: policy.DefaultMedia, CallerSalt: true}
+	options := policy.Options{Media: policy.DefaultMedia}
 	enforce := func(next http.Handler) http.Handler {
 		return withRequestPolicy(next, newRequestPolicy(policy.DefaultRoutes, modelServer{}, options))
 	}
@@ -640,13 +640,19 @@ func TestABodyThatStopsArrivingGivesUpItsPlace(t *testing.T) {
 			defer server.Close()
 
 			whole := chatBody("")
-			response, err := http.Post(server.URL+chatPath, "application/json", strings.NewReader(whole))
+			request, err := http.NewRequest(http.MethodPost, server.URL+chatPath, strings.NewReader(whole))
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set(authorizationHeader, testCredential)
+			response, err := http.DefaultClient.Do(request)
 			if err != nil {
 				t.Fatal(err)
 			}
 			answer, _ := io.ReadAll(response.Body)
 			response.Body.Close()
-			if response.StatusCode != http.StatusOK || string(answer) != whole {
+			if response.StatusCode != http.StatusOK || unsalted(t, answer) != whole {
 				t.Errorf("a whole body answered %d %q", response.StatusCode, answer)
 			}
 

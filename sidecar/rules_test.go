@@ -10,7 +10,7 @@ import (
 	"github.com/tinfoilsh/inference/sidecar/policy"
 )
 
-// postJSON sends one JSON body through a strict policy with one route.
+// postJSON sends one JSON body of a caller through a strict policy with one route.
 func postJSON(t *testing.T, route, path, body string, options policy.Options) (int, []string) {
 	t.Helper()
 	var received []string
@@ -21,6 +21,7 @@ func postJSON(t *testing.T, route, path, body string, options policy.Options) (i
 	handler := withRequestPolicy(backend, newRequestPolicy([]string{route}, modelServer{}, options))
 	request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(authorizationHeader, testCredential)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
 	return recorder.Code, received
@@ -34,7 +35,7 @@ func TestDecisionsAdmitsTheDocumentedShape(t *testing.T) {
 	}
 	for name, body := range admitted {
 		status, received := postJSON(t, policy.RouteDecisions, policy.DecisionsPath, body, defaultTestOptions)
-		if status != http.StatusOK || len(received) != 1 || received[0] != body {
+		if status != http.StatusOK || len(received) != 1 || unsalted(t, []byte(received[0])) != unsalted(t, []byte(body)) {
 			t.Errorf("%s: status %d, forwarded %q", name, status, received)
 		}
 	}
@@ -223,6 +224,7 @@ func TestStrictPolicyDropsServerHeaders(t *testing.T) {
 	handler := withRequestPolicy(backend, newRequestPolicy(policy.DefaultRoutes, modelServer{}, defaultTestOptions))
 	request := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(chatBody("")))
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(authorizationHeader, testCredential)
 	request.Header.Set("x-vllm-priority", "-1000")
 	request.Header.Set("X-Session-ID", "someone-else")
 	request.Header.Set("X-data-parallel-rank", "3")
@@ -267,7 +269,7 @@ func TestChatRefusesRegexConstraintsWhenAskedTo(t *testing.T) {
 		if status != test.status {
 			t.Errorf("%s: status %d, want %d", test.name, status, test.status)
 		}
-		if forwarded := len(received) == 1 && received[0] == body; forwarded != (test.status == http.StatusOK) {
+		if forwarded := len(received) == 1 && unsalted(t, []byte(received[0])) == body; forwarded != (test.status == http.StatusOK) {
 			t.Errorf("%s: the model server received %q", test.name, received)
 		}
 	}
@@ -289,14 +291,13 @@ func TestRoutesAdmitWhatTheRouterAdds(t *testing.T) {
 	}
 }
 
-func TestDecisionsDeriveTheCacheSaltWhenTheConfigAsksForIt(t *testing.T) {
-	options := policy.Options{Media: policy.DefaultMedia, CallerSalt: true}
+func TestDecisionsSetTheCacheSaltFromTheCaller(t *testing.T) {
 	var forwarded []string
 	backend := http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
 		body, _ := io.ReadAll(request.Body)
 		forwarded = append(forwarded, string(body))
 	})
-	handler := withRequestPolicy(backend, newRequestPolicy([]string{policy.RouteDecisions}, modelServer{}, options))
+	handler := withRequestPolicy(backend, newRequestPolicy([]string{policy.RouteDecisions}, modelServer{}, defaultTestOptions))
 	send := func(credential string) int {
 		request := httptest.NewRequest(http.MethodPost, policy.DecisionsPath, strings.NewReader(`{"model":"decision-small","input":"x","questions":[],"cache_salt":"callers-own"}`))
 		request.Header.Set("Content-Type", "application/json")

@@ -1,10 +1,6 @@
 package main
 
-import (
-	"net/http"
-
-	"github.com/tinfoilsh/inference/sidecar/policy"
-)
+import "net/http"
 
 // decisionsMaxBodyBytes bounds the whole request body.
 const decisionsMaxBodyBytes = 16 << 20
@@ -16,27 +12,21 @@ var decisionFields = map[string]func(value any) bool{
 	"model":             textWithin(speechMaxNameBytes),
 	"questions":         isList,
 	"safety_identifier": textWithin(speechMaxNameBytes),
+	"user_cache_secret": textWithin(maxCallerSaltBytes),
 }
 
 // decisionRule is the rule for the decisions path.
 type decisionRule struct {
-	// salter, when set, sets each request's cache salt from its caller.
+	// salter sets each request's cache salt from its caller.
 	salter *cacheSalter
 }
 
-func newDecisionRule(options policy.Options) decisionRule {
-	rule := decisionRule{}
-	if options.CallerSalt {
-		rule.salter = newCacheSalter()
-	}
-	return rule
+func newDecisionRule() decisionRule {
+	return decisionRule{salter: newCacheSalter()}
 }
 
 func (rule decisionRule) admit(request *http.Request) ([]byte, error) {
-	limit := decisionsMaxBodyBytes
-	if rule.salter != nil {
-		limit -= cacheSaltGrowth
-	}
+	limit := decisionsMaxBodyBytes - cacheSaltGrowth
 	body, document, err := readJSONObject(request, limit)
 	if err != nil {
 		return nil, err
@@ -44,10 +34,7 @@ func (rule decisionRule) admit(request *http.Request) ([]byte, error) {
 	if err := inspectFields(document, decisionFields); err != nil {
 		return nil, err
 	}
-	if rule.salter != nil {
-		return rule.salter.apply(request, body, document)
-	}
-	return body, nil
+	return rule.salter.apply(request, body, document)
 }
 
 func isList(value any) bool {

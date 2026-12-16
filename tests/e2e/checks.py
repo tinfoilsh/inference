@@ -38,6 +38,8 @@ HANDOFF_REFUSED = 500
 USAGE_REQUEST_HEADER = "X-Tinfoil-Request-Usage-Metrics"
 USAGE_RESPONSE_HEADER = "X-Tinfoil-Usage-Metrics"
 LIMIT_HEADERS = {"X-Tinfoil-Completion-Count": "1", "X-Tinfoil-Max-Output-Tokens": "3", "X-Tinfoil-Priority": "3"}
+# The caller of every request: a strict request policy sets a request's cache salt from it.
+CALLER_HEADERS = {"Authorization": "Bearer e2e-checks"}
 NO_ENGINE = "-"
 # What stand_in_engine.py answers.
 STAND_IN_ANSWER = "The colors are red, green and blue."
@@ -115,7 +117,10 @@ class Server:
         """Return (status, headers, body); status 0 means the connection failed."""
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(
-            self.base + path, data=data, method=method, headers={"Content-Type": "application/json", **(headers or {})}
+            self.base + path,
+            data=data,
+            method=method,
+            headers={"Content-Type": "application/json", **CALLER_HEADERS, **(headers or {})},
         )
         try:
             with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:

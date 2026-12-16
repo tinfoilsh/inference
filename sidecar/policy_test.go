@@ -40,6 +40,16 @@ func chatBody(extra string, parts ...string) string {
 	return `{"model":"gpt-oss-120b","messages":[{"role":"user","content":` + content + `}]` + extra + `}`
 }
 
+// unsalted returns a body the policy forwarded without its cache salt.
+func unsalted(t *testing.T, forwarded []byte) string {
+	t.Helper()
+	body, err := editMembers(forwarded, nil, cacheSaltField)
+	if err != nil {
+		t.Errorf("the forwarded body %q is not a JSON object", forwarded)
+	}
+	return string(body)
+}
+
 func TestStrictPolicyAdmitsOrdinaryRequests(t *testing.T) {
 	bodies := map[string]string{
 		"text chat":           chatBody(""),
@@ -182,8 +192,8 @@ func TestStrictPolicyAtTheProxy(t *testing.T) {
 	if status := post("/v1/chat/completions", "application/json", body); status != http.StatusOK {
 		t.Fatalf("ordinary request: status %d", status)
 	}
-	if len(upstream) != 1 || upstream[0].body != body {
-		t.Fatalf("the admitted body must reach the model server unchanged, got %+v", upstream)
+	if len(upstream) != 1 || unsalted(t, []byte(upstream[0].body)) != body {
+		t.Fatalf("the admitted body must reach the model server unchanged but for its cache salt, got %+v", upstream)
 	}
 	for _, header := range credentialHeaders {
 		if value := upstream[0].header.Get(header); value != "" {
@@ -552,13 +562,9 @@ func TestUnlistedArgumentsAreLeftOutOfTheForwardedRequest(t *testing.T) {
 		"listed arguments, nothing to do":    {processor(`{ "max_soft_tokens" : 560 }`) + template(`{ "enable_thinking" : true }`), processor(`{ "max_soft_tokens" : 560 }`) + template(`{ "enable_thinking" : true }`)},
 	} {
 		forwarded = nil
-		response, err := http.Post(guarded.URL+"/v1/chat/completions", jsonContentType, strings.NewReader(chatBody(test.sent)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		response.Body.Close()
-		if response.StatusCode != http.StatusOK || len(forwarded) != 1 || forwarded[0] != chatBody(test.forwarded) {
-			t.Errorf("%s: status %d, forwarded %q, want %q", name, response.StatusCode, forwarded, chatBody(test.forwarded))
+		status := send(t, guarded, http.MethodPost, "/v1/chat/completions", jsonContentType, chatBody(test.sent))
+		if status != http.StatusOK || len(forwarded) != 1 || unsalted(t, []byte(forwarded[0])) != chatBody(test.forwarded) {
+			t.Errorf("%s: status %d, forwarded %q, want %q", name, status, forwarded, chatBody(test.forwarded))
 		}
 	}
 }
@@ -567,18 +573,13 @@ func TestListedProcessorArgumentsReachTheModelServerOnEveryChatPath(t *testing.T
 	var forwarded []string
 	backend := http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
 		body, _ := io.ReadAll(request.Body)
-		forwarded = append(forwarded, request.URL.Path+" "+string(body))
+		forwarded = append(forwarded, request.URL.Path+" "+unsalted(t, body))
 	})
 	guarded := httptest.NewServer(withRequestPolicy(backend, newRequestPolicy(policy.DefaultRoutes, modelServer{}, softTokenOptions)))
 	defer guarded.Close()
 	post := func(path, body string) int {
 		t.Helper()
-		response, err := http.Post(guarded.URL+path, jsonContentType, strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		response.Body.Close()
-		return response.StatusCode
+		return send(t, guarded, http.MethodPost, path, jsonContentType, body)
 	}
 	with := func(path, arguments string) string {
 		extra := `,"` + processorArgumentsField + `":` + arguments
