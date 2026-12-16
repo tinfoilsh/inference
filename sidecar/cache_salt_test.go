@@ -466,4 +466,8 @@ func TestSaltedBodiesStayWithinTheBodyLimit(t *testing.T) {
 	if status, _, _ := post(chatPath, vectorCredential, padding(maxRequestBytes-cacheSaltGrowth+1)); status != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body that would pass the limit once salted: status %d", status)
 	}
+	whole := padding(maxRequestBytes)
+	if status, _, raw := post(tokenizePath, vectorCredential, whole); status != http.StatusOK || raw != whole {
+		t.Errorf("a tokenize body at the limit: status %d, %d bytes forwarded for %d sent", status, len(raw), len(whole))
+	}
 }

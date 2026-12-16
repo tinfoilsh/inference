@@ -408,7 +408,10 @@ func newChatRule(options policy.Options) chatRule {
 
 func (rule chatRule) admit(request *http.Request) ([]byte, error) {
 	// A body still fits maxRequestBytes once its salt is set.
-	limit := maxRequestBytes - cacheSaltGrowth
+	limit := maxRequestBytes
+	if request.URL.Path != tokenizePath {
+		limit -= cacheSaltGrowth
+	}
 	body, document, err := readJSONObject(request, limit)
 	if err != nil {
 		return nil, err
