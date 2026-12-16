@@ -110,7 +110,7 @@ func main() {
 		log.Fatalf("request policy: %v", err)
 	}
 	log.Printf("request policy: %s", policy)
-	containerStats = newContainerMetrics(cgroupRoot, servedModelName(child))
+	containerStats = newContainerMetrics(cgroupRoot, server.model)
 	go containerStats.watch(heldSampleInterval)
 
 	commands := []*exec.Cmd{}
@@ -167,7 +167,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	go serve(listenPort, upstreamPort, rules, policy, workers, live)
+	go serve(listenPort, server, rules, policy, workers, live)
 
 	// The first of the model server and the supervisor to exit ends the container.
 	exited := make(chan *exec.Cmd, len(commands))
@@ -225,10 +225,10 @@ func newServer(address string, handler http.Handler) *http.Server {
 	}
 }
 
-func serve(listenPort, upstreamPort string, rules []quirk, policy requestPolicy, workers *requestWorkers, live *liveness) {
-	handler := live.health(newHandler(upstreamURL(upstreamPort), rules))
+func serve(listenPort string, server modelServer, rules []quirk, policy requestPolicy, workers *requestWorkers, live *liveness) {
+	handler := live.health(newHandler(server, rules))
 	if workers != nil {
-		handler = workers.route(handler, newWorkersHandler(rules, workers.issued))
+		handler = workers.route(handler, newWorkersHandler(server, rules, workers.issued))
 	}
 	handler = withRequestPolicy(handler, policy)
 	if workers != nil {
@@ -279,14 +279,14 @@ func exitCode(state *os.ProcessState) int {
 	return state.ExitCode()
 }
 
-func newHandler(upstream *url.URL, rules []quirk) http.Handler {
+func newHandler(server modelServer, rules []quirk) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(request *httputil.ProxyRequest) {
-			request.SetURL(upstream)
+			request.SetURL(server.upstream)
 			request.Out.Host = request.In.Host
 		},
 		FlushInterval:  -1,
-		ModifyResponse: modifyResponse,
+		ModifyResponse: server.modifyResponse,
 	}
 	return withRequestBody(proxy, rules)
 }
@@ -391,7 +391,7 @@ func metered(request *http.Request) bool {
 	return request != nil && strings.EqualFold(request.Header.Get(usageRequestHeader), "true")
 }
 
-func modifyResponse(response *http.Response) error {
+func (s modelServer) modifyResponse(response *http.Response) error {
 	if isMetricsPage(response) {
 		containerStats.appendTo(response)
 		workerStats.appendTo(response)
@@ -399,7 +399,7 @@ func modifyResponse(response *http.Response) error {
 	}
 	if !isEventStreamContentType(response.Header.Get("Content-Type")) {
 		if metered(response.Request) && holdsDocument(response) {
-			return annotateUsage(response)
+			return annotateUsage(response, s.model)
 		}
 		return nil
 	}
@@ -411,7 +411,7 @@ func modifyResponse(response *http.Response) error {
 		trailer = http.Header{usageResponseHeader: nil}
 		response.Trailer = trailer
 	}
-	response.Body = newStreamFilter(response.Body, trailer, keepUsageChunk(response.Request))
+	response.Body = newStreamFilter(response.Body, trailer, keepUsageChunk(response.Request), s.model)
 	return nil
 }
 
@@ -423,7 +423,7 @@ func holdsDocument(response *http.Response) bool {
 	return contentType != "" && isJSONContentType(contentType)
 }
 
-func annotateUsage(response *http.Response) error {
+func annotateUsage(response *http.Response, model string) error {
 	var body bytes.Buffer
 	if _, err := body.ReadFrom(io.LimitReader(response.Body, maxBufferBytes+1)); err != nil {
 		return err
@@ -441,7 +441,7 @@ func annotateUsage(response *http.Response) error {
 		return err
 	}
 	if usage := extractUsage(decode(body.Bytes())); len(usage) > 0 {
-		response.Header.Set(usageResponseHeader, formatUsage(usage))
+		response.Header.Set(usageResponseHeader, formatUsage(usage, model))
 	}
 	response.Body = io.NopCloser(bytes.NewReader(body.Bytes()))
 	return nil
@@ -469,7 +469,7 @@ func (b *streamResponseBody) Close() error {
 	return errors.Join(b.PipeReader.Close(), b.upstream.Close())
 }
 
-func newStreamFilter(body io.ReadCloser, trailer http.Header, keep bool) io.ReadCloser {
+func newStreamFilter(body io.ReadCloser, trailer http.Header, keep bool, model string) io.ReadCloser {
 	upstream := &closeOnceReadCloser{ReadCloser: body}
 	reader, writer := io.Pipe()
 
@@ -502,7 +502,7 @@ func newStreamFilter(body io.ReadCloser, trailer http.Header, keep bool) io.Read
 		}
 
 		if trailer != nil && len(usage) > 0 {
-			trailer[usageResponseHeader] = []string{formatUsage(usage)}
+			trailer[usageResponseHeader] = []string{formatUsage(usage, model)}
 		}
 		writer.Close()
 	}()
@@ -729,7 +729,7 @@ func extractUsage(document map[string]any) map[string]any {
 	return nil
 }
 
-func formatUsage(usage map[string]any) string {
+func formatUsage(usage map[string]any, model string) string {
 	prompt := count(usage, "prompt_tokens", "input_tokens")
 	completion := count(usage, "completion_tokens", "output_tokens")
 	total := count(usage, "total_tokens")
@@ -754,7 +754,20 @@ func formatUsage(usage map[string]any) string {
 			fmt.Sprintf("uncached_prompt_tokens=%d", prompt-cached),
 		)
 	}
+	if validUsageModel(model) {
+		fields = append(fields, "model="+model)
+	}
 	return strings.Join(fields, ",")
+}
+
+// The metrics header carries unquoted, comma-separated name=value pairs.
+func validUsageModel(model string) bool {
+	for _, c := range model {
+		if c < '!' || c > '~' || c == ',' || c == '=' {
+			return false
+		}
+	}
+	return model != ""
 }
 
 func count(source map[string]any, names ...string) int {

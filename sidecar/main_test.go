@@ -21,7 +21,7 @@ const (
 	deltaEvent    = `data: {"id":"chunk-1","choices":[{"delta":{"content":"hi"}}]}`
 	countsEvent   = `data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":3,"total_tokens":14,"prompt_tokens_details":{"cached_tokens":5}}}`
 	doneEvent     = "data: [DONE]"
-	expectedUsage = "prompt=11,completion=3,total=14,cached_prompt_tokens=5,uncached_prompt_tokens=6"
+	expectedUsage = "prompt=11,completion=3,total=14,cached_prompt_tokens=5,uncached_prompt_tokens=6,model=lab"
 )
 
 // startProxy runs the proxy with only the given rules enabled.
@@ -36,7 +36,8 @@ func startProxy(t *testing.T, upstream http.Handler, rules ...quirk) *httptest.S
 		t.Fatalf("cannot parse upstream URL: %v", err)
 	}
 
-	proxy := httptest.NewServer(newHandler(target, rules))
+	server := modelServer{upstream: target, model: "lab"}
+	proxy := httptest.NewServer(newHandler(server, rules))
 	t.Cleanup(proxy.Close)
 	return proxy
 }
@@ -165,6 +166,20 @@ func TestNonStreamingMeteredReportsOnHeader(t *testing.T) {
 	}
 	if response.ContentLength != int64(len(document)) {
 		t.Errorf("Content-Length = %d, want %d", response.ContentLength, len(document))
+	}
+}
+
+func TestUsageModel(t *testing.T) {
+	usage := map[string]any{"input_tokens": float64(2), "output_tokens": float64(3)}
+	const counts = "prompt=2,completion=3,total=5"
+	for _, model := range []string{"", "a,b", "a=b", "a b", "a\r\nb"} {
+		if got := formatUsage(usage, model); got != counts {
+			t.Errorf("model %q: got %q, want %q", model, got, counts)
+		}
+	}
+	const name = "org/model-v1.2"
+	if got, want := formatUsage(usage, name), counts+",model="+name; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

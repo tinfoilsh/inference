@@ -84,7 +84,7 @@ func TestMetricsPageGainsContainerGauges(t *testing.T) {
 	}
 	containerStats = newContainerMetrics(writeControlGroup(t, map[string]string{"memory.max": "68719476736\n"}), "")
 	defer func() { containerStats = nil }()
-	proxy := httptest.NewServer(newHandler(target, nil))
+	proxy := httptest.NewServer(newHandler(modelServer{upstream: target}, nil))
 	defer proxy.Close()
 
 	for path, wantGauge := range map[string]bool{metricsPath: true, "/v1/models": false} {

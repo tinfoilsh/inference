@@ -389,7 +389,7 @@ func connectWorker(ctx context.Context) (net.Conn, error) {
 }
 
 // newWorkersHandler forwards each request to a worker on its own connection.
-func newWorkersHandler(rules []quirk, issued *admissions) http.Handler {
+func newWorkersHandler(server modelServer, rules []quirk, issued *admissions) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(request *httputil.ProxyRequest) {
 			request.SetURL(&url.URL{Scheme: "http", Host: workersHost})
@@ -418,7 +418,7 @@ func newWorkersHandler(rules []quirk, issued *admissions) http.Handler {
 			if stages := stagesOf(response.Request.Context()); stages != nil {
 				stages.answered = time.Now()
 			}
-			return modifyResponse(response)
+			return server.modifyResponse(response)
 		},
 		ErrorHandler: func(writer http.ResponseWriter, request *http.Request, err error) {
 			if request.Context().Err() == nil {

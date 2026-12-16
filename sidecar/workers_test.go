@@ -448,7 +448,7 @@ func TestSaturationAndLossAnswerInTheServersShape(t *testing.T) {
 	}
 
 	// No worker listens in this test, which is what a lost one looks like.
-	lost := post(newWorkersHandler(nil, newAdmissions()))
+	lost := post(newWorkersHandler(modelServer{}, nil, newAdmissions()))
 	if kind, code := decoded(lost); lost.Code != http.StatusBadGateway || kind != errorBadGateway || code != http.StatusBadGateway {
 		t.Errorf("with the worker lost: %d %s", lost.Code, lost.Body)
 	}
