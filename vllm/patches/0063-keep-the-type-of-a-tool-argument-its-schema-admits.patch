@@ -18,18 +18,19 @@ schema it is read back against the types schema_types finds as well,
 which cover const and a local $ref. The $ref is looked up in the tool's
 parameters, also from nested properties and items. A value of a type
 its schema excludes is corrected as before, and strings are handled as
-before.
+before. A schema's types are worked out once for all the values of a
+call that it covers.
 
 Switch: none; it applies to every parser built on the parser engine.
 Upstream: vllm-project/vllm#71385 ($ref) and vllm-project/vllm#57005 (const) are open; a schema without a type is not proposed yet.
 Drop when: upstream returns decoded arguments of these schemas as they were decoded.
 ---
- vllm/parser/engine/parser_engine.py | 34 ++++++++++++++++++++++++----------
+ vllm/parser/engine/parser_engine.py | 48 ++++++++++++++++++++++++++++++++++++++----------
  vllm/tool_parsers/utils.py          | 16 ++++++++++++----
- 2 files changed, 36 insertions(+), 14 deletions(-)
+ 2 files changed, 50 insertions(+), 14 deletions(-)
 
 diff --git a/vllm/parser/engine/parser_engine.py b/vllm/parser/engine/parser_engine.py
-index e293fe1..4b04409 100644
+index e293fe1..4308a12 100644
 --- a/vllm/parser/engine/parser_engine.py
 +++ b/vllm/parser/engine/parser_engine.py
 @@ -7,6 +7,7 @@ extraction with a single `StreamingParserEngine`.
@@ -53,39 +54,44 @@ index e293fe1..4b04409 100644
      find_tool_properties,
  )
  from vllm.v1.token_buffer import rfind_tokens
-@@ -334,10 +337,11 @@ class ParserEngine(Parser):
+@@ -334,10 +337,14 @@ class ParserEngine(Parser):
      # ── Schema-aware type correction ─────────────────────────────────
  
      @staticmethod
 -    def _coerce_value(value: object, schema: dict) -> tuple[object, bool]:
-+    def _coerce_value(value: object, schema: dict, root: dict) -> tuple[object, bool]:
++    def _coerce_value(
++        value: object, schema: dict, root: dict, types_of: dict
++    ) -> tuple[object, bool]:
          """Coerce a single value according to its schema.
  
 -        Returns `(coerced_value, changed)`.
 +        *root* is the tool's parameters schema, which a local `$ref` in
-+        *schema* points into. Returns `(coerced_value, changed)`.
++        *schema* points into. *types_of* keeps the types found for each
++        schema of one call. Returns `(coerced_value, changed)`.
          """
          if isinstance(value, str):
              types = extract_types_from_schema(schema)
-@@ -349,7 +353,7 @@ class ParserEngine(Parser):
+@@ -349,7 +356,9 @@ class ParserEngine(Parser):
          if isinstance(value, dict):
              nested_props = schema.get("properties")
              if isinstance(nested_props, dict):
 -                _, changed = ParserEngine._coerce_dict(value, nested_props)
-+                _, changed = ParserEngine._coerce_dict(value, nested_props, root)
++                _, changed = ParserEngine._coerce_dict(
++                    value, nested_props, root, types_of
++                )
                  return value, changed
              return value, False
  
-@@ -359,7 +363,7 @@ class ParserEngine(Parser):
+@@ -359,7 +368,7 @@ class ParserEngine(Parser):
                  changed = False
                  for i, item in enumerate(value):
                      coerced, item_changed = ParserEngine._coerce_value(
 -                        item, items_schema
-+                        item, items_schema, root
++                        item, items_schema, root, types_of
                      )
                      if item_changed:
                          value[i] = coerced
-@@ -367,7 +371,15 @@ class ParserEngine(Parser):
+@@ -367,7 +376,20 @@ class ParserEngine(Parser):
                  return value, changed
              return value, False
  
@@ -94,20 +100,27 @@ index e293fe1..4b04409 100644
 +        # is read back as any type the schema admits: `const` and `$ref` give
 +        # `extract_types_from_schema` no type, and it answers "string". A
 +        # float that JSON cannot write still becomes its text.
-+        allowed = _schema_types(schema, root, {})
++        if id(schema) not in types_of:
++            allowed = _schema_types(schema, root, {})
++            types_of[id(schema)] = (
++                allowed,
++                [*extract_types_from_schema(schema), *(allowed or ())],
++            )
++        allowed, types = types_of[id(schema)]
 +        writable = not isinstance(value, float) or math.isfinite(value)
 +        if allowed is None and writable:
 +            return value, False
-+        types = [*extract_types_from_schema(schema), *(allowed or ())]
          as_str = json.dumps(value, ensure_ascii=False)
          coerced = coerce_to_schema_type(as_str, types)
          if type(coerced) is not type(value) or coerced != value:
-@@ -375,14 +387,14 @@ class ParserEngine(Parser):
+@@ -375,14 +397,18 @@ class ParserEngine(Parser):
          return value, False
  
      @staticmethod
 -    def _coerce_dict(args: dict, properties: dict) -> tuple[dict, bool]:
-+    def _coerce_dict(args: dict, properties: dict, root: dict) -> tuple[dict, bool]:
++    def _coerce_dict(
++        args: dict, properties: dict, root: dict, types_of: dict
++    ) -> tuple[dict, bool]:
          """Coerce all values in *args* using *properties* schemas."""
          changed = False
          for key, value in args.items():
@@ -115,11 +128,13 @@ index e293fe1..4b04409 100644
              if not isinstance(prop, dict):
                  continue
 -            coerced, val_changed = ParserEngine._coerce_value(value, prop)
-+            coerced, val_changed = ParserEngine._coerce_value(value, prop, root)
++            coerced, val_changed = ParserEngine._coerce_value(
++                value, prop, root, types_of
++            )
              if val_changed:
                  args[key] = coerced
                  changed = True
-@@ -484,7 +496,8 @@ class ParserEngine(Parser):
+@@ -484,7 +510,8 @@ class ParserEngine(Parser):
          String values are coerced via `coerce_to_schema_type`.
          Nested objects and arrays are recursed into when the schema
          defines `properties` or `items`.  Without a schema, values
@@ -129,7 +144,7 @@ index e293fe1..4b04409 100644
          """
          if not self._tools or not func_name:
              return args_json
-@@ -495,11 +508,12 @@ class ParserEngine(Parser):
+@@ -495,11 +522,12 @@ class ParserEngine(Parser):
          if not isinstance(args, dict):
              return args_json
  
@@ -140,7 +155,7 @@ index e293fe1..4b04409 100644
              return args_json
  
 -        _, changed = self._coerce_dict(args, properties)
-+        _, changed = self._coerce_dict(args, properties, parameters)
++        _, changed = self._coerce_dict(args, properties, parameters, {})
  
          if changed:
              return json.dumps(args, ensure_ascii=False)
