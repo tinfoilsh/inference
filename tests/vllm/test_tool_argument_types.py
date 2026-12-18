@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from vllm.entrypoints.openai.chat_completion.protocol import ChatCompletionRequest, ChatCompletionToolsParam
+from vllm.parser.engine import parser_engine
 from vllm.tokenizers import deepseek_v41_encoding as encoding
 from vllm.tool_parsers import ToolParserManager
 
@@ -12,6 +13,9 @@ from vllm.tool_parsers import ToolParserManager
 PARSER = "deepseek_v41"
 # How much of the output the parser is fed at a time when it is streamed: less than any DSML tag.
 STREAMED_CHARACTERS = 5
+# Two lengths of one array, to compare how often the schema of its items is read.
+FEW_VALUES = 5
+MANY_VALUES = 50
 
 DEFINITIONS = {
     "OrderId": {"type": "integer"},
@@ -65,6 +69,10 @@ ADMITTED = {
     ),
     "items by reference": ({"type": "array", "items": {"$ref": "#/$defs/OrderId"}}, [1, 2]),
     "items of no type": ({"type": "array", "items": {}}, [1, False, None, 0.5]),
+    "items of a nullable reference": (
+        {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/OrderId"}, {"type": "null"}]}},
+        [1, None, 2],
+    ),
 }
 
 # A parameter's schema and a string it admits, which reads as a value of another type.
@@ -194,6 +202,27 @@ def test_every_call_of_a_parallel_block_keeps_its_types(read):
     assert [(name, typed(json.loads(arguments))) for name, arguments in got] == [
         (name, typed(arguments)) for name, arguments in calls
     ]
+
+
+def test_a_schema_is_read_no_more_often_for_many_values_than_for_few(monkeypatch):
+    items = {"anyOf": [{"$ref": "#/$defs/OrderId"}, {"type": "null"}]}
+    tools = [tool("adjust", {"value": {"type": "array", "items": items}})]
+    find_types = parser_engine._schema_types
+    read = []
+
+    def counted(schema, root, refs):
+        read.append(schema)
+        return find_types(schema, root, refs)
+
+    monkeypatch.setattr(parser_engine, "_schema_types", counted)
+    times = {}
+    for values in (FEW_VALUES, MANY_VALUES):
+        read.clear()
+        written = [*range(values), None]
+        [(_, arguments)] = whole(tools, model_output([("adjust", {"value": written})]))
+        assert json.loads(arguments) == {"value": written}
+        times[values] = read.count(items)
+    assert times[MANY_VALUES] == times[FEW_VALUES] > 0
 
 
 @pytest.mark.parametrize("read", [whole, streamed])
