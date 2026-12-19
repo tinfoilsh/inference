@@ -172,6 +172,8 @@
         "32",
         "--max-num-batched-tokens",
         "8192",
+        "--long-prefill-token-threshold",
+        "6144",
         "--enable-prefix-caching",
         "--mamba-ssm-cache-dtype",
         "float32",
