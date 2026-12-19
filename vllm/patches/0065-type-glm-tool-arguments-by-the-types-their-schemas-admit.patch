@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Type GLM tool arguments by the types their schemas admit
+
+GLM writes every argument as raw text, with no mark for a string, and
+the parser left its type to the engine's schema correction. That
+correction reads type, enum and the branches of anyOf, oneOf and allOf,
+and takes every other schema for a string. A value under const, a local
+$ref or a schema without a type therefore reached the caller as text:
+-25 as "-25", null as "null", an object as its JSON text.
+
+The GLM parser now types each argument itself, from the types
+schema_types finds, which cover const and a $ref looked up in the tool's
+parameters. Under a schema that names no type, and for a key the tool's
+properties do not list, text that is JSON is read as that JSON. A value
+is streamed before it closes only when its schema admits nothing but a
+string, so text that will be read as another type is never sent as a
+string first.
+
+Switch: none.
+Upstream: vllm-project/vllm#71385 resolves a local $ref for every engine parser and is open; const and a schema without a type are not proposed yet.
+Drop when: upstream types GLM's raw text under these schemas.
+---
+ vllm/parser/glm47_moe.py | 53 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 53 insertions(+)
+
+diff --git a/vllm/parser/glm47_moe.py b/vllm/parser/glm47_moe.py
+index 605cad0..353bee0 100644
+--- a/vllm/parser/glm47_moe.py
++++ b/vllm/parser/glm47_moe.py
+@@ -30,6 +30,8 @@ from vllm.parser.engine.parser_engine_config import (
+     ParserState,
+     Transition,
+ )
++from vllm.tool_parsers.schema_types import _schema_types
++from vllm.tool_parsers.utils import coerce_to_schema_type, find_tool_parameters
+ 
+ logger = init_logger(__name__)
+ 
+@@ -338,6 +340,57 @@ class Glm47MoeParser(ParserEngine):
+                 _glm47_arg_value_extender, closed=closed
+             )
+ 
++    @staticmethod
++    def _streamable_string_keys(properties: dict) -> set[str] | None:
++        """Return keys whose schema admits nothing but a string.
++
++        A value under any other schema, or under none, may be read as
++        another type once it is complete, so it is not streamed before
++        it closes.
++        """
++        return {
++            key
++            for key, schema in properties.items()
++            if _schema_types(schema, {}, {}) == {"string"}
++        }
++
++    def _fix_arg_types(self, args_json: str, func_name: str) -> str:
++        """Type each argument by the types its schema admits.
++
++        GLM writes every value as raw text, with no mark for a string. The
++        types come from `_schema_types`, which also reads `const` and a
++        local `$ref`. Under a schema that names no type, and for a key the
++        tool's properties do not list, the text is read as JSON when it
++        is JSON.
++        """
++        if not self._tools or not func_name:
++            return args_json
++        try:
++            args = json.loads(args_json)
++        except (json.JSONDecodeError, ValueError):
++            return args_json
++        if not isinstance(args, dict):
++            return args_json
++
++        parameters = find_tool_parameters(self._tools, func_name)
++        properties = parameters.get("properties")
++        if not isinstance(properties, dict):
++            properties = {}
++
++        refs: dict[str, set[str] | None] = {}
++        changed = False
++        for key, raw in args.items():
++            if not isinstance(raw, str):
++                continue
++            allowed = _schema_types(properties.get(key), parameters, refs)
++            value = coerce_to_schema_type(raw, sorted(allowed or ()))
++            if value is not raw:
++                args[key] = value
++                changed = True
++        if changed:
++            return json.dumps(args, ensure_ascii=False)
++        return args_json
++
+     def _emit_name_delta(self, idx: int, deltas, name: str | None) -> None:
+         if name is not None:
+             name = name.strip()
