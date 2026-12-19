@@ -6,14 +6,15 @@ Subject: [PATCH] Follow a reference to the schema of a nested tool argument
 The engine corrects the values inside an object or an array argument
 when the argument's schema lists its properties or items. It read those
 from the schema as written, so a schema that names a model through a
-local $ref, or wraps one in anyOf with null as an optional model does,
-left every nested value as the parser produced it. A value of the wrong
+local $ref, or wraps one in anyOf with null or in allOf as an optional
+or an annotated model does, left every nested value as the parser
+produced it. A value of the wrong
 type for its field was then never corrected: a number written for a
 string field of a referenced model stayed a number.
 
 The properties and items are now looked up through a local $ref in the
-tool's parameters, and through an anyOf or oneOf in which a single
-branch has them. Each schema is looked up once per call.
+tool's parameters, and through an anyOf, oneOf or allOf in which a
+single branch has them. Each schema is looked up once per call.
 
 Switch: none; it applies to every parser built on the parser engine.
 Upstream: vllm-project/vllm#71385 inlines local $refs for the same purpose and is open.
@@ -23,7 +24,7 @@ Drop when: upstream corrects nested values behind a $ref.
  1 file changed, 42 insertions(+), 2 deletions(-)
 
 diff --git a/vllm/parser/engine/parser_engine.py b/vllm/parser/engine/parser_engine.py
-index 4308a12..823fffb 100644
+index 4308a12..839b16b 100644
 --- a/vllm/parser/engine/parser_engine.py
 +++ b/vllm/parser/engine/parser_engine.py
 @@ -53,6 +53,38 @@ if TYPE_CHECKING:
@@ -34,8 +35,8 @@ index 4308a12..823fffb 100644
 +    """Return what *schema* says under *keyword* (`properties`, `items`).
 +
 +    A local `$ref` is followed into *root*, and a schema that only wraps
-+    others in `anyOf` or `oneOf`, as a nullable model does, answers with
-+    the one branch that has the keyword.
++    others in `anyOf`, `oneOf` or `allOf`, as a nullable or an annotated
++    model does, answers with the one branch that has the keyword.
 +    """
 +    seen: set[str] = set()
 +    while isinstance(ref := schema.get("$ref"), str) and ref.startswith("#/"):
@@ -54,7 +55,7 @@ index 4308a12..823fffb 100644
 +        return schema[keyword]
 +    found = [
 +        nested
-+        for wrapper in ("anyOf", "oneOf")
++        for wrapper in ("anyOf", "oneOf", "allOf")
 +        for branch in schema.get(wrapper) or ()
 +        if isinstance(branch, dict)
 +        and (nested := _nested_schema(branch, root, keyword)) is not None
