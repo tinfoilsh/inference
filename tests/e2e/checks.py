@@ -177,6 +177,7 @@ def check_text(server: Server) -> None:
     assert usage["prompt_tokens"] > 0 and usage["completion_tokens"] > 0, usage
     metered = {name.lower(): value for name, value in headers.items()}[USAGE_RESPONSE_HEADER.lower()]
     assert f"prompt={usage['prompt_tokens']}," in metered, metered
+    assert f"model={server.model}" in metered.split(","), metered
 
 
 def check_limits_from_headers(server: Server) -> None:
