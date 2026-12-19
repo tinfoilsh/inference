@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Read a bare Gemma 4 tool argument as the value it is
+
+Gemma 4 writes a string argument between its string delimiter and every
+other value bare. The parser kept a bare value as text and left its type
+to the engine's schema correction, which can only name a type that the
+parameter's schema states. Under const, a $ref, a schema without a type,
+prefixItems or patternProperties, a number, boolean or null therefore
+reached the caller as a string: -25 as "-25", null as "null".
+
+A bare value that is a JSON number, true, false or null is now decoded
+where it is parsed, inside objects and arrays as well. Any other bare
+text stays text. The engine still corrects a value of a type its schema
+excludes, so a bare number written for a string parameter is returned as
+a string, as before.
+
+Switch: none.
+Upstream: vllm-project/vllm#69704 decodes bare values the same way and is open.
+Drop when: upstream decodes bare Gemma 4 values.
+---
+ vllm/parser/gemma4.py | 26 ++++++++++++++++++++++++--
+ 1 file changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/vllm/parser/gemma4.py b/vllm/parser/gemma4.py
+index 7f64546..6a073c0 100644
+--- a/vllm/parser/gemma4.py
++++ b/vllm/parser/gemma4.py
+@@ -14,6 +14,7 @@ from __future__ import annotations
+ 
+ import functools
+ import json
++import math
+ from collections.abc import Sequence
+ from typing import TYPE_CHECKING
+ 
+@@ -66,6 +67,27 @@ def _strip_partial_delim(value: str) -> str:
+     return value
+ 
+ 
++def _bare_value(raw: str) -> object:
++    """Decode a value written without `STRING_DELIM`.
++
++    Strings carry the delimiter, so a bare JSON number, boolean or null is
++    that value. Any other bare text is kept as written.
++    """
++
++    def refuse(constant: str) -> None:
++        raise ValueError(f"{constant} is not a JSON value")
++
++    try:
++        value = json.loads(raw, parse_constant=refuse)
++    except ValueError:
++        return raw
++    if isinstance(value, (str, list, dict)):
++        return raw
++    if isinstance(value, float) and not math.isfinite(value):
++        return raw
++    return value
++
++
+ def _parse_gemma4_args(args_str: str, *, partial: bool = False) -> dict:
+     return _parse_gemma4_fields(args_str, partial=partial)[0]
+ 
+@@ -207,7 +229,7 @@ def _parse_gemma4_fields(
+                 # Digits may still arrive (e.g. "108." -> "108.2");
+                 # withhold to avoid corrupting the streaming diff.
+                 break
+-            result[key] = raw_val
++            result[key] = _bare_value(raw_val)
+ 
+     return result, open_key
+ 
+@@ -288,7 +310,7 @@ def _parse_gemma4_array(arr_str: str, *, partial: bool = False) -> list:
+             raw_val = arr_str[val_start:i].strip()
+             if partial and raw_val.endswith("."):
+                 break
+-            items.append(raw_val)
++            items.append(_bare_value(raw_val))
+ 
+     return items
+ 

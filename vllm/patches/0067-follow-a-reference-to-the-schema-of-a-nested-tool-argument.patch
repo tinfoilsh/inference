@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Follow a reference to the schema of a nested tool argument
+
+The engine corrects the values inside an object or an array argument
+when the argument's schema lists its properties or items. It read those
+from the schema as written, so a schema that names a model through a
+local $ref, or wraps one in anyOf with null or in allOf as an optional
+or an annotated model does, left every nested value as the parser
+produced it. A value of the wrong
+type for its field was then never corrected: a number written for a
+string field of a referenced model stayed a number.
+
+The properties and items are now looked up through a local $ref in the
+tool's parameters, and through an anyOf, oneOf or allOf in which a
+single branch has them. Each schema is looked up once per call.
+
+Switch: none; it applies to every parser built on the parser engine.
+Upstream: vllm-project/vllm#71385 inlines local $refs for the same purpose and is open.
+Drop when: upstream corrects nested values behind a $ref.
+---
+ vllm/parser/engine/parser_engine.py | 44 ++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 42 insertions(+), 2 deletions(-)
+
+diff --git a/vllm/parser/engine/parser_engine.py b/vllm/parser/engine/parser_engine.py
+index 4308a12..839b16b 100644
+--- a/vllm/parser/engine/parser_engine.py
++++ b/vllm/parser/engine/parser_engine.py
+@@ -53,6 +53,38 @@ if TYPE_CHECKING:
+ logger = init_logger(__name__)
+ 
+ 
++def _nested_schema(schema: dict, root: dict, keyword: str) -> object:
++    """Return what *schema* says under *keyword* (`properties`, `items`).
++
++    A local `$ref` is followed into *root*, and a schema that only wraps
++    others in `anyOf`, `oneOf` or `allOf`, as a nullable or an annotated
++    model does, answers with the one branch that has the keyword.
++    """
++    seen: set[str] = set()
++    while isinstance(ref := schema.get("$ref"), str) and ref.startswith("#/"):
++        if ref in seen:
++            return None
++        seen.add(ref)
++        node: object = root
++        for part in ref[2:].split("/"):
++            if not isinstance(node, dict):
++                return None
++            node = node.get(part.replace("~1", "/").replace("~0", "~"))
++        if not isinstance(node, dict):
++            return None
++        schema = node
++    if keyword in schema:
++        return schema[keyword]
++    found = [
++        nested
++        for wrapper in ("anyOf", "oneOf", "allOf")
++        for branch in schema.get(wrapper) or ()
++        if isinstance(branch, dict)
++        and (nested := _nested_schema(branch, root, keyword)) is not None
++    ]
++    return found[0] if len(found) == 1 else None
++
++
+ class ReasoningEnd(NamedTuple):
+     """Where reasoning ends in a token sequence."""
+ 
+@@ -336,6 +368,14 @@ class ParserEngine(Parser):
+ 
+     # ── Schema-aware type correction ─────────────────────────────────
+ 
++    @staticmethod
++    def _nested(schema: dict, root: dict, keyword: str, types_of: dict) -> object:
++        """`_nested_schema`, worked out once for each schema of one call."""
++        key = (id(schema), keyword)
++        if key not in types_of:
++            types_of[key] = _nested_schema(schema, root, keyword)
++        return types_of[key]
++
+     @staticmethod
+     def _coerce_value(
+         value: object, schema: dict, root: dict, types_of: dict
+@@ -354,7 +394,7 @@ class ParserEngine(Parser):
+             return value, False
+ 
+         if isinstance(value, dict):
+-            nested_props = schema.get("properties")
++            nested_props = ParserEngine._nested(schema, root, "properties", types_of)
+             if isinstance(nested_props, dict):
+                 _, changed = ParserEngine._coerce_dict(
+                     value, nested_props, root, types_of
+@@ -363,7 +403,7 @@ class ParserEngine(Parser):
+             return value, False
+ 
+         if isinstance(value, list):
+-            items_schema = schema.get("items")
++            items_schema = ParserEngine._nested(schema, root, "items", types_of)
+             if isinstance(items_schema, dict):
+                 changed = False
+                 for i, item in enumerate(value):
