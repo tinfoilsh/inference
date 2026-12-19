@@ -88,6 +88,11 @@ BEHIND_A_REFERENCE = {
         "{id:7,age:52,vip:true}",
         {"id": "7", "age": 52, "vip": True},
     ),
+    "string field of a model with a description": (
+        {"allOf": [{"$ref": "#/$defs/Customer"}], "description": "Who placed the order."},
+        "{id:7,age:52,vip:true}",
+        {"id": "7", "age": 52, "vip": True},
+    ),
     "optional model left out": ({"anyOf": [{"$ref": "#/$defs/Customer"}, {"type": "null"}]}, "null", None),
     "string field of the models of a list": (
         {"type": "array", "items": {"$ref": "#/$defs/Line"}},
