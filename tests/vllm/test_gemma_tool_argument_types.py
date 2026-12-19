@@ -69,6 +69,9 @@ BARE_TEXT = {
     "more than a number can hold": ({}, "1e999", "1e999"),
 }
 
+# Bare values whose beginning reads as something else: a number before its exponent, a word before its end.
+READ_ONLY_WHEN_COMPLETE = ["1e2", "-12.5e-3", "true", "null"]
+
 
 def tool(name: str, properties: dict) -> ChatCompletionToolsParam:
     parameters = {"type": "object", "properties": properties, "$defs": DEFINITIONS}
@@ -113,12 +116,14 @@ def whole(tools: list[ChatCompletionToolsParam], output: str) -> list[tuple[str,
     return [(found.function.name, found.function.arguments) for found in result.tool_calls]
 
 
-def streamed(tools: list[ChatCompletionToolsParam], output: str) -> list[tuple[str, str]]:
+def streamed(
+    tools: list[ChatCompletionToolsParam], output: str, characters: int = STREAMED_CHARACTERS
+) -> list[tuple[str, str]]:
     """Each call's name and arguments, put together from the pieces a streamed response carries."""
     parser, request = new_parser(tools), request_with(tools)
     deltas, sent = [], ""
-    for start in range(0, len(output), STREAMED_CHARACTERS):
-        piece = output[start : start + STREAMED_CHARACTERS]
+    for start in range(0, len(output), characters):
+        piece = output[start : start + characters]
         deltas.append(parser.extract_tool_calls_streaming(sent, sent + piece, piece, [], [], [1], request))
         sent += piece
     deltas.append(parser.finish_streaming())
@@ -161,6 +166,15 @@ def test_a_string_its_schema_admits_stays_a_string(read, schema, value):
 @pytest.mark.parametrize("schema, text, expected", BARE_TEXT.values(), ids=BARE_TEXT.keys())
 def test_bare_text_that_is_no_json_value_or_is_excluded_by_its_schema_is_a_string(read, schema, text, expected):
     assert returned(read, schema, text) == typed(expected)
+
+
+@pytest.mark.parametrize("text", READ_ONLY_WHEN_COMPLETE)
+def test_a_bare_value_streamed_one_character_at_a_time_is_read_as_the_whole_is(text):
+    tools = [tool("adjust", {"value": {}, "after": {"type": "string"}})]
+    output = call("adjust", f'value:{text},after:{STRING}x{STRING}')
+    [(_, arguments)] = streamed(tools, output, characters=1)
+    [(_, expected)] = whole(tools, output)
+    assert typed(json.loads(arguments)) == typed(json.loads(expected))
 
 
 @pytest.mark.parametrize("read", [whole, streamed])
