@@ -17,6 +17,12 @@ STRING = '<|"|>'
 DEFINITIONS = {
     "OrderId": {"type": "integer"},
     "NoScheduledDate": {"type": "null"},
+    "Customer": {
+        "type": "object",
+        "properties": {"id": {"type": "string"}, "age": {"type": "integer"}, "vip": {"type": "boolean"}},
+    },
+    "Line": {"type": "object", "properties": {"sku": {"type": "string"}, "quantity": {"type": "integer"}}},
+    "Itself": {"$ref": "#/$defs/Itself"},
 }
 
 # A parameter's schema and a value it admits, which the model writes bare.
@@ -67,6 +73,28 @@ BARE_TEXT = {
     "number with a leading zero": ({}, "007", "007"),
     "not a number": ({}, "NaN", "NaN"),
     "more than a number can hold": ({}, "1e999", "1e999"),
+}
+
+# A schema that names a model by reference, the bare text the model writes, and the value the caller gets.
+# The model cannot see a field's type behind a reference and leaves the delimiter off a string that reads as a number.
+BEHIND_A_REFERENCE = {
+    "string field of a model": (
+        {"$ref": "#/$defs/Customer"},
+        "{id:7,age:52,vip:true}",
+        {"id": "7", "age": 52, "vip": True},
+    ),
+    "string field of an optional model": (
+        {"anyOf": [{"$ref": "#/$defs/Customer"}, {"type": "null"}]},
+        "{id:7,age:52,vip:true}",
+        {"id": "7", "age": 52, "vip": True},
+    ),
+    "optional model left out": ({"anyOf": [{"$ref": "#/$defs/Customer"}, {"type": "null"}]}, "null", None),
+    "string field of the models of a list": (
+        {"type": "array", "items": {"$ref": "#/$defs/Line"}},
+        "[{sku:77,quantity:1},{sku:<|\"|>0042<|\"|>,quantity:2}]",
+        [{"sku": "77", "quantity": 1}, {"sku": "0042", "quantity": 2}],
+    ),
+    "reference that leads back to itself": ({"$ref": "#/$defs/Itself"}, "{id:7}", {"id": 7}),
 }
 
 # Bare values whose beginning reads as something else: a number before its exponent, a word before its end.
@@ -165,6 +193,12 @@ def test_a_string_its_schema_admits_stays_a_string(read, schema, value):
 @pytest.mark.parametrize("read", [whole, streamed])
 @pytest.mark.parametrize("schema, text, expected", BARE_TEXT.values(), ids=BARE_TEXT.keys())
 def test_bare_text_that_is_no_json_value_or_is_excluded_by_its_schema_is_a_string(read, schema, text, expected):
+    assert returned(read, schema, text) == typed(expected)
+
+
+@pytest.mark.parametrize("read", [whole, streamed])
+@pytest.mark.parametrize("schema, text, expected", BEHIND_A_REFERENCE.values(), ids=BEHIND_A_REFERENCE.keys())
+def test_a_nested_value_behind_a_reference_is_read_by_its_field(read, schema, text, expected):
     assert returned(read, schema, text) == typed(expected)
 
 
