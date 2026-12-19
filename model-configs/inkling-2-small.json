@@ -14,7 +14,7 @@
   "containers": [
     {
       "name": "inkling-2-small",
-      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:a0d3abd81aac572c6da3b2c51306eec0512ee15b12379e7c2e1e836cd940a1a2",
+      "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:4525c9cf7e3836a618a3d515c210fce111b48ee8528e7b9e65cb887bbaaf6ef9",
       "runtime": "nvidia",
       "gpus": "all",
       "memory": "704g",
@@ -133,8 +133,8 @@
           "repository": "tinfoilsh/inference",
           "repository_id": "1478504472",
           "workflow": "containers.yml",
-          "ref": "refs/tags/v0.1.17",
-          "commit": "3ee6ee6c09af1fa4182b5ff310f61a6325e7c062"
+          "ref": "refs/tags/v0.1.20",
+          "commit": "71d33950b15f43c74f5b83caa7341195ce1fc0cd"
         }
       }
     }
