@@ -1,0 +1,291 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Report the queued workload and the prefill tokens yet to
+ compute
+
+The summary that the scheduler keeps of its waiting queues
+(QueuedWorkload) is kept whenever statistics are collected, not only
+with --enable-logging-iteration-details, and the metrics page shows it
+as the gauges vllm:queued_prefill_requests, vllm:queued_prefill_tokens,
+vllm:queued_decode_requests and vllm:queued_decode_kv_tokens. The flag
+still decides alone whether iteration details are made and logged.
+
+The summary describes what the queues hold: all the tokens of a request
+it takes as prefill work, cached or not, and the computed tokens of a
+preempted request or of one that waits for remote KV, which it takes as
+decode work. What the requests have yet to compute is the gauge
+vllm:remaining_uncached_prefill_tokens: the tokens a request computes
+before it samples its next token, less those that a finished step has
+computed or that a cache has supplied. They are its prompt, and after a
+preemption the output tokens it replays as well.
+
+With state="running" the gauge covers the running requests and is
+exact; the tokens of a step in flight count until the output of the
+step is processed. With state="queued" it covers the waiting requests,
+kept by the tally of the summary: a request counts whole until its
+cache lookup, which the scheduler does when it schedules the request,
+and one that waits for cached blocks to load counts what the load
+leaves. For a preempted request it can lag by the output tokens of the
+steps that were in flight when the request was preempted.
+
+Switch: none.
+Upstream: not proposed yet.
+Drop when: upstream exports the queue summary and these tokens.
+---
+ vllm/v1/core/sched/scheduler.py       |  6 +-
+ vllm/v1/metrics/iteration_workload.py | 36 ++++++++++--
+ vllm/v1/metrics/loggers.py            | 80 +++++++++++++++++++++++++++
+ vllm/v1/metrics/stats.py              |  6 +-
+ 4 files changed, 121 insertions(+), 7 deletions(-)
+
+diff --git a/vllm/v1/core/sched/scheduler.py b/vllm/v1/core/sched/scheduler.py
+index 0b1c839..5f75769 100644
+--- a/vllm/v1/core/sched/scheduler.py
++++ b/vllm/v1/core/sched/scheduler.py
+@@ -78,6 +78,7 @@ from vllm.v1.kv_cache_interface import (
+ from vllm.v1.metrics.iteration_workload import (
+     QueuedWorkloadTally,
+     make_scheduled_workload,
++    remaining_uncached_prefill_tokens,
+ )
+ from vllm.v1.metrics.perf import ModelMetrics, PerfStats
+ from vllm.v1.metrics.stats import (
+@@ -251,7 +252,7 @@ class Scheduler(SchedulerInterface):
+             ) from e
+         # Running summary of the waiting requests, read by make_stats().
+         self.queued_workload_tally: QueuedWorkloadTally | None = None
+-        if collect_stats and self.observability_config.enable_logging_iteration_details:
++        if collect_stats:
+             self.queued_workload_tally = QueuedWorkloadTally()
+         tally = self.queued_workload_tally
+         # Priority queues for requests.
+@@ -3628,6 +3629,9 @@ class Scheduler(SchedulerInterface):
+             perf_stats=perf_stats,
+             ec_connector_stats=ec_connector_stats_payload,
+             queued_workload=queued_workload,
++            running_remaining_uncached_prefill_tokens=sum(
++                map(remaining_uncached_prefill_tokens, self.running)
++            ),
+         )
+ 
+     def make_spec_decoding_stats(
+diff --git a/vllm/v1/metrics/iteration_workload.py b/vllm/v1/metrics/iteration_workload.py
+index c204f40..226579d 100644
+--- a/vllm/v1/metrics/iteration_workload.py
++++ b/vllm/v1/metrics/iteration_workload.py
+@@ -44,6 +44,9 @@ class QueuedWorkload:
+     streaming sessions that wait for more input included, count as queued
+     prefill work with all their tokens. This is a queue category, not an
+     execution phase: a resumed request may have to recompute its prefill.
++
++    `sum_remaining_uncached_prefill_tokens` is over the requests of both
++    categories, see `remaining_uncached_prefill_tokens`.
+     """
+ 
+     num_prefill_requests: int = 0
+@@ -52,6 +55,7 @@ class QueuedWorkload:
+     num_decode_requests: int = 0
+     sum_decode_kv_tokens: int = 0
+     var_decode_kv_tokens: float = 0.0
++    sum_remaining_uncached_prefill_tokens: int = 0
+ 
+ 
+ def _variance(count: int, total: int, total_squares: int) -> float:
+@@ -96,6 +100,22 @@ def make_scheduled_workload(
+     )
+ 
+ 
++def remaining_uncached_prefill_tokens(request: "Request") -> int:
++    """Tokens `request` computes before it samples its next one, less those it
++    has computed or taken from a cache.
++
++    Its cache lookup happens when it is scheduled; before that it counts whole.
++    """
++    # A request resumed after a preemption replays its output tokens too.
++    prefill_end = max(request.num_prompt_tokens, request.num_tokens - 1)
++    # A step in flight has computed nothing yet, and one that a preemption
++    # left in flight computes nothing the request keeps.
++    num_in_flight_tokens = (
++        request.num_in_flight_tokens - request.num_stale_output_tokens
++    )
++    return max(0, prefill_end - request.num_computed_tokens + num_in_flight_tokens)
++
++
+ class QueuedWorkloadTally:
+     """The `QueuedWorkload` of the waiting queues, kept as requests enter and
+     leave them.
+@@ -113,10 +133,12 @@ class QueuedWorkloadTally:
+             RequestStatus.PREEMPTED,
+             RequestStatus.WAITING_FOR_REMOTE_KVS,
+         )
+-        # request -> (its queue, whether it is decode work, its length)
+-        self._counted: dict[Request, tuple[object, bool, int]] = {}
++        # request -> (its queue, whether it is decode work, its length, its
++        # remaining uncached prefill tokens)
++        self._counted: dict[Request, tuple[object, bool, int, int]] = {}
+         # [count, sum, sum of squares] of the prefill and of the decode lengths.
+         self._totals: tuple[list[int], list[int]] = ([0, 0, 0], [0, 0, 0])
++        self._sum_remaining_uncached_prefill_tokens = 0
+ 
+     def add(self, queue: object, request: "Request") -> None:
+         """Count a request that entered `queue`, as it is now."""
+@@ -125,22 +147,25 @@ class QueuedWorkloadTally:
+             self.discard(counted[0], request)
+         is_decode = request.status in self._decode_statuses
+         length = request.num_computed_tokens if is_decode else request.num_tokens
+-        self._counted[request] = (queue, is_decode, length)
++        remaining = remaining_uncached_prefill_tokens(request)
++        self._counted[request] = (queue, is_decode, length, remaining)
+         totals = self._totals[is_decode]
+         totals[0] += 1
+         totals[1] += length
+         totals[2] += length * length
++        self._sum_remaining_uncached_prefill_tokens += remaining
+ 
+     def discard(self, queue: object, request: "Request") -> None:
+         """Stop counting a request that left `queue`, if it was in it."""
+         counted = self._counted.get(request)
+         if counted is not None and counted[0] is queue:
+             del self._counted[request]
+-            _, is_decode, length = counted
++            _, is_decode, length, remaining = counted
+             totals = self._totals[is_decode]
+             totals[0] -= 1
+             totals[1] -= length
+             totals[2] -= length * length
++            self._sum_remaining_uncached_prefill_tokens -= remaining
+ 
+     def refresh(self, request: "Request") -> None:
+         """Recount a waiting request that changed in place."""
+@@ -157,4 +182,7 @@ class QueuedWorkloadTally:
+             num_decode_requests=decode[0],
+             sum_decode_kv_tokens=decode[1],
+             var_decode_kv_tokens=_variance(*decode),
++            sum_remaining_uncached_prefill_tokens=(
++                self._sum_remaining_uncached_prefill_tokens
++            ),
+         )
+diff --git a/vllm/v1/metrics/loggers.py b/vllm/v1/metrics/loggers.py
+index 891b159..b196ab2 100644
+--- a/vllm/v1/metrics/loggers.py
++++ b/vllm/v1/metrics/loggers.py
+@@ -44,6 +44,38 @@ logger = init_logger(__name__)
+ WAITING_REASON_CAPACITY = "capacity"
+ WAITING_REASON_DEFERRED = "deferred"
+ 
++# QueuedWorkload fields exported as gauges: field, metric name, documentation.
++QUEUED_WORKLOAD_GAUGES = (
++    (
++        "num_prefill_requests",
++        "vllm:queued_prefill_requests",
++        "Waiting requests counted as queued prefill work: "
++        "all but the preempted ones and those waiting for remote KV.",
++    ),
++    (
++        "sum_prefill_tokens",
++        "vllm:queued_prefill_tokens",
++        "Tokens of the requests counted as queued prefill work, "
++        "whether a cache holds them or not.",
++    ),
++    (
++        "num_decode_requests",
++        "vllm:queued_decode_requests",
++        "Waiting requests counted as queued decode work: "
++        "the preempted ones and those waiting for remote KV.",
++    ),
++    (
++        "sum_decode_kv_tokens",
++        "vllm:queued_decode_kv_tokens",
++        "Computed tokens of the requests counted as queued decode work; "
++        "a preemption resets them to zero.",
++    ),
++)
++
++# User-facing state labels for the remaining uncached prefill tokens
++PREFILL_STATE_RUNNING = "running"
++PREFILL_STATE_QUEUED = "queued"
++
+ # User-facing reason labels for frontend admission rejections.
+ ADMISSION_REASONS = ("max_num_queued_reqs", "max_num_queued_tokens")
+ 
+@@ -580,6 +612,43 @@ class PrometheusStatLogger(AggregateStatLoggerBase):
+                 gauge_waiting_by_reason, per_engine_labelvalues_with_reason
+             )
+ 
++        self.gauge_queued_workload: dict[str, dict[int, Gauge]] = {}
++        for field_name, name, documentation in QUEUED_WORKLOAD_GAUGES:
++            gauge_queued_workload = self._gauge_cls(
++                name=name,
++                documentation=documentation,
++                multiprocess_mode="mostrecent",
++                labelnames=labelnames,
++            )
++            self.gauge_queued_workload[field_name] = create_metric_per_engine(
++                gauge_queued_workload, per_engine_labelvalues
++            )
++
++        gauge_remaining_uncached_prefill_tokens = self._gauge_cls(
++            name="vllm:remaining_uncached_prefill_tokens",
++            documentation=(
++                "Tokens that requests compute before they sample again, less "
++                "those computed or taken from a cache. "
++                "State labels: 'running' = running requests, exact; "
++                "'queued' = waiting requests, each whole until its cache lookup, "
++                "which happens when it is scheduled."
++            ),
++            multiprocess_mode="mostrecent",
++            labelnames=labelnames + ["state"],
++        )
++        self.gauge_remaining_uncached_prefill_tokens: dict[str, dict[int, Gauge]] = {}
++        for prefill_state in [PREFILL_STATE_RUNNING, PREFILL_STATE_QUEUED]:
++            per_engine_labelvalues_with_state = {
++                idx: labelvalues + [prefill_state]
++                for idx, labelvalues in per_engine_labelvalues.items()
++            }
++            self.gauge_remaining_uncached_prefill_tokens[prefill_state] = (
++                create_metric_per_engine(
++                    gauge_remaining_uncached_prefill_tokens,
++                    per_engine_labelvalues_with_state,
++                )
++            )
++
+         self.gauge_kv_fetch_by_stage: dict[str, dict[int, Gauge]] = {}
+         kv_transfer_config = vllm_config.kv_transfer_config
+         if kv_transfer_config is not None and kv_transfer_config.is_kv_consumer:
+@@ -1175,6 +1244,17 @@ class PrometheusStatLogger(AggregateStatLoggerBase):
+             self.gauge_waiting_by_reason[WAITING_REASON_DEFERRED][engine_idx].set(
+                 scheduler_stats.num_skipped_waiting_reqs
+             )
++            remaining_gauges = self.gauge_remaining_uncached_prefill_tokens
++            remaining_gauges[PREFILL_STATE_RUNNING][engine_idx].set(
++                scheduler_stats.running_remaining_uncached_prefill_tokens
++            )
++            queued_workload = scheduler_stats.queued_workload
++            if queued_workload is not None:
++                for field_name, gauges in self.gauge_queued_workload.items():
++                    gauges[engine_idx].set(getattr(queued_workload, field_name))
++                remaining_gauges[PREFILL_STATE_QUEUED][engine_idx].set(
++                    queued_workload.sum_remaining_uncached_prefill_tokens
++                )
+             for stage, gauges in self.gauge_kv_fetch_by_stage.items():
+                 gauges[engine_idx].set(
+                     scheduler_stats.num_kv_fetch_reqs_by_stage.get(stage, 0)
+diff --git a/vllm/v1/metrics/stats.py b/vllm/v1/metrics/stats.py
+index 829b645..651acd4 100644
+--- a/vllm/v1/metrics/stats.py
++++ b/vllm/v1/metrics/stats.py
+@@ -246,9 +246,11 @@ class SchedulerStats:
+     # from EngineCore.
+     iteration_records: list[SchedulerIterationDetails] = field(default_factory=list)
+     # The waiting requests when these stats were made, which is later than the
+-    # iterations in iteration_records ran. Only with
+-    # --enable-logging-iteration-details.
++    # iterations in iteration_records ran.
+     queued_workload: QueuedWorkload | None = None
++    # `remaining_uncached_prefill_tokens` of the running requests; that of the
++    # waiting ones is in queued_workload.
++    running_remaining_uncached_prefill_tokens: int = 0
+ 
+     prefix_cache_stats: PrefixCacheStats = field(default_factory=PrefixCacheStats)
+     connector_prefix_cache_stats: PrefixCacheStats | None = None
