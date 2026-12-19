@@ -1,0 +1,172 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Report the prompt tokens that requests have yet to compute
+
+The scheduler statistics of an engine step carry two counts, which the
+metrics page shows as the gauges
+vllm:num_prompt_tokens_to_compute_running and
+vllm:num_prompt_tokens_to_compute_waiting. They cover the requests that
+vllm:num_requests_running and vllm:num_requests_waiting count, with one
+series for each engine as those have.
+
+A request counts the tokens it computes before it samples its next
+token, less those that a finished step has computed or that a cache has
+supplied: its prompt, and after a preemption the output tokens it
+replays as well. The tokens of a step in flight count until the output
+of the step is processed. For a running request the count is exact. A
+waiting request counts whole until its cache lookup, which the scheduler
+does when it schedules the request, so the waiting gauge is an upper
+bound. A request that waits for cached blocks to load has had its
+lookup, and counts what the load leaves.
+
+The counts are made with the statistics, in one pass over the requests
+that the scheduler holds.
+
+Switch: none.
+Upstream: not proposed yet.
+Drop when: upstream reports these counts.
+---
+ vllm/v1/core/sched/scheduler.py             |  6 ++++
+ vllm/v1/metrics/loggers.py                  | 33 ++++++++++++++++++++
+ vllm/v1/metrics/prompt_tokens_to_compute.py | 34 +++++++++++++++++++++
+ vllm/v1/metrics/stats.py                    |  4 +++
+ 4 files changed, 77 insertions(+)
+
+diff --git a/vllm/v1/core/sched/scheduler.py b/vllm/v1/core/sched/scheduler.py
+index 0b1c839..37826be 100644
+--- a/vllm/v1/core/sched/scheduler.py
++++ b/vllm/v1/core/sched/scheduler.py
+@@ -80,6 +80,7 @@ from vllm.v1.metrics.iteration_workload import (
+     make_scheduled_workload,
+ )
+ from vllm.v1.metrics.perf import ModelMetrics, PerfStats
++from vllm.v1.metrics.prompt_tokens_to_compute import count_prompt_tokens_to_compute
+ from vllm.v1.metrics.stats import (
+     KV_FETCH_COMPLETED_WAITING,
+     KV_FETCH_IN_PROGRESS,
+@@ -3609,6 +3610,9 @@ class Scheduler(SchedulerInterface):
+         num_running, num_waiting = self.get_request_counts()
+         num_deferred = len(self.deferred_waiting)
+         num_preempted_reqs, self._num_preempted_reqs = self._num_preempted_reqs, 0
++        num_tokens_running, num_tokens_waiting = count_prompt_tokens_to_compute(
++            self.requests.values()
++        )
+         queued_workload = None
+         if self.queued_workload_tally is not None:
+             queued_workload = self.queued_workload_tally.summary()
+@@ -3617,6 +3621,8 @@ class Scheduler(SchedulerInterface):
+             num_waiting_reqs=num_waiting - num_deferred,
+             num_skipped_waiting_reqs=num_deferred,
+             num_preempted_reqs=num_preempted_reqs,
++            num_prompt_tokens_to_compute_running=num_tokens_running,
++            num_prompt_tokens_to_compute_waiting=num_tokens_waiting,
+             num_kv_fetch_reqs_by_stage=self._kv_fetch_counts.copy(),
+             kv_cache_usage=self.kv_cache_manager.usage,
+             prefix_cache_stats=prefix_cache_stats,
+diff --git a/vllm/v1/metrics/loggers.py b/vllm/v1/metrics/loggers.py
+index 891b159..dd8413a 100644
+--- a/vllm/v1/metrics/loggers.py
++++ b/vllm/v1/metrics/loggers.py
+@@ -558,6 +558,33 @@ class PrometheusStatLogger(AggregateStatLoggerBase):
+             gauge_scheduler_waiting, per_engine_labelvalues
+         )
+ 
++        gauge_prompt_tokens_to_compute_running = self._gauge_cls(
++            name="vllm:num_prompt_tokens_to_compute_running",
++            documentation=(
++                "Prompt tokens that the running requests have yet to compute: "
++                "those that no finished step has computed and no cache has supplied."
++            ),
++            multiprocess_mode="mostrecent",
++            labelnames=labelnames,
++        )
++        self.gauge_prompt_tokens_to_compute_running = create_metric_per_engine(
++            gauge_prompt_tokens_to_compute_running, per_engine_labelvalues
++        )
++
++        gauge_prompt_tokens_to_compute_waiting = self._gauge_cls(
++            name="vllm:num_prompt_tokens_to_compute_waiting",
++            documentation=(
++                "Prompt tokens that the waiting requests have yet to compute. "
++                "An upper bound: a request counts whole until its cache lookup, "
++                "which happens when it is scheduled."
++            ),
++            multiprocess_mode="mostrecent",
++            labelnames=labelnames,
++        )
++        self.gauge_prompt_tokens_to_compute_waiting = create_metric_per_engine(
++            gauge_prompt_tokens_to_compute_waiting, per_engine_labelvalues
++        )
++
+         gauge_waiting_by_reason = self._gauge_cls(
+             name="vllm:num_requests_waiting_by_reason",
+             documentation=(
+@@ -1169,6 +1196,12 @@ class PrometheusStatLogger(AggregateStatLoggerBase):
+                 + scheduler_stats.num_skipped_waiting_reqs
+             )
+             self.gauge_scheduler_waiting[engine_idx].set(total_waiting)
++            self.gauge_prompt_tokens_to_compute_running[engine_idx].set(
++                scheduler_stats.num_prompt_tokens_to_compute_running
++            )
++            self.gauge_prompt_tokens_to_compute_waiting[engine_idx].set(
++                scheduler_stats.num_prompt_tokens_to_compute_waiting
++            )
+             self.gauge_waiting_by_reason[WAITING_REASON_CAPACITY][engine_idx].set(
+                 scheduler_stats.num_waiting_reqs
+             )
+diff --git a/vllm/v1/metrics/prompt_tokens_to_compute.py b/vllm/v1/metrics/prompt_tokens_to_compute.py
+new file mode 100644
+index 0000000..551e023
+--- /dev/null
++++ b/vllm/v1/metrics/prompt_tokens_to_compute.py
+@@ -0,0 +1,34 @@
++# SPDX-License-Identifier: Apache-2.0
++# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++"""The prompt tokens that the requests of a scheduler have yet to compute."""
++
++from collections.abc import Iterable
++
++from vllm.v1.request import Request, RequestStatus
++
++
++def count_prompt_tokens_to_compute(requests: Iterable[Request]) -> tuple[int, int]:
++    """Sum, over the running and over the waiting requests, the tokens a request
++    computes before it samples its next one, less those it has computed or
++    taken from a cache.
++
++    A waiting request counts whole until its cache lookup, which happens when
++    it is scheduled.
++    """
++    num_running = num_waiting = 0
++    for request in requests:
++        # A request resumed after a preemption replays its output tokens too.
++        prefill_end = max(request.num_prompt_tokens, request.num_tokens - 1)
++        # A step in flight has computed nothing yet, and one that a preemption
++        # left in flight computes nothing the request keeps.
++        num_computed_tokens = request.num_computed_tokens - (
++            request.num_in_flight_tokens - request.num_stale_output_tokens
++        )
++        if prefill_end <= num_computed_tokens:
++            continue
++        status = request.status
++        if status == RequestStatus.RUNNING:
++            num_running += prefill_end - num_computed_tokens
++        elif not RequestStatus.is_finished(status):
++            num_waiting += prefill_end - num_computed_tokens
++    return num_running, num_waiting
+diff --git a/vllm/v1/metrics/stats.py b/vllm/v1/metrics/stats.py
+index 829b645..f2b4640 100644
+--- a/vllm/v1/metrics/stats.py
++++ b/vllm/v1/metrics/stats.py
+@@ -234,6 +234,10 @@ class SchedulerStats:
+     num_skipped_waiting_reqs: int = 0
+     # requests preempted since the previous stats, counted at preemption time
+     num_preempted_reqs: int = 0
++    # prompt tokens the running requests have yet to compute, and the waiting
++    # requests, which count whole until their cache lookup
++    num_prompt_tokens_to_compute_running: int = 0
++    num_prompt_tokens_to_compute_waiting: int = 0
+ 
+     num_kv_fetch_reqs_by_stage: dict[str, int] = field(default_factory=dict)
+ 
