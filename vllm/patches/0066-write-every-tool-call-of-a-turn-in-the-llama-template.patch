@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Sat, 19 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Write every tool call of a turn in the Llama template
+
+The template refused a conversation whose assistant turn holds more than
+one tool call ("This model only supports single tool-calls at once!"),
+so a request that carried such a turn was answered with an error. The
+llama3_json parser reads several calls in one answer, separated by
+semicolons, and returns them all; the caller's next request then carried
+a turn the template refused.
+
+The template now writes each call of the turn, separated as the parser
+reads them. A turn with one call is written as before.
+
+Switch: none; the template is selected with --chat-template.
+Upstream: not proposed yet.
+Drop when: upstream's template writes several calls of a turn.
+---
+ examples/tool_chat_template_llama3.2_json.jinja | 18 ++++++++++--------
+ 1 file changed, 10 insertions(+), 8 deletions(-)
+
+diff --git a/examples/tool_chat_template_llama3.2_json.jinja b/examples/tool_chat_template_llama3.2_json.jinja
+index 2b290c0..cbad803 100644
+--- a/examples/tool_chat_template_llama3.2_json.jinja
++++ b/examples/tool_chat_template_llama3.2_json.jinja
+@@ -104,15 +104,17 @@
+         {%- endif %}
+         {{- '<|eot_id|>' }}
+     {%- elif 'tool_calls' in message %}
+-        {%- if not message.tool_calls|length == 1 %}
+-            {{- raise_exception("This model only supports single tool-calls at once!") }}
+-        {%- endif %}
+-        {%- set tool_call = message.tool_calls[0].function %}
+         {{- '<|start_header_id|>assistant<|end_header_id|>\n\n' -}}
+-        {{- '{"name": "' + tool_call.name + '", ' }}
+-        {{- '"parameters": ' }}
+-        {{- tool_call.arguments | tojson }}
+-        {{- "}" }}
++        {%- for call in message.tool_calls %}
++            {%- set tool_call = call.function %}
++            {{- '{"name": "' + tool_call.name + '", ' }}
++            {{- '"parameters": ' }}
++            {{- tool_call.arguments | tojson }}
++            {{- "}" }}
++            {%- if not loop.last %}
++                {{- "; " }}
++            {%- endif %}
++        {%- endfor %}
+         {{- "<|eot_id|>" }}
+     {%- elif message.role == "tool" or message.role == "ipython" %}
+         {{- "<|start_header_id|>ipython<|end_header_id|>\n\n" }}
