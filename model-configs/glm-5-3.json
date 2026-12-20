@@ -103,6 +103,8 @@
         "32",
         "--max-num-batched-tokens",
         "16384",
+        "--long-prefill-token-threshold",
+        "12288",
         "--async-scheduling",
         "--hf-overrides",
         "{\"moe_router_batch_invariant\":true}",
