@@ -16,8 +16,9 @@ MARKERS = [CALL_START, CALL_END, "<arg_key>", "</arg_key>", "<arg_value>", "</ar
 # Ordinary tokens: enough to spell every marker, the tool names and an answer in plain text.
 PLAIN = ["<", ">", "/", "_", "tool", "call", "arg", "key", "value", "calculate", "get_weather", "expression", "city", "2", "+", " ", "Hi"]
 VOCABULARY = [EOS, *MARKERS, *PLAIN]
-# The call start marker written with ordinary tokens.
+# The call start and end markers written with ordinary tokens.
 SPELLED_CALL_START = ["<", "tool", "_", "call", ">"]
+SPELLED_CALL_END = ["<", "/", "tool", "_", "call", ">"]
 # One whole call of the calculator, as the model writes it.
 CALL = [CALL_START, "calculate", "<arg_key>", "expression", "</arg_key>", "<arg_value>", "2", "+", "2", "</arg_value>", CALL_END]
 
@@ -36,11 +37,21 @@ def compiler() -> xgr.GrammarCompiler:
     return xgr.GrammarCompiler(xgr.TokenizerInfo(VOCABULARY, vocab_type=xgr.VocabType.RAW, stop_token_ids=[VOCABULARY.index(EOS)]))
 
 
-def allowed_after(compiler: xgr.GrammarCompiler, tools, tool_choice, written: list[str]) -> set[str]:
-    """Tokens the grammar of a request accepts after the tokens `written`."""
+def grammar(compiler: xgr.GrammarCompiler, tools, tool_choice) -> xgr.CompiledGrammar:
     tag = get_model_structural_tag(model=MODEL, tools=tools, tool_choice=tool_choice, reasoning=False, strict_level=ToolStrictLevel.AUTO)
     assert tag is not None
-    compiled = compiler.compile_structural_tag(tag)
+    return compiler.compile_structural_tag(tag)
+
+
+def accepts(compiler: xgr.GrammarCompiler, tools, tool_choice, written: list[str]) -> bool:
+    """Whether the grammar of a request accepts the tokens `written`, one after the other."""
+    matcher = xgr.GrammarMatcher(grammar(compiler, tools, tool_choice))
+    return all(matcher.accept_token(VOCABULARY.index(token)) for token in written)
+
+
+def allowed_after(compiler: xgr.GrammarCompiler, tools, tool_choice, written: list[str]) -> set[str]:
+    """Tokens the grammar of a request accepts after the tokens `written`."""
+    compiled = grammar(compiler, tools, tool_choice)
     accepted = set()
     for candidate in VOCABULARY:
         matcher = xgr.GrammarMatcher(compiled)
@@ -71,12 +82,11 @@ def test_forced_call_written_with_the_tokens_is_accepted(compiler, case):
     assert EOS in allowed_after(compiler, tools, tool_choice, CALL)
 
 
-def test_strict_call_ends_with_the_call_token(compiler):
-    tools, tool_choice = FORCED["required, strict tool"]
-    allowed = allowed_after(compiler, tools, tool_choice, CALL[:-1])
-    assert CALL_END in allowed
-    # Every marker begins with this token when it is spelled out.
-    assert "<" not in allowed
+@pytest.mark.parametrize("case", FORCED)
+def test_forced_call_ends_with_the_call_token(compiler, case):
+    tools, tool_choice = FORCED[case]
+    assert CALL_END in allowed_after(compiler, tools, tool_choice, CALL[:-1])
+    assert not accepts(compiler, tools, tool_choice, [*CALL[:-1], *SPELLED_CALL_END])
 
 
 def test_named_call_is_the_only_one(compiler):
