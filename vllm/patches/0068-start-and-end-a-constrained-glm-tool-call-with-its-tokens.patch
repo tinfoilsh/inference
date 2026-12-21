@@ -1,0 +1,168 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Mon, 21 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Start and end a constrained GLM tool call with its tokens
+
+The GLM parser takes the start and the end of a tool call by token ID,
+so that text which spells the markers stays content. The grammar that
+constrains a call named the same markers as strings, and a string is
+matched by any tokens that spell it. A model made to call a tool it did
+not mean to call (tool_choice "required" or a named tool, sampled) often
+wrote "<tool_call>" with ordinary tokens: the grammar was satisfied, the
+parser saw no call, and the caller got the call as content with finish
+reason "stop".
+
+The grammar now demands the two tokens. The name follows the start token
+inside the tag, so every tool shares one start. A request whose tools
+are all strict no longer takes xgrammar's builtin tag, which names the
+markers as strings; its argument schema is the same. Under "auto" the
+call is triggered by the start token, so the spelled marker stays free
+text there, as it does for the parser.
+
+Switch: none.
+Upstream: vllm-project/vllm#58315 reports it and is open; vllm-project/vllm#59145 rewrites the markers of every engine parser's tag and is open.
+Drop when: upstream demands the tokens for GLM's tool-call markers.
+---
+ vllm/tool_parsers/structural_tag_registry.py | 76 +++++++++++++---------------
+ 1 file changed, 34 insertions(+), 42 deletions(-)
+
+diff --git a/vllm/tool_parsers/structural_tag_registry.py b/vllm/tool_parsers/structural_tag_registry.py
+index 6ab54f1..8dcbcc3 100644
+--- a/vllm/tool_parsers/structural_tag_registry.py
++++ b/vllm/tool_parsers/structural_tag_registry.py
+@@ -30,6 +30,7 @@ from xgrammar.structural_tag import (
+     StarFormat,
+     TagFormat,
+     TagsWithSeparatorFormat,
++    TokenFormat,
+     TokenTriggeredTagsFormat,
+     TriggeredTagsFormat,
+ )
+@@ -1059,11 +1060,14 @@ def get_hy_v4_structural_tag(
+ # Values are raw JSON scalars: strings verbatim (unquoted), other types as
+ # bare JSON, matching how the chat template serializes tool-call history.
+ 
++_GLM_4_7_TOOL_CALL_START = "<tool_call>"
++_GLM_4_7_TOOL_CALL_END = "</tool_call>"
++
+ _GLM_4_7_VALUE_EXCLUDES = [
+     "<think>",
+     "</think>",
+-    "<tool_call>",
+-    "</tool_call>",
++    _GLM_4_7_TOOL_CALL_START,
++    _GLM_4_7_TOOL_CALL_END,
+     "<arg_key>",
+     "</arg_key>",
+     "<arg_value>",
+@@ -1110,16 +1114,29 @@ def _glm_4_7_plain_properties(params: dict[str, Any]) -> dict[str, Any] | None:
+     return properties
+ 
+ 
++def _glm_4_7_call_tag(name: str, arguments: Any) -> TagFormat:
++    """Tag of one call, between the two tokens the GLM parser reads.
++
++    The parser takes the start and the end of a call by token ID only, so
++    that text which spells the markers stays content. A string marker
++    accepts that spelling too, and a model made to call a tool against its
++    inclination writes it: the call then reaches the caller as content. The
++    grammar therefore demands the tokens.
++    """
++    return TagFormat(
++        begin=TokenFormat(token=_GLM_4_7_TOOL_CALL_START),
++        content=SequenceFormat(elements=[ConstStringFormat(value=name), arguments]),
++        end=TokenFormat(token=_GLM_4_7_TOOL_CALL_END),
++    )
++
++
+ def _glm_4_7_tool_tag(tool: FunctionToolParam) -> TagFormat:
+     """Shallow tag for a non-strict tool: keys and scalar value types pinned."""
+     properties = _glm_4_7_plain_properties(tool.function.parameters or {})
+     if properties is None:
+-        return TagFormat(
+-            begin=f"<tool_call>{tool.function.name}",
+-            content=JSONSchemaFormat(
+-                json_schema=True, style="glm_xml", any_order=False
+-            ),
+-            end="</tool_call>",
++        return _glm_4_7_call_tag(
++            tool.function.name,
++            JSONSchemaFormat(json_schema=True, style="glm_xml", any_order=False),
+         )
+     pairs: list[Any] = [
+         SequenceFormat(
+@@ -1136,25 +1153,20 @@ def _glm_4_7_tool_tag(tool: FunctionToolParam) -> TagFormat:
+         if pairs
+         else ConstStringFormat(value="")
+     )
+-    return TagFormat(
+-        begin=f"<tool_call>{tool.function.name}",
+-        content=content,
+-        end="</tool_call>",
+-    )
++    return _glm_4_7_call_tag(tool.function.name, content)
+ 
+ 
+ def _glm_4_7_strict_tool_tag(tool: FunctionToolParam) -> TagFormat:
+     """Schema-pinned tag matching the xgrammar builtin's strict content."""
+-    return TagFormat(
+-        begin=f"<tool_call>{tool.function.name}",
+-        content=JSONSchemaFormat(
++    return _glm_4_7_call_tag(
++        tool.function.name,
++        JSONSchemaFormat(
+             json_schema=tool.function.parameters
+             if tool.function.parameters is not None
+             else True,
+             style="glm_xml",
+             any_order=False,
+         ),
+-        end="</tool_call>",
+     )
+ 
+ 
+@@ -1180,28 +1192,6 @@ def get_glm_4_7_structural_tag(
+     """
+     del builtin_tools, token_suffix
+ 
+-    if function_tools and all(tool.function.strict for tool in function_tools):
+-        # Strict-only requests stay byte-identical to the xgrammar builtin.
+-        dumped_choice: Any = (
+-            {"type": "function", "function": {"name": function_tools[0].function.name}}
+-            if tool_choice == "forced"
+-            else tool_choice
+-        )
+-        dumped_tools = []
+-        for tool in function_tools:
+-            function: dict[str, Any] = {"name": tool.function.name, "strict": True}
+-            if tool.function.description is not None:
+-                function["description"] = tool.function.description
+-            if tool.function.parameters is not None:
+-                function["parameters"] = tool.function.parameters
+-            dumped_tools.append({"type": "function", "function": function})
+-        return get_xgrammar_model_structural_tag(
+-            model="glm_4_7",
+-            tools=dumped_tools,
+-            tool_choice=dumped_choice,
+-            reasoning=reasoning,
+-        )
+-
+     tags = [
+         _glm_4_7_strict_tool_tag(tool)
+         if tool.function.strict
+@@ -1210,10 +1200,12 @@ def get_glm_4_7_structural_tag(
+     ]
+     if tool_choice == "auto":
+         # Keep the trigger itself out of the excludes so tag dispatch works.
+-        suffix_tag: Any = TriggeredTagsFormat(
+-            triggers=["<tool_call>"],
++        suffix_tag: Any = TokenTriggeredTagsFormat(
++            trigger_tokens=[_GLM_4_7_TOOL_CALL_START],
+             tags=tags,
+-            excludes=[e for e in _GLM_4_7_VALUE_EXCLUDES if e != "<tool_call>"],
++            exclude_tokens=[
++                e for e in _GLM_4_7_VALUE_EXCLUDES if e != _GLM_4_7_TOOL_CALL_START
++            ],
+         )
+     else:
+         suffix_tag = TagsWithSeparatorFormat(
