@@ -40,6 +40,9 @@ const (
 
 	closedEgress = "closed"
 	homeVariable = "HOME"
+	// The sidecar ends a model server that stops answering and counts on this
+	// restart policy to start it again.
+	restartPolicy = "always"
 
 	// requestWorkersVariable is set by a config to opt a model server out of
 	// single-use request workers.
@@ -216,6 +219,9 @@ func checkContainer(t *testing.T, container tinfoilconfig.Container, baseline []
 	if len(container.Secrets) != 0 {
 		t.Errorf("%s: a model container holds no secrets", container.Name)
 	}
+	if container.Restart != restartPolicy {
+		t.Errorf("%s: restart is %q, want %q", container.Name, container.Restart, restartPolicy)
+	}
 	environment, err := containerEnvironment(container, baseline)
 	if err != nil {
 		t.Fatalf("%s: %v", container.Name, err)
@@ -367,6 +373,12 @@ func checkModelServer(t *testing.T, container tinfoilconfig.Container, environme
 	if err := checkEffortMap(command); err != nil {
 		t.Errorf("%s: %v", container.Name, err)
 	}
+	if err := checkChatFlags(routes, command); err != nil {
+		t.Errorf("%s: %v", container.Name, err)
+	}
+	if err := checkSpreadOverGPUs(command, environment); err != nil {
+		t.Errorf("%s: %v", container.Name, err)
+	}
 	for gpu, defaults := range hardwareDefaults(t, container.Command) {
 		if err := policy.CheckLaunch(append(command, defaults...), environment); err != nil {
 			t.Errorf("%s with the defaults for GPU %s: %v", container.Name, gpu, err)
@@ -464,6 +476,168 @@ func TestEffortMapsSendEveryEffortToAServedOne(t *testing.T) {
 	for name, command := range refused {
 		if checkEffortMap(command) == nil {
 			t.Errorf("%s: %q was admitted", name, strings.Join(command, " "))
+		}
+	}
+}
+
+// switched reports whether command names the switch name, and whether the
+// last time it does turns it on.
+func switched(command []string, name string) (named, on bool) {
+	for _, argument := range command {
+		spelled, isFlag := strings.CutPrefix(argument, "--")
+		if !isFlag {
+			continue
+		}
+		switch strings.ReplaceAll(spelled, "_", "-") {
+		case name:
+			named, on = true, true
+		case "no-" + name:
+			named, on = true, false
+		}
+	}
+	return named, on
+}
+
+// chatFlags are what a model server that serves chat completions and
+// responses passes: the flag, the value it takes ("" for a switch it turns
+// on) and why.
+var chatFlags = []struct{ name, value, reason string }{
+	{"scheduling-policy", "priority", "the router lowers the queue priority of callers over their limits, and only a priority queue reads it"},
+	{"enable-prompt-tokens-details", "", "billing reads the cached prompt tokens from the usage of each completion and response"},
+}
+
+// checkChatFlags reports a model server that serves chat completions and
+// responses without chatFlags. A server without a request policy forwards
+// every path, so it serves them too.
+func checkChatFlags(routes, command []string) error {
+	if routes != nil && !slices.Contains(routes, policy.RouteChat) {
+		return nil
+	}
+	for _, flag := range chatFlags {
+		if _, on := switched(command, flag.name); flag.value == "" && !on {
+			return fmt.Errorf("--%s is not on: %s", flag.name, flag.reason)
+		}
+		if set := policy.FlagValue(command, flag.name); flag.value != "" && set != flag.value {
+			return fmt.Errorf("--%s is %q, want %q: %s", flag.name, set, flag.value, flag.reason)
+		}
+	}
+	return nil
+}
+
+func TestChatServersQueueByPriorityAndCountCachedTokens(t *testing.T) {
+	chat := []string{policy.RouteChat}
+	serving := func(arguments ...string) []string {
+		return append([]string{"vllm", "serve", "/tinfoil/model"}, arguments...)
+	}
+	complete := serving("--scheduling-policy", "priority", "--enable-prompt-tokens-details")
+	admitted := []struct {
+		name    string
+		routes  []string
+		command []string
+	}{
+		{"a chat server with both", chat, complete},
+		{"both spelled with underscores", chat, serving("--scheduling_policy=priority", "--enable_prompt_tokens_details")},
+		{"a server without chat", []string{policy.RouteEmbeddings}, serving()},
+	}
+	for _, test := range admitted {
+		if err := checkChatFlags(test.routes, test.command); err != nil {
+			t.Errorf("%s was refused: %v", test.name, err)
+		}
+	}
+	refused := []struct {
+		name    string
+		routes  []string
+		command []string
+	}{
+		{"no priority queue", chat, serving("--enable-prompt-tokens-details")},
+		{"a first-come queue", chat, serving("--scheduling-policy", "fcfs", "--enable-prompt-tokens-details")},
+		{"no cached token counts", chat, serving("--scheduling-policy", "priority")},
+		{"cached token counts turned back off", chat, append(slices.Clone(complete), "--no-enable-prompt-tokens-details")},
+		{"chat beside another route", []string{policy.RouteTranscription, policy.RouteChat}, serving("--scheduling-policy", "priority")},
+		{"a server without a request policy", nil, serving()},
+	}
+	for _, test := range refused {
+		if checkChatFlags(test.routes, test.command) == nil {
+			t.Errorf("%s was admitted", test.name)
+		}
+	}
+}
+
+const (
+	tensorParallelFlag = "tensor-parallel-size"
+	tuningFlag         = "enable-flashinfer-autotune"
+	// Set to "0", it keeps vLLM's all-reduce off symmetric memory, which fails
+	// in a confidential guest.
+	symmetricMemoryVariable = "VLLM_ALLREDUCE_USE_SYMM_MEM"
+	// The image keeps the FlashInfer kernel choices measured for a served
+	// model here, in one of kernelChoiceStores, and the launcher copies them
+	// into the server's cache at start.
+	kernelChoices = "../vllm/models/%s/vllm-cache/%s"
+)
+
+var kernelChoiceStores = []string{"flashinfer_autotune_cache", "flashinfer_autotune_v2"}
+
+// checkSpreadOverGPUs reports a model server on more than one GPU that
+// reduces over symmetric memory, or that measures FlashInfer kernels at every
+// start: every rank measures, which can take longer than loading the weights.
+func checkSpreadOverGPUs(command, environment []string) error {
+	ranks, err := strconv.Atoi(policy.FlagValue(command, tensorParallelFlag))
+	if err != nil || ranks < 2 {
+		return nil
+	}
+	if set := variable(environment, symmetricMemoryVariable); set != "0" {
+		return fmt.Errorf("%s is %q on %d GPUs, want \"0\": the all-reduce over symmetric memory fails in a confidential guest",
+			symmetricMemoryVariable, set, ranks)
+	}
+	if named, on := switched(command, tuningFlag); named && !on {
+		return nil
+	}
+	model := policy.FlagValue(command, policy.ServedModelFlag)
+	for _, store := range kernelChoiceStores {
+		if info, err := os.Stat(fmt.Sprintf(kernelChoices, model, store)); err == nil && info.IsDir() {
+			return nil
+		}
+	}
+	return fmt.Errorf("on %d GPUs pass --no-%s, or ship the kernel choices measured for %q, so that every rank does not measure them at every start",
+		ranks, tuningFlag, model)
+}
+
+func TestServersOnSeveralGPUsSkipSymmetricMemoryAndTuningAtStart(t *testing.T) {
+	serving := func(model, ranks string, arguments ...string) []string {
+		return append([]string{"vllm", "serve", "/tinfoil/model", "--" + policy.ServedModelFlag, model, "--" + tensorParallelFlag, ranks}, arguments...)
+	}
+	const unmeasured = "a-model-without-kernel-choices"
+	apart := []string{symmetricMemoryVariable + "=0"}
+	untuned := "--no-" + tuningFlag
+	admitted := []struct {
+		name        string
+		command     []string
+		environment []string
+	}{
+		{"one GPU", serving(unmeasured, "1"), nil},
+		{"tuning off", serving(unmeasured, "4", untuned), apart},
+		{"tuning off with underscores", serving(unmeasured, "4", "--no_enable_flashinfer_autotune"), apart},
+		{"kernel choices for each rank", serving("deepseek-v4-1-flash", "4"), apart},
+		{"kernel choices in the store FlashInfer manages", serving("gpt-oss-120b", "2"), apart},
+	}
+	for _, test := range admitted {
+		if err := checkSpreadOverGPUs(test.command, test.environment); err != nil {
+			t.Errorf("%s was refused: %v", test.name, err)
+		}
+	}
+	refused := []struct {
+		name        string
+		command     []string
+		environment []string
+	}{
+		{"symmetric memory left on", serving(unmeasured, "4", untuned), nil},
+		{"symmetric memory turned on", serving(unmeasured, "4", untuned), []string{symmetricMemoryVariable + "=1"}},
+		{"tuning left on", serving(unmeasured, "4"), apart},
+		{"tuning turned back on", serving(unmeasured, "8", untuned, "--"+tuningFlag), apart},
+	}
+	for _, test := range refused {
+		if checkSpreadOverGPUs(test.command, test.environment) == nil {
+			t.Errorf("%s was admitted", test.name)
 		}
 	}
 }
@@ -728,6 +902,138 @@ func TestConfigsAskForADeployableGuest(t *testing.T) {
 		}
 		if config.GPUs != 0 && !slices.Contains(deployableGPUs, config.GPUs) {
 			t.Errorf("%s: gpus %d is not one of %v", name, config.GPUs, deployableGPUs)
+		}
+	}
+}
+
+// publicPaths are what the shim may serve without a credential: the health
+// of the enclave and the names of its models.
+var publicPaths = []string{"/health", "/v1/models"}
+
+// TestConfigsAskForACredentialOnAllButPublicPaths keeps every other path a
+// config opens, its metrics included, behind the caller's credential.
+func TestConfigsAskForACredentialOnAllButPublicPaths(t *testing.T) {
+	for _, path := range configFiles(t) {
+		_, config := readConfig(t, path)
+		name := filepath.Base(path)
+		shim := config.ShimCfg
+		if !shim.Authenticated {
+			t.Errorf("%s: the shim must check credentials (authenticated)", name)
+			continue
+		}
+		var checked []string
+		if shim.AuthenticatedEndpoints != nil {
+			checked = *shim.AuthenticatedEndpoints
+		}
+		for _, opened := range shim.Paths {
+			if !slices.Contains(publicPaths, opened) && !slices.Contains(checked, opened) {
+				t.Errorf("%s: %s is served without a credential; list it in authenticated-endpoints", name, opened)
+			}
+		}
+	}
+}
+
+const (
+	listenVariable = "SIDECAR_LISTEN"
+	// The sidecar listens here when neither listenVariable nor --port says otherwise.
+	sidecarListenPort = "8000"
+)
+
+// TestTheShimForwardsToThePortItsUpstreamListensOn keeps the shim's upstream
+// port on the container it forwards to: a routing sidecar, or a model server.
+func TestTheShimForwardsToThePortItsUpstreamListensOn(t *testing.T) {
+	for _, path := range configFiles(t) {
+		_, config := readConfig(t, path)
+		name := filepath.Base(path)
+		index := slices.IndexFunc(config.Containers, func(container tinfoilconfig.Container) bool {
+			return container.Name == config.ShimCfg.UpstreamContainer
+		})
+		if index < 0 {
+			t.Errorf("%s: the shim forwards to %q, which is not a container", name, config.ShimCfg.UpstreamContainer)
+			continue
+		}
+		upstream := config.Containers[index]
+		environment, err := containerEnvironment(upstream, nil)
+		if err != nil {
+			t.Fatalf("%s: %s: %v", name, upstream.Name, err)
+		}
+		listens := cmp.Or(variable(environment, listenVariable), policy.FlagValue(upstream.Command, strings.TrimPrefix(portFlag, "--")), sidecarListenPort)
+		if forwards := strconv.Itoa(config.ShimCfg.UpstreamPort); forwards != listens {
+			t.Errorf("%s: the shim forwards to port %s, and %s listens on %s", name, forwards, upstream.Name, listens)
+		}
+	}
+}
+
+// A container reads a pack granted to it alone at ownPacks/<model name>, and
+// a pack of the whole guest at one of sharedPacks followed by its root hash.
+const ownPacks = "/tinfoil/models/"
+
+var sharedPacks = []string{"/tinfoil/mpk/mpk-", "/tinfoil/mwp/mwp-"}
+
+// TestModelPathsNameAPackMountedForTheirContainer keeps every model a
+// container loads, its draft model included, on a pack the guest mounts where
+// that container sees it.
+func TestModelPathsNameAPackMountedForTheirContainer(t *testing.T) {
+	for _, path := range configFiles(t) {
+		_, config := readConfig(t, path)
+		shared := map[string]bool{}
+		for _, model := range config.Models {
+			if !tinfoilconfig.ModelIsIsolated(config, model.Name) {
+				rootHash, _, _ := strings.Cut(cmp.Or(model.MPK, model.MWP, model.EMWP), "_")
+				if rootHash != "" {
+					shared[rootHash] = true
+				}
+			}
+		}
+		for _, container := range config.Containers {
+			for _, model := range modelPaths(container.Command) {
+				mounted := false
+				if rest, own := strings.CutPrefix(model, ownPacks); own {
+					name, _, _ := strings.Cut(rest, "/")
+					mounted = slices.Contains(container.Models, name)
+				}
+				for _, prefix := range sharedPacks {
+					if rest, isShared := strings.CutPrefix(model, prefix); isShared {
+						rootHash, _, _ := strings.Cut(rest, "/")
+						mounted = shared[rootHash]
+					}
+				}
+				if !mounted {
+					t.Errorf("%s: %s loads %s, which is not a pack the guest mounts for it", filepath.Base(path), container.Name, model)
+				}
+			}
+		}
+	}
+}
+
+// modelPaths returns the models a container's command loads: the path it
+// starts with, and the draft model of its speculative decoding.
+func modelPaths(command []string) []string {
+	if len(command) == 0 {
+		return nil
+	}
+	paths := []string{command[0]}
+	var draft struct {
+		Model string `json:"model"`
+	}
+	if json.Unmarshal([]byte(policy.FlagValue(command, "speculative-config")), &draft) == nil && draft.Model != "" {
+		paths = append(paths, draft.Model)
+	}
+	return paths
+}
+
+// pinnedRepository names a model repository at the full commit of its weights.
+var pinnedRepository = regexp.MustCompile(`^[\w.-]+/[\w.-]+@[0-9a-f]{40}$`)
+
+// TestModelsNameTheCommitOfTheirWeights keeps the revision a pack was built
+// from in the attested config.
+func TestModelsNameTheCommitOfTheirWeights(t *testing.T) {
+	for _, path := range configFiles(t) {
+		_, config := readConfig(t, path)
+		for _, model := range config.Models {
+			if !pinnedRepository.MatchString(model.Repo) {
+				t.Errorf("%s: model %s names %q, want <owner>/<repository>@<full commit>", filepath.Base(path), model.Name, model.Repo)
+			}
 		}
 	}
 }
