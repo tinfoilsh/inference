@@ -58,6 +58,9 @@
           "SIDECAR_REQUEST_POLICY": "strict"
         },
         {
+          "SIDECAR_QUIRKS": "developer-role"
+        },
+        {
           "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
         },
         {
