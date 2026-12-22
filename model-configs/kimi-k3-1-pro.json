@@ -122,6 +122,9 @@
           "SIDECAR_REGEX_CONSTRAINTS": "refuse"
         },
         {
+          "SIDECAR_QUIRKS": "developer-role"
+        },
+        {
           "SINGLE_USE_SECCOMP_REFUSE_UNLISTED": "1"
         },
         {
