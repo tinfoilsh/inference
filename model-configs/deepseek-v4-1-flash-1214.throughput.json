@@ -92,6 +92,7 @@
         "--enable-prompt-tokens-details",
         "--served-model-name",
         "deepseek-v4-1-flash-1214",
+        "deepseek-v4-1-flash",
         "--scheduling-policy",
         "priority",
         "--allowed-media-domains",
