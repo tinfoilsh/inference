@@ -911,7 +911,8 @@ func TestConfigsAskForADeployableGuest(t *testing.T) {
 var publicPaths = []string{"/health", "/v1/models"}
 
 // TestConfigsAskForACredentialOnAllButPublicPaths keeps every other path a
-// config opens, its metrics included, behind the caller's credential.
+// config opens, its metrics included, behind the caller's credential. The
+// stop path is the sidecar's to check.
 func TestConfigsAskForACredentialOnAllButPublicPaths(t *testing.T) {
 	for _, path := range configFiles(t) {
 		_, config := readConfig(t, path)
@@ -926,7 +927,7 @@ func TestConfigsAskForACredentialOnAllButPublicPaths(t *testing.T) {
 			checked = *shim.AuthenticatedEndpoints
 		}
 		for _, opened := range shim.Paths {
-			if !slices.Contains(publicPaths, opened) && !slices.Contains(checked, opened) {
+			if !slices.Contains(publicPaths, opened) && opened != stopPath && !slices.Contains(checked, opened) {
 				t.Errorf("%s: %s is served without a credential; list it in authenticated-endpoints", name, opened)
 			}
 		}
@@ -942,14 +943,20 @@ const stoppablePath = "/v1/chat/completions"
 // TestConfigsOpenTheStopPathBesideThePathItStops keeps the stop path open
 // wherever the shim opens the path whose streams can be stopped, and only
 // there: a stream says that it can be stopped, and a shim without the path
-// would refuse the stop.
+// would refuse the stop. The shim checks no credential on the path. The
+// sidecar checks a stop itself, by the id and the credential of the request
+// it names, and the shim would refuse the stop of a request whose credential
+// has run out or been paused since the request began.
 func TestConfigsOpenTheStopPathBesideThePathItStops(t *testing.T) {
 	for _, path := range configFiles(t) {
 		_, config := readConfig(t, path)
-		paths := config.ShimCfg.Paths
-		stoppable := slices.Contains(paths, stoppablePath)
-		if opened := slices.Contains(paths, stopPath); opened != stoppable {
+		shim := config.ShimCfg
+		stoppable := slices.Contains(shim.Paths, stoppablePath)
+		if opened := slices.Contains(shim.Paths, stopPath); opened != stoppable {
 			t.Errorf("%s: %s is open: %t, and %s is open: %t", filepath.Base(path), stopPath, opened, stoppablePath, stoppable)
+		}
+		if shim.AuthenticatedEndpoints != nil && slices.Contains(*shim.AuthenticatedEndpoints, stopPath) {
+			t.Errorf("%s: the shim checks a credential on %s; leave it out of authenticated-endpoints", filepath.Base(path), stopPath)
 		}
 	}
 }
