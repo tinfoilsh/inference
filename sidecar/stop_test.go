@@ -724,12 +724,12 @@ func TestTheLaunchCommandDecidesWhetherAStreamCanBeStopped(t *testing.T) {
 		engine := newPacedEngine()
 		front := startFrontEndOf(t, engine, requestPolicy{}, server)
 		response, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
-		if stoppable := response.Header.Get(stoppableHeader) == stoppableValue; stoppable != test.counts {
-			t.Errorf("%s: %s = %q", name, stoppableHeader, response.Header.Get(stoppableHeader))
-		}
-		want := http.StatusNotFound
+		says, want := unstoppableValue, http.StatusNotFound
 		if test.counts {
-			want = http.StatusNoContent
+			says, want = stoppableValue, http.StatusNoContent
+		}
+		if said := response.Header.Get(stoppableHeader); said != says {
+			t.Errorf("%s: %s = %q, want %q", name, stoppableHeader, said, says)
 		}
 		if status := stop(t, front.URL, testRequestID); status != want {
 			t.Errorf("%s: a stop answered %d, want %d", name, status, want)
@@ -748,7 +748,7 @@ func TestASidecarWithoutARegistryStopsNothingAndServesOn(t *testing.T) {
 		t.Errorf("a stop answered %d", status)
 	}
 	response, payload := postTo(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
-	if response.StatusCode != http.StatusOK || !strings.Contains(payload, `"content":"one"`) || response.Header.Get(stoppableHeader) != "" {
+	if response.StatusCode != http.StatusOK || !strings.Contains(payload, `"content":"one"`) || response.Header.Get(stoppableHeader) != unstoppableValue {
 		t.Errorf("status %d, %s: %q, payload %q", response.StatusCode, stoppableHeader, response.Header.Get(stoppableHeader), payload)
 	}
 	if received := engine.received(); len(received) != 1 {
@@ -756,10 +756,13 @@ func TestASidecarWithoutARegistryStopsNothingAndServesOn(t *testing.T) {
 	}
 }
 
-func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
+func TestTheAnswerToANamedRequestSaysWhetherAStopCanEndIt(t *testing.T) {
 	const (
 		chat      = `{"model":"lab","messages":[{"role":"user","content":"Hi"}],"stream":true}`
 		responses = `{"model":"lab","input":"Hi","stream":true}`
+		// What the answer says: that a stop can end the request, that none
+		// can, or nothing.
+		yes, no, nothing = stoppableValue, unstoppableValue, ""
 	)
 	choices := func(count string) string { return strings.Replace(chat, `"stream"`, `"n":`+count+`,"stream"`, 1) }
 	stream := streamOf(deltaEvent, countsEvent, doneEvent)
@@ -767,35 +770,56 @@ func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
 		writer.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(writer, `{"id":"answer","usage":{"prompt_tokens":11,"completion_tokens":3,"total_tokens":14}}`)
 	})
+	failing := func(status int) http.Handler {
+		return http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+			writer.Header().Set("Content-Type", "application/json")
+			writer.WriteHeader(status)
+			_, _ = io.WriteString(writer, `{"error":{"message":"no","type":"BadRequestError","param":null,"code":400}}`)
+		})
+	}
+	// An engine that says of its own that a stop can end its stream.
+	claiming := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set(stoppableHeader, stoppableValue)
+		document.ServeHTTP(writer, request)
+	})
 	named := gatewayHeaders(testRequestID)
 	for name, test := range map[string]struct {
+		method  string
 		path    string
 		headers http.Header
 		body    string
 		engine  http.Handler
 		// uncounted is set for an engine that does not count on every chunk by itself.
 		uncounted bool
-		stoppable bool
+		says      string
 	}{
-		"a chat stream":                         {chatCompletionsPath, named, chat, stream, false, true},
-		"one choice asked for by number":        {chatCompletionsPath, named, choices("1"), stream, false, true},
-		"a choice count of null":                {chatCompletionsPath, named, choices("null"), stream, false, true},
-		"a stream the body did not name":        {chatCompletionsPath, named, `{"model":"lab","messages":[]}`, stream, false, true},
-		"a stream of two choices":               {chatCompletionsPath, named, choices("2"), stream, false, false},
-		"a choice count that is no number":      {chatCompletionsPath, named, choices(`"1"`), stream, false, false},
-		"two choices in too long a number":      {chatCompletionsPath, named, choices("2." + strings.Repeat("0", maxMemberBytes)), stream, false, false},
-		"a choice count that is no value":       {chatCompletionsPath, named, choices("one"), stream, false, false},
-		"a body that is no object":              {chatCompletionsPath, named, `[` + chat + `]`, stream, false, false},
-		"a body that is not JSON":               {chatCompletionsPath, named, `stream, please`, stream, false, false},
-		"an engine that counts only when asked": {chatCompletionsPath, named, chat, stream, true, false},
-		"a completion stream":                   {completionsPath, named, `{"model":"lab","prompt":"Hi","stream":true}`, stream, false, false},
-		"a responses stream":                    {responsesPath, named, responses, stream, false, false},
-		"a stream asked for and not given":      {chatCompletionsPath, named, chat, document, false, false},
-		"an answer that is no stream":           {chatCompletionsPath, named, `{"model":"lab","messages":[]}`, document, false, false},
-		"a request without an id":               {chatCompletionsPath, http.Header{usageRequestHeader: {"true"}}, chat, stream, false, false},
-		"a request that is not metered":         {chatCompletionsPath, http.Header{requestIDHeader: {testRequestID}}, chat, stream, false, false},
-		"a request with an id of another form":  {chatCompletionsPath, gatewayHeaders(testRequestID + "00"), chat, stream, false, false},
-		"a request with nothing of a gateway's": {chatCompletionsPath, nil, chat, stream, false, false},
+		"a chat stream":                         {http.MethodPost, chatCompletionsPath, named, chat, stream, false, yes},
+		"one choice asked for by number":        {http.MethodPost, chatCompletionsPath, named, choices("1"), stream, false, yes},
+		"a choice count of null":                {http.MethodPost, chatCompletionsPath, named, choices("null"), stream, false, yes},
+		"a stream the body did not name":        {http.MethodPost, chatCompletionsPath, named, `{"model":"lab","messages":[]}`, stream, false, yes},
+		"a stream of two choices":               {http.MethodPost, chatCompletionsPath, named, choices("2"), stream, false, no},
+		"a choice count that is no number":      {http.MethodPost, chatCompletionsPath, named, choices(`"1"`), stream, false, no},
+		"two choices in too long a number":      {http.MethodPost, chatCompletionsPath, named, choices("2." + strings.Repeat("0", maxMemberBytes)), stream, false, no},
+		"a choice count that is no value":       {http.MethodPost, chatCompletionsPath, named, choices("one"), stream, false, no},
+		"a body that is no object":              {http.MethodPost, chatCompletionsPath, named, `[` + chat + `]`, stream, false, no},
+		"a body that is not JSON":               {http.MethodPost, chatCompletionsPath, named, `stream, please`, stream, false, no},
+		"an engine that counts only when asked": {http.MethodPost, chatCompletionsPath, named, chat, stream, true, no},
+		"a completion stream":                   {http.MethodPost, completionsPath, named, `{"model":"lab","prompt":"Hi","stream":true}`, stream, false, no},
+		"a responses stream":                    {http.MethodPost, responsesPath, named, responses, stream, false, no},
+		"a stream that is read and not posted":  {http.MethodGet, chatCompletionsPath, named, "", stream, false, no},
+		"a stream asked for and not given":      {http.MethodPost, chatCompletionsPath, named, chat, document, false, no},
+		"an answer that is no stream":           {http.MethodPost, chatCompletionsPath, named, `{"model":"lab","messages":[]}`, document, false, no},
+		"a request the engine refuses":          {http.MethodPost, chatCompletionsPath, named, chat, failing(http.StatusBadRequest), false, no},
+		"a request the engine fails":            {http.MethodPost, chatCompletionsPath, named, chat, failing(http.StatusInternalServerError), false, no},
+		"an engine that says yes of its own":    {http.MethodPost, chatCompletionsPath, named, chat, claiming, false, no},
+		"a read of the engine's models":         {http.MethodGet, modelsPath, named, "", document, false, no},
+		"a request without an id":               {http.MethodPost, chatCompletionsPath, http.Header{usageRequestHeader: {"true"}}, chat, stream, false, nothing},
+		"a request that is not metered":         {http.MethodPost, chatCompletionsPath, http.Header{requestIDHeader: {testRequestID}}, chat, stream, false, nothing},
+		"a request with an id of another form":  {http.MethodPost, chatCompletionsPath, gatewayHeaders(testRequestID + "00"), chat, stream, false, nothing},
+		"a request with two ids":                {http.MethodPost, chatCompletionsPath, http.Header{usageRequestHeader: {"true"}, requestIDHeader: {testRequestID, otherRequestID}}, chat, stream, false, nothing},
+		"a request with nothing of a gateway's": {http.MethodPost, chatCompletionsPath, nil, chat, stream, false, nothing},
+		"an answer that is no stream, no id":    {http.MethodPost, chatCompletionsPath, http.Header{usageRequestHeader: {"true"}}, chat, document, false, nothing},
+		"a refused request without an id":       {http.MethodPost, chatCompletionsPath, http.Header{usageRequestHeader: {"true"}}, chat, failing(http.StatusBadRequest), false, nothing},
 	} {
 		// A body is read as it comes, or whole where it is held for a worker.
 		for _, held := range []bool{false, true} {
@@ -806,12 +830,46 @@ func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
 			} else {
 				front = startFrontEndOf(t, test.engine, requestPolicy{}, server)
 			}
-			response, _ := postTo(t, front.URL, test.path, test.body, test.headers)
-			if values := response.Header.Values(stoppableHeader); (len(values) == 1 && values[0] == stoppableValue) != test.stoppable || len(values) > 1 {
-				t.Errorf("%s, body held for a worker: %t: %s = %q", name, held, stoppableHeader, values)
+			request, err := http.NewRequest(test.method, front.URL+test.path, strings.NewReader(test.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for header, values := range test.headers {
+				request.Header[header] = values
+			}
+			response, err := http.DefaultClient.Do(request)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			_, _ = io.Copy(io.Discard, response.Body)
+			response.Body.Close()
+			if said := strings.Join(response.Header.Values(stoppableHeader), ","); said != test.says {
+				t.Errorf("%s, body held for a worker: %t: %s = %q, want %q", name, held, stoppableHeader, said, test.says)
 			}
 			awaitHeld(t, server.stops, 0)
 		}
+	}
+}
+
+func TestTheSidecarsOwnAnswerToANamedRequestSaysThatNoStopCanEndIt(t *testing.T) {
+	var forwarded int
+	engine := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { forwarded++ })
+	front := startFrontEndOf(t, engine, strictChat(), modelServer{countsEveryChunk: true, stops: newStopRegistry()})
+	for name, test := range map[string]struct {
+		headers http.Header
+		says    string
+	}{
+		"a named request":         {gatewayHeaders(testRequestID), unstoppableValue},
+		"a request without an id": {http.Header{usageRequestHeader: {"true"}}, ""},
+	} {
+		// The request policy refuses a path it has no route for.
+		response, _ := postTo(t, front.URL, completionsPath, `{"model":"lab","prompt":"Hi","stream":true}`, test.headers)
+		if said := strings.Join(response.Header.Values(stoppableHeader), ","); response.StatusCode != http.StatusNotFound || said != test.says {
+			t.Errorf("%s: status %d, %s = %q, want %q", name, response.StatusCode, stoppableHeader, said, test.says)
+		}
+	}
+	if forwarded != 0 {
+		t.Errorf("the engine received %d requests", forwarded)
 	}
 }
 
@@ -833,7 +891,7 @@ func TestAChoiceCountThatWasNotReadIsNotTakenForOne(t *testing.T) {
 	if response.StatusCode != http.StatusOK || !strings.Contains(received, `"n":2.0000`) {
 		t.Fatalf("status %d, the engine got a body of %d bytes", response.StatusCode, len(received))
 	}
-	if said := response.Header.Get(stoppableHeader); said != "" {
+	if said := response.Header.Get(stoppableHeader); said != unstoppableValue {
 		t.Errorf("a stream of two choices says %s: %q", stoppableHeader, said)
 	}
 }
@@ -880,7 +938,11 @@ func TestARequestWithAnIDReachesTheEngineAndItsCallerAsOneWithout(t *testing.T) 
 				if got, want := named.Trailer.Get(usageResponseHeader), plain.Trailer.Get(usageResponseHeader); got != want {
 					t.Errorf("%s: trailer %q with an id and %q without", name, got, want)
 				}
-				if stoppable := named.Header.Get(stoppableHeader) == stoppableValue; stoppable != forced || plain.Header.Get(stoppableHeader) != "" {
+				says := unstoppableValue
+				if forced {
+					says = stoppableValue
+				}
+				if named.Header.Get(stoppableHeader) != says || plain.Header.Get(stoppableHeader) != "" {
 					t.Errorf("%s: %s is %q with an id and %q without", name, stoppableHeader, named.Header.Get(stoppableHeader), plain.Header.Get(stoppableHeader))
 				}
 			}
@@ -895,7 +957,7 @@ func TestTheRequestsAStopCanEndAreBounded(t *testing.T) {
 
 	first, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
 	second, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(otherRequestID))
-	if first.Header.Get(stoppableHeader) != stoppableValue || second.Header.Get(stoppableHeader) != "" {
+	if first.Header.Get(stoppableHeader) != stoppableValue || second.Header.Get(stoppableHeader) != unstoppableValue {
 		t.Fatalf("%s is %q on the first stream and %q on the one over the bound",
 			stoppableHeader, first.Header.Get(stoppableHeader), second.Header.Get(stoppableHeader))
 	}
@@ -966,7 +1028,7 @@ func TestASecondRequestUnderAnIDLeavesTheFirstToBeStopped(t *testing.T) {
 	engine.send(t, firstChunk)
 	nextEvent(t, bufio.NewReader(first.Body))
 	second, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
-	if first.Header.Get(stoppableHeader) != stoppableValue || second.Header.Get(stoppableHeader) != "" {
+	if first.Header.Get(stoppableHeader) != stoppableValue || second.Header.Get(stoppableHeader) != unstoppableValue {
 		t.Fatalf("%s is %q on the first stream and %q on the second under its id",
 			stoppableHeader, first.Header.Get(stoppableHeader), second.Header.Get(stoppableHeader))
 	}

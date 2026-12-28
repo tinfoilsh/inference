@@ -413,6 +413,11 @@ func metered(request *http.Request) bool {
 }
 
 func (s modelServer) modifyResponse(response *http.Response) error {
+	named := namedOf(response.Request)
+	if named != nil {
+		// The sidecar alone says whether a stop can end the request.
+		response.Header.Del(stoppableHeader)
+	}
 	if isMetricsPage(response) {
 		containerStats.appendTo(response)
 		workerStats.appendTo(response)
@@ -433,12 +438,12 @@ func (s modelServer) modifyResponse(response *http.Response) error {
 		response.Trailer = trailer
 	}
 	// A stop can end the stream from here until its request has ended, where
-	// the engine counts on every chunk and the request asks for one choice:
+	// the engine counts on every chunk and a chat request asks for one choice:
 	// the latest counts are then the counts of the whole request so far.
 	var stoppable *namedRequest
-	if named := namedOf(response.Request); named != nil && named.oneChoice && s.countsEveryChunk && s.stops.add(named) {
+	if named != nil && named.chat && named.oneChoice && s.countsEveryChunk && s.stops.add(named) {
 		context.AfterFunc(response.Request.Context(), func() { s.stops.remove(named) })
-		response.Header.Set(stoppableHeader, stoppableValue)
+		named.answer.Set(stoppableHeader, stoppableValue)
 		stoppable = named
 	}
 	response.Body = newStreamFilter(response.Body, trailer, keepUsageChunk(response.Request), s.model, stoppable)

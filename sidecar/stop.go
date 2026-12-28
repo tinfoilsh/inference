@@ -9,8 +9,8 @@ package main
 // away, and ends the stream as the stream's own end would have, with the
 // latest counts in the trailer. Those are the counts of the whole request so
 // far only on an engine that counts on every chunk, and for one choice: the
-// response to such a request says in stoppableHeader that it can be stopped,
-// and no other response can.
+// stream of such a request says in stoppableHeader that a stop can end it,
+// and every other answer to a request with an id says that none can.
 
 import (
 	"context"
@@ -30,9 +30,12 @@ const (
 	requestIDDigits = "0123456789abcdef"
 
 	stopPath = "/tinfoil/stop"
-	// stoppableHeader is stoppableValue on a response that a stop can end.
-	stoppableHeader = "X-Tinfoil-Stoppable"
-	stoppableValue  = "true"
+	// stoppableHeader says on every answer to a metered request with an id
+	// whether a stop can end that request: stoppableValue, else
+	// unstoppableValue.
+	stoppableHeader  = "X-Tinfoil-Stoppable"
+	stoppableValue   = "true"
+	unstoppableValue = "false"
 	// maxStoppableRequests bounds the requests in flight that a stop can end:
 	// several times the request workers that may be alive at once.
 	maxStoppableRequests = 4096
@@ -43,13 +46,18 @@ const (
 // errStopped is why the request to the model server ended when a stop ended it.
 var errStopped = errors.New("the request was stopped")
 
-// namedRequest is a metered chat request that a gateway gave an id.
+// namedRequest is a metered request that a gateway gave an id.
 type namedRequest struct {
 	id string
 	// caller is a digest of the credential the request came with.
 	caller string
-	// oneChoice is set when the body asks for one choice.
+	// chat is set for a request to the path of chat completions, the one
+	// kind of request a stop ends.
+	chat bool
+	// oneChoice is set when the body that was posted asks for one choice.
 	oneChoice bool
+	// answer is the header of the answer to the request.
+	answer http.Header
 	// request is the context the request is served in, and end ends it for
 	// the reason it is given.
 	request context.Context
@@ -78,10 +86,10 @@ func requestID(header http.Header) (string, bool) {
 	return ids[0], true
 }
 
-// stoppableID returns the id of a request that a stop may come to name: a
-// metered chat request with an id.
-func stoppableID(request *http.Request) (string, bool) {
-	if request.Method != http.MethodPost || request.URL.Path != chatCompletionsPath || !metered(request) {
+// namedID returns the id a gateway gave a request: the one a metered request
+// carries.
+func namedID(request *http.Request) (string, bool) {
+	if !metered(request) {
 		return "", false
 	}
 	return requestID(request.Header)
@@ -169,26 +177,39 @@ func (r *stopRegistry) stop(id string, header http.Header) bool {
 }
 
 // watch answers a stop itself and passes every other request on to next,
-// having named the ones a stop may come to end.
+// having named the ones that came with an id.
 func (r *stopRegistry) watch(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path == stopPath {
 			r.answer(writer, request)
 			return
 		}
-		id, named := stoppableID(request)
+		id, named := namedID(request)
 		// The id is for the sidecar alone: no worker and no engine is sent it.
 		request.Header.Del(requestIDHeader)
-		if !named || r == nil {
+		if !named {
 			next.ServeHTTP(writer, request)
 			return
 		}
+		// Whatever answers the request, the answer says that no stop can end
+		// it, until its stream becomes one that a stop can end.
+		writer.Header().Set(stoppableHeader, unstoppableValue)
 		// A stop ends this context, and with it the request to the model
-		// server, as the going of the caller does. The credential is read
-		// here: the request policy takes it off the request.
+		// server, as the going of the caller does.
 		served, end := context.WithCancelCause(request.Context())
 		defer end(nil)
-		name := &namedRequest{id: id, caller: r.callerOf(request.Header), request: served, end: end}
+		name := &namedRequest{
+			id:      id,
+			chat:    request.URL.Path == chatCompletionsPath,
+			answer:  writer.Header(),
+			request: served,
+			end:     end,
+		}
+		if r != nil {
+			// The credential is read here: the request policy takes it off
+			// the request.
+			name.caller = r.callerOf(request.Header)
+		}
 		next.ServeHTTP(writer, request.WithContext(context.WithValue(served, namedRequestKey{}, name)))
 	})
 }
