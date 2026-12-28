@@ -3,10 +3,13 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -17,7 +20,13 @@ import (
 )
 
 const (
+	testRequestID  = "0123456789abcdef0123456789abcdef"
 	otherRequestID = "fedcba9876543210fedcba9876543210"
+	// completionsPath streams too, and its streams are not for a stop.
+	completionsPath = "/v1/completions"
+	// enginePrompt is the prompt tokens the counting engine counts, cached of them.
+	enginePrompt = 11
+	engineCached = 5
 
 	// What the paced engine streams: a first chunk that splits the prompt
 	// into cached and other tokens, and chunks that count without the split.
@@ -30,6 +39,122 @@ const (
 	// endOfStream is the piece that makes the paced engine end the stream that takes it.
 	endOfStream = ""
 )
+
+// padding is what the sidecar adds to a chat chunk, of a length it draws.
+var padding = regexp.MustCompile(`"p":"[a-z0-9]+"`)
+
+func unpadded(payload string) string {
+	return padding.ReplaceAllString(payload, `"p":""`)
+}
+
+// countingEngine streams texts as the engine does. It counts on every chunk
+// when its command forces usage or a request's stream options ask for both
+// switches, and ends with a chunk of counts alone when the command forces
+// usage or the options ask for it.
+type countingEngine struct {
+	forced bool
+	texts  []string
+
+	mutex sync.Mutex
+	// bodies are the request bodies received, in order.
+	bodies []string
+}
+
+func (e *countingEngine) received() []string {
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	return append([]string{}, e.bodies...)
+}
+
+func (e *countingEngine) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	body, _ := io.ReadAll(request.Body)
+	e.mutex.Lock()
+	e.bodies = append(e.bodies, string(body))
+	e.mutex.Unlock()
+	var asked struct {
+		Options struct {
+			Include bool `json:"include_usage"`
+			Running bool `json:"continuous_usage_stats"`
+		} `json:"stream_options"`
+	}
+	_ = json.Unmarshal(body, &asked)
+	include := e.forced || asked.Options.Include
+	running := e.forced || asked.Options.Include && asked.Options.Running
+
+	writer.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	for index, text := range e.texts {
+		choice := fmt.Sprintf(`{"index":0,"text":%q}`, text)
+		if request.URL.Path == chatCompletionsPath {
+			choice = fmt.Sprintf(`{"index":0,"delta":{"content":%q}}`, text)
+		}
+		counts := ""
+		if running {
+			counts = fmt.Sprintf(`,"usage":{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d}`, enginePrompt, index+1, enginePrompt+index+1)
+		}
+		fmt.Fprintf(writer, "data: {\"id\":\"chunk\",\"choices\":[%s]%s}\n\n", choice, counts)
+		writer.(http.Flusher).Flush()
+	}
+	if include {
+		fmt.Fprintf(writer, "data: {\"id\":\"chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":%d,\"completion_tokens\":%d,\"total_tokens\":%d,\"prompt_tokens_details\":{\"cached_tokens\":%d}}}\n\n",
+			enginePrompt, len(e.texts), enginePrompt+len(e.texts), engineCached)
+	}
+	io.WriteString(writer, doneEvent+"\n\n")
+}
+
+// gatewayHeaders are what a gateway sets on a metered request it names.
+func gatewayHeaders(id string) http.Header {
+	return http.Header{usageRequestHeader: {"true"}, requestIDHeader: {id}}
+}
+
+// postTo sends body to path with headers and returns the response, read to
+// its end, and its payload.
+func postTo(t *testing.T, address, path, body string, headers http.Header) (*http.Response, string) {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPost, address+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("cannot build request: %v", err)
+	}
+	for name, values := range headers {
+		request.Header[name] = values
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer response.Body.Close()
+	payload, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("cannot read response: %v", err)
+	}
+	return response, string(payload)
+}
+
+func TestARequestIDIsSixteenBytesInLowercaseHexadecimal(t *testing.T) {
+	for name, test := range map[string]struct {
+		values []string
+		valid  bool
+	}{
+		"an id":             {[]string{testRequestID}, true},
+		"no header":         {nil, false},
+		"an empty value":    {[]string{""}, false},
+		"uppercase digits":  {[]string{strings.ToUpper(testRequestID)}, false},
+		"one digit short":   {[]string{testRequestID[1:]}, false},
+		"one digit long":    {[]string{testRequestID + "0"}, false},
+		"another character": {[]string{testRequestID[:31] + "g"}, false},
+		"a space inside":    {[]string{testRequestID[:15] + " " + testRequestID[16:]}, false},
+		"a non-ASCII digit": {[]string{testRequestID[:30] + "١"}, false},
+		"two ids":           {[]string{testRequestID, testRequestID}, false},
+	} {
+		header := http.Header{}
+		for _, value := range test.values {
+			header.Add(requestIDHeader, value)
+		}
+		id, valid := requestID(header)
+		if valid != test.valid || valid && id != testRequestID {
+			t.Errorf("%s: id %q, valid=%t, want valid=%t", name, id, valid, test.valid)
+		}
+	}
+}
 
 // pacedEngine starts a stream for every request and writes to it what a test
 // sends, piece by piece, until it is sent endOfStream, the test closes pieces
@@ -97,16 +222,25 @@ func (e *pacedEngine) left(t *testing.T) {
 	}
 }
 
-// startFrontEnd runs everything a request passes in front of engine, with
-// the given request policy and a registry of the requests a stop can end.
+// startFrontEnd runs everything a request passes in front of an engine that
+// counts on every chunk, with the given request policy and a registry of the
+// requests a stop can end.
 func startFrontEnd(t *testing.T, engine http.Handler, admitted requestPolicy) (*httptest.Server, *stopRegistry) {
+	t.Helper()
+	server := modelServer{countsEveryChunk: true, stops: newStopRegistry()}
+	return startFrontEndOf(t, engine, admitted, server), server.stops
+}
+
+// startFrontEndOf runs everything a request passes in front of engine, which
+// is server's model server.
+func startFrontEndOf(t *testing.T, engine http.Handler, admitted requestPolicy, server modelServer) *httptest.Server {
 	t.Helper()
 	origin := httptest.NewServer(engine)
 	target, err := url.Parse(origin.URL)
 	if err != nil {
 		t.Fatalf("cannot parse upstream URL: %v", err)
 	}
-	server := modelServer{upstream: target, model: "lab", stops: newStopRegistry()}
+	server.upstream, server.model = target, "lab"
 	live, err := newLiveness(server, nil, admitted, "")
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +249,26 @@ func startFrontEnd(t *testing.T, engine http.Handler, admitted requestPolicy) (*
 	// The front end is closed first, so that its requests to the engine have ended.
 	t.Cleanup(origin.Close)
 	t.Cleanup(front.Close)
-	return front, server.stops
+	return front
+}
+
+// startHeldFrontEnd runs what a request passes where its body is held for a
+// request worker, in front of engine. The proxy to the engine stands in for
+// the one to a worker: no worker listens in a test.
+func startHeldFrontEnd(t *testing.T, engine http.Handler, server modelServer) (*httptest.Server, *requestWorkers) {
+	t.Helper()
+	origin := httptest.NewServer(engine)
+	target, err := url.Parse(origin.URL)
+	if err != nil {
+		t.Fatalf("cannot parse upstream URL: %v", err)
+	}
+	server.upstream, server.model = target, "lab"
+	workers := newRequestWorkers(nil)
+	workers.ready.Store(true)
+	front := httptest.NewServer(server.stops.answer(workers.arriving(workers.route(http.NotFoundHandler(), newHandler(server, nil)))))
+	t.Cleanup(origin.Close)
+	t.Cleanup(front.Close)
+	return front, workers
 }
 
 // strictChat is a strict request policy with the chat route.
@@ -229,9 +382,7 @@ func TestAStopEndsAStreamWithTheCountsSoFar(t *testing.T) {
 			stream := bufio.NewReader(response.Body)
 			for _, piece := range test.pieces {
 				engine.send(t, piece)
-				if event := nextEvent(t, stream); strings.Contains(event, `"usage"`) {
-					t.Errorf("counts the caller did not ask for reached it: %q", event)
-				}
+				nextEvent(t, stream)
 			}
 
 			if status := stop(t, front.URL, testRequestID); status != http.StatusNoContent {
@@ -412,6 +563,7 @@ func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
 		chat      = `{"model":"lab","messages":[{"role":"user","content":"Hi"}],"stream":true}`
 		responses = `{"model":"lab","input":"Hi","stream":true}`
 	)
+	choices := func(count string) string { return strings.Replace(chat, `"stream"`, `"n":`+count+`,"stream"`, 1) }
 	stream := streamOf(deltaEvent, countsEvent, doneEvent)
 	document := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
@@ -419,30 +571,97 @@ func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
 	})
 	named := gatewayHeaders(testRequestID)
 	for name, test := range map[string]struct {
-		path      string
-		headers   http.Header
-		body      string
-		engine    http.Handler
+		path    string
+		headers http.Header
+		body    string
+		engine  http.Handler
+		// uncounted is set for an engine that does not count on every chunk by itself.
+		uncounted bool
 		stoppable bool
 	}{
-		"a chat stream":                         {chatCompletionsPath, named, chat, stream, true},
-		"a completion stream":                   {completionsPath, named, `{"model":"lab","prompt":"Hi","stream":true}`, stream, false},
-		"a responses stream":                    {responsesPath, named, responses, stream, false},
-		"a stream asked for and not given":      {chatCompletionsPath, named, chat, document, false},
-		"an answer that is no stream":           {chatCompletionsPath, named, `{"model":"lab","messages":[]}`, document, false},
-		"a stream nobody asked for":             {chatCompletionsPath, named, `{"model":"lab","messages":[]}`, stream, false},
-		"a stream of two choices":               {chatCompletionsPath, named, strings.Replace(chat, `"stream"`, `"n":2,"stream"`, 1), stream, false},
-		"a request without an id":               {chatCompletionsPath, http.Header{usageRequestHeader: {"true"}}, chat, stream, false},
-		"a request that is not metered":         {chatCompletionsPath, http.Header{requestIDHeader: {testRequestID}}, chat, stream, false},
-		"a request with an id of another form":  {chatCompletionsPath, gatewayHeaders(testRequestID + "00"), chat, stream, false},
-		"a request with nothing of a gateway's": {chatCompletionsPath, nil, chat, stream, false},
+		"a chat stream":                         {chatCompletionsPath, named, chat, stream, false, true},
+		"one choice asked for by number":        {chatCompletionsPath, named, choices("1"), stream, false, true},
+		"a choice count of null":                {chatCompletionsPath, named, choices("null"), stream, false, true},
+		"a stream the body did not name":        {chatCompletionsPath, named, `{"model":"lab","messages":[]}`, stream, false, true},
+		"a stream of two choices":               {chatCompletionsPath, named, choices("2"), stream, false, false},
+		"a choice count that is no number":      {chatCompletionsPath, named, choices(`"1"`), stream, false, false},
+		"a body that is no object":              {chatCompletionsPath, named, `[` + chat + `]`, stream, false, false},
+		"a body that is not JSON":               {chatCompletionsPath, named, `stream, please`, stream, false, false},
+		"an engine that counts only when asked": {chatCompletionsPath, named, chat, stream, true, false},
+		"a completion stream":                   {completionsPath, named, `{"model":"lab","prompt":"Hi","stream":true}`, stream, false, false},
+		"a responses stream":                    {responsesPath, named, responses, stream, false, false},
+		"a stream asked for and not given":      {chatCompletionsPath, named, chat, document, false, false},
+		"an answer that is no stream":           {chatCompletionsPath, named, `{"model":"lab","messages":[]}`, document, false, false},
+		"a request without an id":               {chatCompletionsPath, http.Header{usageRequestHeader: {"true"}}, chat, stream, false, false},
+		"a request that is not metered":         {chatCompletionsPath, http.Header{requestIDHeader: {testRequestID}}, chat, stream, false, false},
+		"a request with an id of another form":  {chatCompletionsPath, gatewayHeaders(testRequestID + "00"), chat, stream, false, false},
+		"a request with nothing of a gateway's": {chatCompletionsPath, nil, chat, stream, false, false},
 	} {
-		front, registry := startFrontEnd(t, test.engine, requestPolicy{})
-		response, _ := postTo(t, front.URL, test.path, test.body, test.headers)
-		if values := response.Header.Values(stoppableHeader); (len(values) == 1 && values[0] == stoppableValue) != test.stoppable || len(values) > 1 {
-			t.Errorf("%s: %s = %q", name, stoppableHeader, values)
+		// A body is read as it comes, or whole where it is held for a worker.
+		for _, held := range []bool{false, true} {
+			server := modelServer{countsEveryChunk: !test.uncounted, stops: newStopRegistry()}
+			var front *httptest.Server
+			if held {
+				front, _ = startHeldFrontEnd(t, test.engine, server)
+			} else {
+				front = startFrontEndOf(t, test.engine, requestPolicy{}, server)
+			}
+			response, _ := postTo(t, front.URL, test.path, test.body, test.headers)
+			if values := response.Header.Values(stoppableHeader); (len(values) == 1 && values[0] == stoppableValue) != test.stoppable || len(values) > 1 {
+				t.Errorf("%s, body held for a worker: %t: %s = %q", name, held, stoppableHeader, values)
+			}
+			awaitHeld(t, server.stops, 0)
 		}
-		awaitHeld(t, registry, 0)
+	}
+}
+
+func TestARequestWithAnIDReachesTheEngineAndItsCallerAsOneWithout(t *testing.T) {
+	credentials := func(headers http.Header) http.Header {
+		headers.Set("Content-Type", "application/json")
+		headers.Set(authorizationHeader, vectorCredential)
+		return headers
+	}
+	fronts := map[string]func(engine http.Handler, server modelServer) *httptest.Server{
+		"no request policy": func(engine http.Handler, server modelServer) *httptest.Server {
+			return startFrontEndOf(t, engine, requestPolicy{}, server)
+		},
+		"a strict request policy": func(engine http.Handler, server modelServer) *httptest.Server {
+			return startFrontEndOf(t, engine, strictChat(), server)
+		},
+		"a body held for a worker": func(engine http.Handler, server modelServer) *httptest.Server {
+			front, _ := startHeldFrontEnd(t, engine, server)
+			return front
+		},
+	}
+	for place, start := range fronts {
+		for _, forced := range []bool{false, true} {
+			for _, options := range []string{
+				``,
+				`,"stream_options":{"include_usage":true}`,
+				`,"stream_options":{"include_usage":true,"continuous_usage_stats":true}`,
+			} {
+				name := fmt.Sprintf("%s, usage forced: %t, options %q", place, forced, options)
+				engine := &countingEngine{forced: forced, texts: []string{"one", " two", " three"}}
+				front := start(engine, modelServer{countsEveryChunk: forced, stops: newStopRegistry()})
+				sent := chatBody(`,"stream":true` + options)
+				plain, plainPayload := postTo(t, front.URL, chatCompletionsPath, sent, credentials(http.Header{usageRequestHeader: {"true"}}))
+				named, namedPayload := postTo(t, front.URL, chatCompletionsPath, sent, credentials(gatewayHeaders(testRequestID)))
+
+				if received := engine.received(); len(received) != 2 || received[0] != received[1] || !strings.Contains(received[1], `"stream":true`+options) {
+					t.Fatalf("%s: the engine got %q", name, received)
+				}
+				// The sidecar draws the length of a chunk's padding.
+				if unpadded(namedPayload) != unpadded(plainPayload) {
+					t.Errorf("%s: with an id the caller was sent\n%s\nand without one\n%s", name, namedPayload, plainPayload)
+				}
+				if got, want := named.Trailer.Get(usageResponseHeader), plain.Trailer.Get(usageResponseHeader); got != want {
+					t.Errorf("%s: trailer %q with an id and %q without", name, got, want)
+				}
+				if stoppable := named.Header.Get(stoppableHeader) == stoppableValue; stoppable != forced || plain.Header.Get(stoppableHeader) != "" {
+					t.Errorf("%s: %s is %q with an id and %q without", name, stoppableHeader, named.Header.Get(stoppableHeader), plain.Header.Get(stoppableHeader))
+				}
+			}
+		}
 	}
 }
 
@@ -462,13 +681,13 @@ func TestTheRequestsAStopCanEndAreBounded(t *testing.T) {
 		t.Errorf("a stop for the stream over the bound answered %d", status)
 	}
 
-	// The stream over the bound runs on, without the counts its caller did not ask for.
+	// The stream over the bound runs on.
 	if status := stop(t, front.URL, testRequestID); status != http.StatusNoContent {
 		t.Fatalf("the stop answered %d", status)
 	}
 	engine.left(t)
 	engine.send(t, firstChunk)
-	if event := nextEvent(t, bufio.NewReader(second.Body)); !strings.Contains(event, `"content":"one"`) || strings.Contains(event, `"usage"`) {
+	if event := nextEvent(t, bufio.NewReader(second.Body)); !strings.Contains(event, `"content":"one"`) {
 		t.Errorf("the stream over the bound gave %q", event)
 	}
 
@@ -548,20 +767,8 @@ func TestASecondRequestUnderAnIDLeavesTheFirstToBeStopped(t *testing.T) {
 
 func TestAStopGivesBackWhatItsRequestHeld(t *testing.T) {
 	engine := newPacedEngine()
-	origin := httptest.NewServer(engine)
-	target, err := url.Parse(origin.URL)
-	if err != nil {
-		t.Fatalf("cannot parse upstream URL: %v", err)
-	}
-	workers := newRequestWorkers(nil)
-	workers.ready.Store(true)
+	front, workers := startHeldFrontEnd(t, engine, modelServer{countsEveryChunk: true, stops: newStopRegistry()})
 	workers.slots = make(chan struct{}, 1)
-	server := modelServer{upstream: target, model: "lab", stops: newStopRegistry()}
-	// The proxy to the engine stands in for the one to a worker: no worker
-	// listens in a test.
-	front := httptest.NewServer(server.stops.answer(workers.arriving(workers.route(http.NotFoundHandler(), newHandler(server, nil)))))
-	t.Cleanup(origin.Close)
-	t.Cleanup(front.Close)
 
 	response, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
 	if response.Header.Get(stoppableHeader) != stoppableValue || len(workers.slots) != 1 || available(workers.bodies) == waitingBodyBytes {
