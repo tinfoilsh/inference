@@ -177,6 +177,8 @@ func (r *stopRegistry) watch(next http.Handler) http.Handler {
 			return
 		}
 		id, named := stoppableID(request)
+		// The id is for the sidecar alone: no worker and no engine is sent it.
+		request.Header.Del(requestIDHeader)
 		if !named || r == nil {
 			next.ServeHTTP(writer, request)
 			return

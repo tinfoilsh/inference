@@ -254,7 +254,7 @@ func startFrontEndOf(t *testing.T, engine http.Handler, admitted requestPolicy, 
 
 // startHeldFrontEnd runs what a request passes where its body is held for a
 // request worker, in front of engine. The proxy to the engine stands in for
-// the one to a worker: no worker listens in a test.
+// the one to a worker as well: no worker listens in a test.
 func startHeldFrontEnd(t *testing.T, engine http.Handler, admitted requestPolicy, server modelServer) (*httptest.Server, *requestWorkers) {
 	t.Helper()
 	origin := httptest.NewServer(engine)
@@ -265,7 +265,8 @@ func startHeldFrontEnd(t *testing.T, engine http.Handler, admitted requestPolicy
 	server.upstream, server.model = target, "lab"
 	workers := newRequestWorkers(nil)
 	workers.ready.Store(true)
-	held := workers.route(http.NotFoundHandler(), newHandler(server, nil))
+	proxy := newHandler(server, nil)
+	held := workers.route(proxy, proxy)
 	front := httptest.NewServer(server.stops.watch(workers.arriving(withRequestPolicy(held, admitted))))
 	t.Cleanup(origin.Close)
 	t.Cleanup(front.Close)
@@ -494,6 +495,60 @@ func TestOnlyTheCallerOfARequestStopsIt(t *testing.T) {
 	// A digest is of no use outside the registry that made it.
 	if one, other := newStopRegistry(), newStopRegistry(); one.callerOf(http.Header{authorizationHeader: {vectorCredential}}) == other.callerOf(http.Header{authorizationHeader: {vectorCredential}}) {
 		t.Error("two registries digest a credential to the same value")
+	}
+}
+
+func TestTheIDOfARequestStaysInTheSidecar(t *testing.T) {
+	var mutex sync.Mutex
+	var seen []string
+	engine := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		mutex.Lock()
+		seen = append(seen, fmt.Sprintf("%s %s id %q metered %q", request.Method, request.URL.Path,
+			request.Header.Values(requestIDHeader), request.Header.Get(usageRequestHeader)))
+		mutex.Unlock()
+		streamOf(deltaEvent, countsEvent, doneEvent).ServeHTTP(writer, request)
+	})
+	send := func(address, method, path, body string, headers http.Header) {
+		request, err := http.NewRequest(method, address+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, values := range headers {
+			request.Header[name] = values
+		}
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, response.Body)
+		response.Body.Close()
+	}
+	counting := modelServer{countsEveryChunk: true, stops: newStopRegistry()}
+	held, _ := startHeldFrontEnd(t, engine, requestPolicy{}, counting)
+	for place, address := range map[string]string{
+		"read as it comes":                startFrontEndOf(t, engine, requestPolicy{}, counting).URL,
+		"held for a worker":               held.URL,
+		"in a sidecar without a registry": startFrontEndOf(t, engine, requestPolicy{}, modelServer{}).URL,
+	} {
+		mutex.Lock()
+		seen = nil
+		mutex.Unlock()
+		named := gatewayHeaders(testRequestID)
+		send(address, http.MethodPost, chatCompletionsPath, streamBody, named)
+		send(address, http.MethodPost, chatCompletionsPath, streamBody, gatewayHeaders(strings.ToUpper(testRequestID)))
+		send(address, http.MethodPost, chatCompletionsPath, streamBody, http.Header{requestIDHeader: {testRequestID, otherRequestID}})
+		send(address, http.MethodPost, responsesPath, `{"model":"lab","input":"Hi","stream":true}`, named)
+		send(address, http.MethodGet, modelsPath, "", named)
+		mutex.Lock()
+		if len(seen) != 5 {
+			t.Errorf("%s: the engine received %q", place, seen)
+		}
+		for index, request := range seen {
+			if !strings.Contains(request, "id []") || index == 0 && !strings.Contains(request, `metered "true"`) {
+				t.Errorf("%s: the engine received %s", place, request)
+			}
+		}
+		mutex.Unlock()
 	}
 }
 
