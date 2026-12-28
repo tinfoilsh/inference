@@ -559,6 +559,43 @@ func TestAStopNeverReachesTheModelServer(t *testing.T) {
 	}
 }
 
+func TestTheLaunchCommandDecidesWhetherAStreamCanBeStopped(t *testing.T) {
+	command := []string{"vllm", "serve", "/tinfoil/mpk/mpk-0", "--served-model-name", "lab", "--port", "8001"}
+	for name, test := range map[string]struct {
+		command []string
+		counts  bool
+	}{
+		"a command that forces usage":              {append(slices.Clone(command), "--enable-force-include-usage"), true},
+		"a command that leaves usage to a request": {command, false},
+	} {
+		server := newModelServer(test.command, defaultUpstreamPort)
+		if server.upstream.Port() != defaultUpstreamPort || server.model != "lab" || server.countsEveryChunk != test.counts {
+			t.Errorf("%s: the server is at %s, named %q, counting every chunk: %t", name, server.upstream, server.model, server.countsEveryChunk)
+		}
+		if server.stops == nil || server.stops.limit != maxStoppableRequests || server.stops == newModelServer(test.command, defaultUpstreamPort).stops {
+			t.Fatalf("%s: the server has no registry of its own for %d requests", name, maxStoppableRequests)
+		}
+
+		engine := newPacedEngine()
+		front := startFrontEndOf(t, engine, requestPolicy{}, server)
+		response, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+		if stoppable := response.Header.Get(stoppableHeader) == stoppableValue; stoppable != test.counts {
+			t.Errorf("%s: %s = %q", name, stoppableHeader, response.Header.Get(stoppableHeader))
+		}
+		want := http.StatusNotFound
+		if test.counts {
+			want = http.StatusNoContent
+		}
+		if status := stop(t, front.URL, testRequestID); status != want {
+			t.Errorf("%s: a stop answered %d, want %d", name, status, want)
+		}
+		close(engine.pieces)
+		if _, err := io.ReadAll(response.Body); err != nil {
+			t.Errorf("%s: the stream ended with %v", name, err)
+		}
+	}
+}
+
 func TestASidecarWithoutARegistryStopsNothingAndServesOn(t *testing.T) {
 	engine := &countingEngine{forced: true, texts: []string{"one"}}
 	front := startFrontEndOf(t, engine, requestPolicy{}, modelServer{countsEveryChunk: true})

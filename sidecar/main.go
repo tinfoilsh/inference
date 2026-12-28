@@ -98,12 +98,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	server := modelServer{
-		upstream:         upstreamURL(upstreamPort),
-		model:            servedModelName(child),
-		countsEveryChunk: policy.CountsEveryChunk(child),
-		stops:            newStopRegistry(),
-	}
+	server := newModelServer(child, upstreamPort)
 	var workers *requestWorkers
 	if singleUse {
 		// workers is set further down, before anything is served.
@@ -210,6 +205,17 @@ func main() {
 	}
 	pauseAtEnd(endPause, &stopping)
 	os.Exit(endStatus(exitCode(first.ProcessState), stopping.Load()))
+}
+
+// newModelServer is the server that command starts, as the sidecar finds it
+// behind upstreamPort.
+func newModelServer(command []string, upstreamPort string) modelServer {
+	return modelServer{
+		upstream:         upstreamURL(upstreamPort),
+		model:            servedModelName(command),
+		countsEveryChunk: policy.CountsEveryChunk(command),
+		stops:            newStopRegistry(),
+	}
 }
 
 // endStatus turns a status of 0 into 1 unless the sidecar was told to stop.
