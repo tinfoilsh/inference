@@ -7,6 +7,7 @@ package main
 // the counts its caller would not have been sent otherwise.
 
 import (
+	"context"
 	"encoding/hex"
 	"net/http"
 	"slices"
@@ -39,6 +40,10 @@ type namedRequest struct {
 	id string
 	// asked is set when the body asked for the counts on every chunk itself.
 	asked bool
+	// request is the context of the request to the model server, and end
+	// ends that request for the reason it is given.
+	request context.Context
+	end     context.CancelCauseFunc
 }
 
 type namedRequestKey struct{}

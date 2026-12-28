@@ -1,0 +1,627 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/tinfoilsh/inference/sidecar/policy"
+)
+
+const (
+	otherRequestID = "fedcba9876543210fedcba9876543210"
+
+	// What the paced engine streams: a first chunk that splits the prompt
+	// into cached and other tokens, and chunks that count without the split.
+	roleChunk  = `data: {"id":"chunk","choices":[{"index":0,"delta":{"role":"assistant","content":""}}],"usage":{"prompt_tokens":11,"completion_tokens":0,"total_tokens":11,"prompt_tokens_details":{"cached_tokens":5}}}` + "\n\n"
+	firstChunk = `data: {"id":"chunk","choices":[{"index":0,"delta":{"content":"one"}}],"usage":{"prompt_tokens":11,"completion_tokens":1,"total_tokens":12}}` + "\n\n"
+	nextChunk  = `data: {"id":"chunk","choices":[{"index":0,"delta":{"content":" two"}}],"usage":{"prompt_tokens":11,"completion_tokens":2,"total_tokens":13}}` + "\n\n"
+	textChunk  = `data: {"id":"chunk","choices":[{"index":0,"text":"one"}],"usage":{"prompt_tokens":11,"completion_tokens":1,"total_tokens":12}}` + "\n\n"
+	lastChunk  = `data: {"id":"chunk","choices":[],"usage":{"prompt_tokens":11,"completion_tokens":3,"total_tokens":14,"prompt_tokens_details":{"cached_tokens":5}}}` + "\n\n"
+
+	streamBody = `{"model":"lab","messages":[{"role":"user","content":"Hi"}],"stream":true}`
+	// endOfStream is the piece that makes the paced engine end the stream that takes it.
+	endOfStream = ""
+)
+
+// pacedEngine starts a stream for every request and writes to it what a test
+// sends, piece by piece, until it is sent endOfStream, the test closes pieces
+// or the caller goes.
+type pacedEngine struct {
+	pieces chan string
+	// gone receives once for each request whose caller went before its end.
+	gone chan struct{}
+
+	mutex sync.Mutex
+	// requests are the method and path of each request received.
+	requests []string
+}
+
+func newPacedEngine() *pacedEngine {
+	return &pacedEngine{pieces: make(chan string), gone: make(chan struct{}, 16)}
+}
+
+func (e *pacedEngine) received() []string {
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	return slices.Clone(e.requests)
+}
+
+func (e *pacedEngine) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	e.mutex.Lock()
+	e.requests = append(e.requests, request.Method+" "+request.URL.Path)
+	e.mutex.Unlock()
+	_, _ = io.Copy(io.Discard, request.Body)
+	writer.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	writer.WriteHeader(http.StatusOK)
+	writer.(http.Flusher).Flush()
+	for {
+		select {
+		case piece, more := <-e.pieces:
+			if !more || piece == endOfStream {
+				return
+			}
+			_, _ = io.WriteString(writer, piece)
+			writer.(http.Flusher).Flush()
+		case <-request.Context().Done():
+			e.gone <- struct{}{}
+			return
+		}
+	}
+}
+
+// send hands the engine a piece to write, which one of its streams takes.
+func (e *pacedEngine) send(t *testing.T, piece string) {
+	t.Helper()
+	select {
+	case e.pieces <- piece:
+	case <-time.After(streamWait):
+		t.Fatal("no stream of the engine took the piece")
+	}
+}
+
+// left waits for the engine to see that a caller of its went away.
+func (e *pacedEngine) left(t *testing.T) {
+	t.Helper()
+	select {
+	case <-e.gone:
+	case <-time.After(streamWait):
+		t.Fatal("the engine's request was not ended")
+	}
+}
+
+// startFrontEnd runs everything a request passes in front of engine, with
+// the given request policy and a registry of the requests a stop can end.
+func startFrontEnd(t *testing.T, engine http.Handler, admitted requestPolicy) (*httptest.Server, *stopRegistry) {
+	t.Helper()
+	origin := httptest.NewServer(engine)
+	target, err := url.Parse(origin.URL)
+	if err != nil {
+		t.Fatalf("cannot parse upstream URL: %v", err)
+	}
+	server := modelServer{upstream: target, model: "lab", stops: newStopRegistry()}
+	live, err := newLiveness(server, nil, admitted, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	front := httptest.NewServer(newFrontEnd(server, nil, admitted, nil, live))
+	// The front end is closed first, so that its requests to the engine have ended.
+	t.Cleanup(origin.Close)
+	t.Cleanup(front.Close)
+	return front, server.stops
+}
+
+// strictChat is a strict request policy with the chat route.
+func strictChat() requestPolicy {
+	return newRequestPolicy([]string{policy.RouteChat}, modelServer{}, defaultTestOptions)
+}
+
+// openStream sends a request and returns its response once that has started.
+func openStream(t *testing.T, address, path, body string, headers http.Header) (*http.Response, context.CancelFunc) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), streamWait)
+	t.Cleanup(cancel)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("cannot build request: %v", err)
+	}
+	for name, values := range headers {
+		request.Header[name] = values
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("the response did not start: %v", err)
+	}
+	t.Cleanup(func() { response.Body.Close() })
+	return response, cancel
+}
+
+// nextEvent reads one event of a stream.
+func nextEvent(t *testing.T, stream *bufio.Reader) string {
+	t.Helper()
+	var event strings.Builder
+	for {
+		line, err := stream.ReadString('\n')
+		event.WriteString(line)
+		if err != nil {
+			t.Fatalf("the stream gave %q and then %v", event.String(), err)
+		}
+		if line == "\n" {
+			return event.String()
+		}
+	}
+}
+
+// stopRequest asks for the request under id to be stopped, with method.
+func stopRequest(t *testing.T, address, method string, ids ...string) *http.Response {
+	t.Helper()
+	request, err := http.NewRequest(method, address+stopPath, nil)
+	if err != nil {
+		t.Fatalf("cannot build request: %v", err)
+	}
+	for _, id := range ids {
+		request.Header.Add(requestIDHeader, id)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("the stop was not answered: %v", err)
+	}
+	response.Body.Close()
+	return response
+}
+
+func stop(t *testing.T, address, id string) int {
+	t.Helper()
+	return stopRequest(t, address, http.MethodPost, id).StatusCode
+}
+
+// awaitHeld waits for the registry to hold want requests.
+func awaitHeld(t *testing.T, registry *stopRegistry, want int) {
+	t.Helper()
+	held := func() int {
+		registry.mutex.Lock()
+		defer registry.mutex.Unlock()
+		return len(registry.inFlight)
+	}
+	for deadline := time.Now().Add(streamWait); held() != want; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the registry holds %d requests, want %d", held(), want)
+		}
+	}
+}
+
+func TestAStopEndsAStreamWithTheCountsSoFar(t *testing.T) {
+	credentials := func(headers http.Header) http.Header {
+		headers.Set("Content-Type", "application/json")
+		headers.Set(authorizationHeader, vectorCredential)
+		return headers
+	}
+	for name, test := range map[string]struct {
+		admitted requestPolicy
+		path     string
+		body     string
+		pieces   []string
+		trailer  string
+	}{
+		"a chat stream": {
+			requestPolicy{}, chatCompletionsPath, streamBody, []string{roleChunk, firstChunk, nextChunk},
+			"prompt=11,completion=2,total=13,cached_prompt_tokens=5,uncached_prompt_tokens=6,model=lab",
+		},
+		"a chat stream behind a strict policy": {
+			strictChat(), chatCompletionsPath, chatBody(`,"stream":true`), []string{roleChunk, firstChunk},
+			"prompt=11,completion=1,total=12,cached_prompt_tokens=5,uncached_prompt_tokens=6,model=lab",
+		},
+		"a completion stream": {
+			requestPolicy{}, completionsPath, `{"model":"lab","prompt":"Hi","stream":true}`, []string{textChunk},
+			"prompt=11,completion=1,total=12,model=lab",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			engine := newPacedEngine()
+			front, registry := startFrontEnd(t, engine, test.admitted)
+			response, _ := openStream(t, front.URL, test.path, test.body, credentials(gatewayHeaders(testRequestID)))
+			if response.StatusCode != http.StatusOK || response.Header.Get(stoppableHeader) != stoppableValue {
+				t.Fatalf("status %d, %s: %q", response.StatusCode, stoppableHeader, response.Header.Get(stoppableHeader))
+			}
+			stream := bufio.NewReader(response.Body)
+			for _, piece := range test.pieces {
+				engine.send(t, piece)
+				if event := nextEvent(t, stream); strings.Contains(event, `"usage"`) {
+					t.Errorf("counts the caller did not ask for reached it: %q", event)
+				}
+			}
+
+			if status := stop(t, front.URL, testRequestID); status != http.StatusNoContent {
+				t.Fatalf("the stop answered %d", status)
+			}
+			rest, err := io.ReadAll(stream)
+			if err != nil || len(rest) != 0 {
+				t.Errorf("after the stop the stream gave %q and ended with %v", rest, err)
+			}
+			if got := response.Trailer.Get(usageResponseHeader); got != test.trailer {
+				t.Errorf("trailer = %q, want %q", got, test.trailer)
+			}
+			engine.left(t)
+			if status := stop(t, front.URL, testRequestID); status != http.StatusNotFound {
+				t.Errorf("a second stop answered %d", status)
+			}
+			awaitHeld(t, registry, 0)
+			if requests := engine.received(); len(requests) != 1 {
+				t.Errorf("the engine received %q", requests)
+			}
+		})
+	}
+}
+
+func TestAStopBeforeAnyChunkEndsTheStreamWithoutCounts(t *testing.T) {
+	engine := newPacedEngine()
+	front, registry := startFrontEnd(t, engine, requestPolicy{})
+	response, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+	if response.Header.Get(stoppableHeader) != stoppableValue {
+		t.Fatalf("a stream that has sent no chunk does not say it can be stopped: %v", response.Header)
+	}
+	if status := stop(t, front.URL, testRequestID); status != http.StatusNoContent {
+		t.Fatalf("the stop answered %d", status)
+	}
+	payload, err := io.ReadAll(response.Body)
+	if err != nil || len(payload) != 0 {
+		t.Errorf("the stream gave %q and ended with %v", payload, err)
+	}
+	if values, announced := response.Trailer[usageResponseHeader]; !announced || len(values) != 0 {
+		t.Errorf("trailer = %q (announced: %t) for a stream without counts", values, announced)
+	}
+	engine.left(t)
+	awaitHeld(t, registry, 0)
+}
+
+func TestAStopLeavesOutWhatTheEngineHadNotFinished(t *testing.T) {
+	engine := newPacedEngine()
+	front, _ := startFrontEnd(t, engine, requestPolicy{})
+	response, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+	stream := bufio.NewReader(response.Body)
+	engine.send(t, firstChunk)
+	nextEvent(t, stream)
+	// The start of an event, which the stop cuts off.
+	engine.send(t, strings.TrimSuffix(nextChunk, "}}\n\n"))
+	if status := stop(t, front.URL, testRequestID); status != http.StatusNoContent {
+		t.Fatalf("the stop answered %d", status)
+	}
+	rest, err := io.ReadAll(stream)
+	if err != nil || len(rest) != 0 {
+		t.Errorf("after the stop the stream gave %q and ended with %v", rest, err)
+	}
+	if got, want := response.Trailer.Get(usageResponseHeader), "prompt=11,completion=1,total=12,model=lab"; got != want {
+		t.Errorf("trailer = %q, want %q", got, want)
+	}
+}
+
+func TestAStreamThatFailsWithoutAStopStillEndsInAnError(t *testing.T) {
+	front, registry := startFrontEnd(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(writer, firstChunk)
+		writer.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	}), requestPolicy{})
+	response, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+	if response.Header.Get(stoppableHeader) != stoppableValue {
+		t.Fatalf("the stream does not say it can be stopped: %v", response.Header)
+	}
+	if payload, err := io.ReadAll(response.Body); err == nil {
+		t.Errorf("a stream the engine broke off ended as a whole one: %q", payload)
+	}
+	if got := response.Trailer.Get(usageResponseHeader); got != "" {
+		t.Errorf("trailer = %q for a stream the engine broke off", got)
+	}
+	awaitHeld(t, registry, 0)
+}
+
+func TestAStopIsAnsweredByWhatItNames(t *testing.T) {
+	engine := newPacedEngine()
+	front, registry := startFrontEnd(t, engine, requestPolicy{})
+
+	// A request that has ended, and one in flight that no stop can end.
+	ended, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+	engine.send(t, firstChunk)
+	engine.send(t, endOfStream)
+	if _, err := io.ReadAll(ended.Body); err != nil {
+		t.Fatalf("the stream did not end by itself: %v", err)
+	}
+	awaitHeld(t, registry, 0)
+	unnamed, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, http.Header{usageRequestHeader: {"true"}})
+
+	for name, test := range map[string]struct {
+		method string
+		ids    []string
+		status int
+	}{
+		"a request that has ended":     {http.MethodPost, []string{testRequestID}, http.StatusNotFound},
+		"an id no request had":         {http.MethodPost, []string{otherRequestID}, http.StatusNotFound},
+		"no id":                        {http.MethodPost, nil, http.StatusBadRequest},
+		"an id of another form":        {http.MethodPost, []string{strings.ToUpper(testRequestID)}, http.StatusBadRequest},
+		"an id that is too short":      {http.MethodPost, []string{testRequestID[2:]}, http.StatusBadRequest},
+		"two ids":                      {http.MethodPost, []string{testRequestID, otherRequestID}, http.StatusBadRequest},
+		"a read":                       {http.MethodGet, []string{testRequestID}, http.StatusMethodNotAllowed},
+		"a read without an id":         {http.MethodGet, nil, http.StatusMethodNotAllowed},
+		"another method that writes":   {http.MethodPut, []string{testRequestID}, http.StatusMethodNotAllowed},
+		"a removal":                    {http.MethodDelete, []string{testRequestID}, http.StatusMethodNotAllowed},
+		"a question about the methods": {http.MethodOptions, []string{testRequestID}, http.StatusMethodNotAllowed},
+	} {
+		response := stopRequest(t, front.URL, test.method, test.ids...)
+		if response.StatusCode != test.status {
+			t.Errorf("%s: status %d, want %d", name, response.StatusCode, test.status)
+		}
+		if allowed := response.Header.Get("Allow"); (allowed == http.MethodPost) != (test.status == http.StatusMethodNotAllowed) {
+			t.Errorf("%s: Allow = %q", name, allowed)
+		}
+	}
+
+	engine.send(t, endOfStream)
+	if _, err := io.ReadAll(unnamed.Body); err != nil {
+		t.Errorf("a stream no stop named was ended: %v", err)
+	}
+	if requests := engine.received(); len(requests) != 2 {
+		t.Errorf("the engine received %q", requests)
+	}
+}
+
+func TestAStopNeverReachesTheModelServer(t *testing.T) {
+	for name, admitted := range map[string]requestPolicy{"no request policy": {}, "a strict request policy": strictChat()} {
+		var received []string
+		front, _ := startFrontEnd(t, http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+			received = append(received, request.Method+" "+request.URL.Path)
+		}), admitted)
+		for _, test := range []struct {
+			method string
+			ids    []string
+			status int
+		}{
+			{http.MethodPost, []string{testRequestID}, http.StatusNotFound},
+			{http.MethodPost, nil, http.StatusBadRequest},
+			{http.MethodGet, nil, http.StatusMethodNotAllowed},
+			{http.MethodHead, []string{testRequestID}, http.StatusMethodNotAllowed},
+		} {
+			if response := stopRequest(t, front.URL, test.method, test.ids...); response.StatusCode != test.status {
+				t.Errorf("%s: %s with ids %q answered %d, want %d", name, test.method, test.ids, response.StatusCode, test.status)
+			}
+		}
+		// A stop with a body, which the sidecar does not read.
+		request, err := http.NewRequest(http.MethodPost, front.URL+stopPath, strings.NewReader(streamBody))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set(requestIDHeader, testRequestID)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: a stop with a body answered %d", name, response.StatusCode)
+		}
+		if len(received) != 0 {
+			t.Errorf("%s: the model server received %q", name, received)
+		}
+	}
+}
+
+func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
+	const (
+		chat      = `{"model":"lab","messages":[{"role":"user","content":"Hi"}],"stream":true}`
+		responses = `{"model":"lab","input":"Hi","stream":true}`
+	)
+	stream := streamOf(deltaEvent, countsEvent, doneEvent)
+	document := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(writer, `{"id":"answer","usage":{"prompt_tokens":11,"completion_tokens":3,"total_tokens":14}}`)
+	})
+	named := gatewayHeaders(testRequestID)
+	for name, test := range map[string]struct {
+		path      string
+		headers   http.Header
+		body      string
+		engine    http.Handler
+		stoppable bool
+	}{
+		"a chat stream":                         {chatCompletionsPath, named, chat, stream, true},
+		"a completion stream":                   {completionsPath, named, `{"model":"lab","prompt":"Hi","stream":true}`, stream, true},
+		"a responses stream":                    {responsesPath, named, responses, stream, false},
+		"a stream asked for and not given":      {chatCompletionsPath, named, chat, document, false},
+		"an answer that is no stream":           {chatCompletionsPath, named, `{"model":"lab","messages":[]}`, document, false},
+		"a stream nobody asked for":             {chatCompletionsPath, named, `{"model":"lab","messages":[]}`, stream, false},
+		"a stream of two choices":               {chatCompletionsPath, named, strings.Replace(chat, `"stream"`, `"n":2,"stream"`, 1), stream, false},
+		"a request without an id":               {chatCompletionsPath, http.Header{usageRequestHeader: {"true"}}, chat, stream, false},
+		"a request that is not metered":         {chatCompletionsPath, http.Header{requestIDHeader: {testRequestID}}, chat, stream, false},
+		"a request with an id of another form":  {chatCompletionsPath, gatewayHeaders(testRequestID + "00"), chat, stream, false},
+		"a request with nothing of a gateway's": {chatCompletionsPath, nil, chat, stream, false},
+	} {
+		front, registry := startFrontEnd(t, test.engine, requestPolicy{})
+		response, _ := postTo(t, front.URL, test.path, test.body, test.headers)
+		if values := response.Header.Values(stoppableHeader); (len(values) == 1 && values[0] == stoppableValue) != test.stoppable || len(values) > 1 {
+			t.Errorf("%s: %s = %q", name, stoppableHeader, values)
+		}
+		awaitHeld(t, registry, 0)
+	}
+}
+
+func TestTheRequestsAStopCanEndAreBounded(t *testing.T) {
+	engine := newPacedEngine()
+	front, registry := startFrontEnd(t, engine, requestPolicy{})
+	registry.limit = 1
+
+	first, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+	second, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(otherRequestID))
+	if first.Header.Get(stoppableHeader) != stoppableValue || second.Header.Get(stoppableHeader) != "" {
+		t.Fatalf("%s is %q on the first stream and %q on the one over the bound",
+			stoppableHeader, first.Header.Get(stoppableHeader), second.Header.Get(stoppableHeader))
+	}
+	awaitHeld(t, registry, 1)
+	if status := stop(t, front.URL, otherRequestID); status != http.StatusNotFound {
+		t.Errorf("a stop for the stream over the bound answered %d", status)
+	}
+
+	// The stream over the bound runs on, without the counts its caller did not ask for.
+	if status := stop(t, front.URL, testRequestID); status != http.StatusNoContent {
+		t.Fatalf("the stop answered %d", status)
+	}
+	engine.left(t)
+	engine.send(t, firstChunk)
+	if event := nextEvent(t, bufio.NewReader(second.Body)); !strings.Contains(event, `"content":"one"`) || strings.Contains(event, `"usage"`) {
+		t.Errorf("the stream over the bound gave %q", event)
+	}
+
+	// The place of the stopped request is free for the next one.
+	third, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+	if third.Header.Get(stoppableHeader) != stoppableValue {
+		t.Errorf("a stream that found a free place does not say it can be stopped: %v", third.Header)
+	}
+	close(engine.pieces)
+}
+
+func TestARequestThatEndsCanNoLongerBeStopped(t *testing.T) {
+	t.Run("by itself", func(t *testing.T) {
+		engine := newPacedEngine()
+		front, registry := startFrontEnd(t, engine, requestPolicy{})
+		response, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+		awaitHeld(t, registry, 1)
+		engine.send(t, firstChunk)
+		engine.send(t, lastChunk)
+		close(engine.pieces)
+		if _, err := io.ReadAll(response.Body); err != nil {
+			t.Fatalf("the stream did not end by itself: %v", err)
+		}
+		if got, want := response.Trailer.Get(usageResponseHeader), "prompt=11,completion=3,total=14,cached_prompt_tokens=5,uncached_prompt_tokens=6,model=lab"; got != want {
+			t.Errorf("trailer = %q, want %q", got, want)
+		}
+		awaitHeld(t, registry, 0)
+		if status := stop(t, front.URL, testRequestID); status != http.StatusNotFound {
+			t.Errorf("a stop after the end answered %d", status)
+		}
+	})
+	t.Run("when its caller goes", func(t *testing.T) {
+		engine := newPacedEngine()
+		front, registry := startFrontEnd(t, engine, requestPolicy{})
+		response, leave := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+		stream := bufio.NewReader(response.Body)
+		engine.send(t, firstChunk)
+		nextEvent(t, stream)
+		awaitHeld(t, registry, 1)
+		leave()
+		engine.left(t)
+		awaitHeld(t, registry, 0)
+		if status := stop(t, front.URL, testRequestID); status != http.StatusNotFound {
+			t.Errorf("a stop after the caller went answered %d", status)
+		}
+	})
+}
+
+func TestASecondRequestUnderAnIDLeavesTheFirstToBeStopped(t *testing.T) {
+	engine := newPacedEngine()
+	front, registry := startFrontEnd(t, engine, requestPolicy{})
+	first, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+	engine.send(t, firstChunk)
+	nextEvent(t, bufio.NewReader(first.Body))
+	second, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+	if first.Header.Get(stoppableHeader) != stoppableValue || second.Header.Get(stoppableHeader) != "" {
+		t.Fatalf("%s is %q on the first stream and %q on the second under its id",
+			stoppableHeader, first.Header.Get(stoppableHeader), second.Header.Get(stoppableHeader))
+	}
+	if status := stop(t, front.URL, testRequestID); status != http.StatusNoContent {
+		t.Fatalf("the stop answered %d", status)
+	}
+	if rest, err := io.ReadAll(first.Body); err != nil || len(rest) != 0 {
+		t.Errorf("the first stream gave %q and ended with %v", rest, err)
+	}
+	engine.left(t)
+
+	// The second stream is the one the engine still writes to, and it ends by itself.
+	engine.send(t, nextChunk)
+	close(engine.pieces)
+	payload, err := io.ReadAll(second.Body)
+	if err != nil || !strings.Contains(string(payload), `"content":" two"`) {
+		t.Errorf("the second stream gave %q and ended with %v", payload, err)
+	}
+	awaitHeld(t, registry, 0)
+}
+
+func TestAStopGivesBackWhatItsRequestHeld(t *testing.T) {
+	engine := newPacedEngine()
+	origin := httptest.NewServer(engine)
+	target, err := url.Parse(origin.URL)
+	if err != nil {
+		t.Fatalf("cannot parse upstream URL: %v", err)
+	}
+	workers := newRequestWorkers(nil)
+	workers.ready.Store(true)
+	workers.slots = make(chan struct{}, 1)
+	server := modelServer{upstream: target, model: "lab", stops: newStopRegistry()}
+	// The proxy to the engine stands in for the one to a worker: no worker
+	// listens in a test.
+	front := httptest.NewServer(server.stops.answer(workers.arriving(workers.route(http.NotFoundHandler(), newHandler(server, nil)))))
+	t.Cleanup(origin.Close)
+	t.Cleanup(front.Close)
+
+	response, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+	if response.Header.Get(stoppableHeader) != stoppableValue || len(workers.slots) != 1 || available(workers.bodies) == waitingBodyBytes {
+		t.Fatalf("%s: %q, %d workers taken, %d bytes free for bodies", stoppableHeader, response.Header.Get(stoppableHeader), len(workers.slots), available(workers.bodies))
+	}
+	stream := bufio.NewReader(response.Body)
+	engine.send(t, roleChunk)
+	nextEvent(t, stream)
+	if status := stop(t, front.URL, testRequestID); status != http.StatusNoContent {
+		t.Fatalf("the stop answered %d", status)
+	}
+	if rest, err := io.ReadAll(stream); err != nil || len(rest) != 0 {
+		t.Errorf("after the stop the stream gave %q and ended with %v", rest, err)
+	}
+	if got, want := response.Trailer.Get(usageResponseHeader), "prompt=11,completion=0,total=11,cached_prompt_tokens=5,uncached_prompt_tokens=6,model=lab"; got != want {
+		t.Errorf("trailer = %q, want %q", got, want)
+	}
+	engine.left(t)
+	for deadline := time.Now().Add(streamWait); len(workers.slots) != 0 || available(workers.bodies) != waitingBodyBytes; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("after the stop %d workers are taken and %d bytes are free for bodies", len(workers.slots), available(workers.bodies))
+		}
+	}
+
+	// The one worker serves the next request.
+	next, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(otherRequestID))
+	engine.send(t, endOfStream)
+	if _, err := io.ReadAll(next.Body); err != nil || next.StatusCode != http.StatusOK {
+		t.Errorf("the next request answered %d and ended with %v", next.StatusCode, err)
+	}
+}
+
+func TestAnEndedRequestLeavesItsIDToTheRequestThatTookIt(t *testing.T) {
+	registry := newStopRegistry()
+	named := func() (*namedRequest, context.Context) {
+		request, end := context.WithCancelCause(t.Context())
+		return &namedRequest{id: testRequestID, request: request, end: end}, request
+	}
+	first, firstRequest := named()
+	second, secondRequest := named()
+	if !registry.add(first) || registry.add(second) {
+		t.Fatal("an id was not held by the first request alone")
+	}
+	if !registry.stop(testRequestID) || context.Cause(firstRequest) != errStopped {
+		t.Fatal("the first request was not stopped")
+	}
+	if !registry.add(second) {
+		t.Fatal("the id of a stopped request could not be taken")
+	}
+	// The first request ends only here: a request ends some time after its stop.
+	registry.remove(first)
+	if !registry.stop(testRequestID) || context.Cause(secondRequest) != errStopped {
+		t.Error("the end of the first request took the second one's place")
+	}
+	if registry.stop(testRequestID) {
+		t.Error("an id was stopped a third time")
+	}
+}

@@ -182,6 +182,8 @@ type modelServer struct {
 	// countsEveryChunk is set when the server counts tokens on every chunk of
 	// every stream without being asked to.
 	countsEveryChunk bool
+	// stops, when set, holds the requests in flight that a stop can end.
+	stops *stopRegistry
 	// connect, when set, opens the sidecar's own connections to the server.
 	connect func(ctx context.Context) (net.Conn, error)
 	// issue, set with connect, returns the token such a connection shows the gate.

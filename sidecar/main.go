@@ -102,6 +102,7 @@ func main() {
 		upstream:         upstreamURL(upstreamPort),
 		model:            servedModelName(child),
 		countsEveryChunk: policy.CountsEveryChunk(child),
+		stops:            newStopRegistry(),
 	}
 	var workers *requestWorkers
 	if singleUse {
@@ -230,6 +231,12 @@ func newServer(address string, handler http.Handler) *http.Server {
 }
 
 func serve(listenPort string, server modelServer, rules []quirk, policy requestPolicy, workers *requestWorkers, live *liveness) {
+	handler := newFrontEnd(server, rules, policy, workers, live)
+	log.Fatalf("listener stopped: %v", newServer(net.JoinHostPort("", listenPort), handler).ListenAndServe())
+}
+
+// newFrontEnd is everything a request passes on its way to the model server.
+func newFrontEnd(server modelServer, rules []quirk, policy requestPolicy, workers *requestWorkers, live *liveness) http.Handler {
 	handler := live.health(newHandler(server, rules))
 	if workers != nil {
 		handler = workers.route(handler, newWorkersHandler(server, rules, workers.issued))
@@ -245,7 +252,8 @@ func serve(listenPort string, server modelServer, rules []quirk, policy requestP
 	} else {
 		handler = withArrivingBodies(handler, nil, bodyIdleTimeout)
 	}
-	log.Fatalf("listener stopped: %v", newServer(net.JoinHostPort("", listenPort), handler).ListenAndServe())
+	// A stop is answered before the request policy, which has no route for it.
+	return server.stops.answer(handler)
 }
 
 func upstreamURL(port string) *url.URL {
@@ -368,7 +376,13 @@ func withRequestBody(next http.Handler, rules []quirk) http.Handler {
 				request.Body = &requestBody{Reader: bytes.NewReader(counting), Closer: request.Body}
 				request.ContentLength = int64(len(counting))
 				request.Header.Del("Content-Length")
-				intent = context.WithValue(intent, namedRequestKey{}, &namedRequest{id: id, asked: asked})
+				// A stop ends this context and with it the request to the
+				// model server, while the caller's own request goes on to
+				// its end.
+				stoppable, end := context.WithCancelCause(intent)
+				defer end(nil)
+				named := &namedRequest{id: id, asked: asked, request: stoppable, end: end}
+				intent = context.WithValue(stoppable, namedRequestKey{}, named)
 			}
 		}
 		next.ServeHTTP(writer, request.WithContext(intent))
@@ -429,7 +443,12 @@ func (s modelServer) modifyResponse(response *http.Response) error {
 	// are not passed on.
 	named := namedOf(response.Request)
 	strip := named != nil && !named.asked && !s.countsEveryChunk
-	response.Body = newStreamFilter(response.Body, trailer, keepUsageChunk(response.Request), strip, s.model)
+	// A stop can end the stream from here until its request has ended.
+	if s.stops.add(named) {
+		context.AfterFunc(response.Request.Context(), func() { s.stops.remove(named) })
+		response.Header.Set(stoppableHeader, stoppableValue)
+	}
+	response.Body = newStreamFilter(response.Body, trailer, keepUsageChunk(response.Request), strip, s.model, named)
 	return nil
 }
 
@@ -487,7 +506,7 @@ func (b *streamResponseBody) Close() error {
 	return errors.Join(b.PipeReader.Close(), b.upstream.Close())
 }
 
-func newStreamFilter(body io.ReadCloser, trailer http.Header, keep, strip bool, model string) io.ReadCloser {
+func newStreamFilter(body io.ReadCloser, trailer http.Header, keep, strip bool, model string, named *namedRequest) io.ReadCloser {
 	upstream := &closeOnceReadCloser{ReadCloser: body}
 	reader, writer := io.Pipe()
 
@@ -501,9 +520,17 @@ func newStreamFilter(body io.ReadCloser, trailer http.Header, keep, strip bool, 
 		scanner.Split(splitEvents)
 
 		for scanner.Scan() {
+			// What the model server sent before it learned of a stop is not
+			// passed on, nor is the piece of an event its ended request left.
+			if named.stopped() {
+				break
+			}
 			event.Reset()
 			counts, dropped := rewriteEvent(scanner.Bytes(), keep, strip, &event)
 			if len(counts) > 0 {
+				if named != nil {
+					carryPromptDetails(usage, counts)
+				}
 				usage = counts
 			}
 			if dropped {
@@ -514,7 +541,8 @@ func newStreamFilter(body io.ReadCloser, trailer http.Header, keep, strip bool, 
 				return
 			}
 		}
-		if err := scanner.Err(); err != nil {
+		// A stopped stream ends as its own end would have, with the counts so far.
+		if err := scanner.Err(); err != nil && !named.stopped() {
 			writer.CloseWithError(err)
 			return
 		}
