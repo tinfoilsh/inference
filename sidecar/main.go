@@ -259,7 +259,7 @@ func newFrontEnd(server modelServer, rules []quirk, policy requestPolicy, worker
 		handler = withArrivingBodies(handler, nil, bodyIdleTimeout)
 	}
 	// A stop is answered before the request policy, which has no route for it.
-	return server.stops.answer(handler)
+	return server.stops.watch(handler)
 }
 
 func upstreamURL(port string) *url.URL {
@@ -375,12 +375,8 @@ func withRequestBody(next http.Handler, rules []quirk) http.Handler {
 		read := document(head)
 		intent := context.WithValue(request.Context(), usageIntentKey{}, askedForUsageChunk(read))
 		intent = context.WithValue(intent, admissionKey{}, admissionOf(request.Header, read))
-		if id, named := stoppableID(request); named && asksForOneChoice(read) {
-			// A stop ends this context and with it the request to the model
-			// server, while the caller's own request goes on to its end.
-			stoppable, end := context.WithCancelCause(intent)
-			defer end(nil)
-			intent = context.WithValue(stoppable, namedRequestKey{}, &namedRequest{id: id, request: stoppable, end: end})
+		if named := namedOf(request); named != nil {
+			named.oneChoice = asksForOneChoice(read)
 		}
 		next.ServeHTTP(writer, request.WithContext(intent))
 	})
@@ -437,10 +433,10 @@ func (s modelServer) modifyResponse(response *http.Response) error {
 		response.Trailer = trailer
 	}
 	// A stop can end the stream from here until its request has ended, where
-	// the engine counts on every chunk: the latest counts are then the
-	// counts so far.
+	// the engine counts on every chunk and the request asks for one choice:
+	// the latest counts are then the counts of the whole request so far.
 	var stoppable *namedRequest
-	if named := namedOf(response.Request); s.countsEveryChunk && s.stops.add(named) {
+	if named := namedOf(response.Request); named != nil && named.oneChoice && s.countsEveryChunk && s.stops.add(named) {
 		context.AfterFunc(response.Request.Context(), func() { s.stops.remove(named) })
 		response.Header.Set(stoppableHeader, stoppableValue)
 		stoppable = named

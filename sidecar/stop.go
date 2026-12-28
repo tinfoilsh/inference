@@ -3,16 +3,18 @@ package main
 // Stop. A gateway that cannot read the response learns the tokens of a stream
 // from the trailer at its end. So that it need not let a request run to that
 // end after its caller has gone, it gives a metered chat request an id and
-// asks the sidecar to stop it: a POST to stopPath with the id. The sidecar
-// ends its request to the model server, where the engine gives up a
-// generation whose caller went away, and ends the stream as the stream's own
-// end would have, with the latest counts in the trailer. Those are the counts
-// so far only on an engine that counts on every chunk, for a request with one
-// choice: a response to such a request says in stoppableHeader that it can be
-// stopped, and no other is.
+// asks the sidecar to stop it: a POST to stopPath with the id and the
+// credential the request came with. The sidecar ends its request to the
+// model server, where the engine gives up a generation whose caller went
+// away, and ends the stream as the stream's own end would have, with the
+// latest counts in the trailer. Those are the counts of the whole request so
+// far only on an engine that counts on every chunk, and for one choice: the
+// response to such a request says in stoppableHeader that it can be stopped,
+// and no other response can.
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"net/http"
@@ -41,11 +43,15 @@ const (
 // errStopped is why the request to the model server ended when a stop ended it.
 var errStopped = errors.New("the request was stopped")
 
-// namedRequest is a request for one choice that a gateway gave an id.
+// namedRequest is a metered chat request that a gateway gave an id.
 type namedRequest struct {
 	id string
-	// request is the context of the request to the model server, and end
-	// ends that request for the reason it is given.
+	// caller is a digest of the credential the request came with.
+	caller string
+	// oneChoice is set when the body asks for one choice.
+	oneChoice bool
+	// request is the context the request is served in, and end ends it for
+	// the reason it is given.
 	request context.Context
 	end     context.CancelCauseFunc
 }
@@ -75,7 +81,7 @@ func requestID(header http.Header) (string, bool) {
 // stoppableID returns the id of a request that a stop may come to name: a
 // metered chat request with an id.
 func stoppableID(request *http.Request) (string, bool) {
-	if !metered(request) || request.URL.Path != chatCompletionsPath {
+	if request.Method != http.MethodPost || request.URL.Path != chatCompletionsPath || !metered(request) {
 		return "", false
 	}
 	return requestID(request.Header)
@@ -101,13 +107,21 @@ func asksForOneChoice(document map[string]any) bool {
 // stopRegistry holds the requests in flight that a stop can end, by their ids.
 type stopRegistry struct {
 	// limit is the most requests it holds.
-	limit    int
+	limit int
+	// callers digests a credential under a key of the registry's own, so that
+	// the registry holds no credential.
+	callers  *cacheSalter
 	mutex    sync.Mutex
 	inFlight map[string]*namedRequest
 }
 
 func newStopRegistry() *stopRegistry {
-	return &stopRegistry{limit: maxStoppableRequests, inFlight: map[string]*namedRequest{}}
+	return &stopRegistry{limit: maxStoppableRequests, callers: newCacheSalter(), inFlight: map[string]*namedRequest{}}
+}
+
+// callerOf returns the digest of the credential a request came with.
+func (r *stopRegistry) callerOf(header http.Header) string {
+	return r.callers.salt(header.Get(authorizationHeader))
 }
 
 // add makes named a request that a stop can end and reports whether it did:
@@ -134,15 +148,19 @@ func (r *stopRegistry) remove(named *namedRequest) {
 	}
 }
 
-// stop ends the request in flight under id and reports whether there was one:
-// never without a registry. An id is stopped once.
-func (r *stopRegistry) stop(id string) bool {
+// stop ends the request in flight under id and reports whether there was one
+// that came with the credential the stop's header holds: never without a
+// registry. An id is stopped once.
+func (r *stopRegistry) stop(id string, header http.Header) bool {
 	if r == nil {
 		return false
 	}
+	caller := r.callerOf(header)
 	r.mutex.Lock()
 	named, known := r.inFlight[id]
-	delete(r.inFlight, id)
+	if known = known && subtle.ConstantTimeCompare([]byte(named.caller), []byte(caller)) == 1; known {
+		delete(r.inFlight, id)
+	}
 	r.mutex.Unlock()
 	if known {
 		named.end(errStopped)
@@ -150,28 +168,45 @@ func (r *stopRegistry) stop(id string) bool {
 	return known
 }
 
-// answer serves stopPath itself and passes every other path on to next.
-func (r *stopRegistry) answer(next http.Handler) http.Handler {
+// watch answers a stop itself and passes every other request on to next,
+// having named the ones a stop may come to end.
+func (r *stopRegistry) watch(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != stopPath {
+		if request.URL.Path == stopPath {
+			r.answer(writer, request)
+			return
+		}
+		id, named := stoppableID(request)
+		if !named || r == nil {
 			next.ServeHTTP(writer, request)
 			return
 		}
-		if request.Method != http.MethodPost {
-			writer.Header().Set("Allow", http.MethodPost)
-			http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		id, valid := requestID(request.Header)
-		switch {
-		case !valid:
-			http.Error(writer, requestIDHeader+" must hold the id of the request to stop", http.StatusBadRequest)
-		case !r.stop(id):
-			http.Error(writer, "no request in flight has this id", http.StatusNotFound)
-		default:
-			writer.WriteHeader(http.StatusNoContent)
-		}
+		// A stop ends this context, and with it the request to the model
+		// server, as the going of the caller does. The credential is read
+		// here: the request policy takes it off the request.
+		served, end := context.WithCancelCause(request.Context())
+		defer end(nil)
+		name := &namedRequest{id: id, caller: r.callerOf(request.Header), request: served, end: end}
+		next.ServeHTTP(writer, request.WithContext(context.WithValue(served, namedRequestKey{}, name)))
 	})
+}
+
+// answer answers a stop: a POST that names a request by its id.
+func (r *stopRegistry) answer(writer http.ResponseWriter, request *http.Request) {
+	if request.Method != http.MethodPost {
+		writer.Header().Set("Allow", http.MethodPost)
+		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	id, valid := requestID(request.Header)
+	switch {
+	case !valid:
+		http.Error(writer, requestIDHeader+" must hold the id of the request to stop", http.StatusBadRequest)
+	case !r.stop(id, request.Header):
+		http.Error(writer, "no request of this caller is in flight under this id", http.StatusNotFound)
+	default:
+		writer.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // stopped reports whether a stop ended the request.

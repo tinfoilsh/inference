@@ -266,7 +266,7 @@ func startHeldFrontEnd(t *testing.T, engine http.Handler, admitted requestPolicy
 	workers := newRequestWorkers(nil)
 	workers.ready.Store(true)
 	held := workers.route(http.NotFoundHandler(), newHandler(server, nil))
-	front := httptest.NewServer(server.stops.answer(workers.arriving(withRequestPolicy(held, admitted))))
+	front := httptest.NewServer(server.stops.watch(workers.arriving(withRequestPolicy(held, admitted))))
 	t.Cleanup(origin.Close)
 	t.Cleanup(front.Close)
 	return front, workers
@@ -336,6 +336,23 @@ func stop(t *testing.T, address, id string) int {
 	return stopRequest(t, address, http.MethodPost, id).StatusCode
 }
 
+// stopAs asks for the request under id to be stopped, with a credential.
+func stopAs(t *testing.T, address, id, credential string) int {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPost, address+stopPath, nil)
+	if err != nil {
+		t.Fatalf("cannot build request: %v", err)
+	}
+	request.Header.Set(requestIDHeader, id)
+	request.Header.Set(authorizationHeader, credential)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("the stop was not answered: %v", err)
+	}
+	response.Body.Close()
+	return response.StatusCode
+}
+
 // awaitHeld waits for the registry to hold want requests.
 func awaitHeld(t *testing.T, registry *stopRegistry, want int) {
 	t.Helper()
@@ -386,7 +403,7 @@ func TestAStopEndsAStreamWithTheCountsSoFar(t *testing.T) {
 				nextEvent(t, stream)
 			}
 
-			if status := stop(t, front.URL, testRequestID); status != http.StatusNoContent {
+			if status := stopAs(t, front.URL, testRequestID, vectorCredential); status != http.StatusNoContent {
 				t.Fatalf("the stop answered %d", status)
 			}
 			rest, err := io.ReadAll(stream)
@@ -397,7 +414,7 @@ func TestAStopEndsAStreamWithTheCountsSoFar(t *testing.T) {
 				t.Errorf("trailer = %q, want %q", got, test.trailer)
 			}
 			engine.left(t)
-			if status := stop(t, front.URL, testRequestID); status != http.StatusNotFound {
+			if status := stopAs(t, front.URL, testRequestID, vectorCredential); status != http.StatusNotFound {
 				t.Errorf("a second stop answered %d", status)
 			}
 			awaitHeld(t, registry, 0)
@@ -405,6 +422,78 @@ func TestAStopEndsAStreamWithTheCountsSoFar(t *testing.T) {
 				t.Errorf("the engine received %q", requests)
 			}
 		})
+	}
+}
+
+func TestOnlyTheCallerOfARequestStopsIt(t *testing.T) {
+	fronts := map[string]func(engine http.Handler, server modelServer) *httptest.Server{
+		"no request policy": func(engine http.Handler, server modelServer) *httptest.Server {
+			return startFrontEndOf(t, engine, requestPolicy{}, server)
+		},
+		// The policy takes the credential off the request it passes on.
+		"a strict request policy": func(engine http.Handler, server modelServer) *httptest.Server {
+			return startFrontEndOf(t, engine, strictChat(), server)
+		},
+		"a strict request policy and a body held for a worker": func(engine http.Handler, server modelServer) *httptest.Server {
+			front, _ := startHeldFrontEnd(t, engine, strictChat(), server)
+			return front
+		},
+	}
+	for place, start := range fronts {
+		engine := newPacedEngine()
+		server := modelServer{countsEveryChunk: true, stops: newStopRegistry()}
+		front := start(engine, server)
+		headers := gatewayHeaders(testRequestID)
+		headers.Set("Content-Type", "application/json")
+		headers.Set(authorizationHeader, vectorCredential)
+		response, _ := openStream(t, front.URL, chatCompletionsPath, chatBody(`,"stream":true`), headers)
+		if response.Header.Get(stoppableHeader) != stoppableValue {
+			t.Fatalf("%s: status %d, %s: %q", place, response.StatusCode, stoppableHeader, response.Header.Get(stoppableHeader))
+		}
+		stream := bufio.NewReader(response.Body)
+		engine.send(t, roleChunk)
+		nextEvent(t, stream)
+
+		for name, credential := range map[string]string{
+			"another caller's credential":        otherCallerHeader,
+			"the credential in another spelling": strings.ToUpper(vectorCredential),
+			"the credential with more after it":  vectorCredential + "0",
+		} {
+			if status := stopAs(t, front.URL, testRequestID, credential); status != http.StatusNotFound {
+				t.Errorf("%s: a stop with %s answered %d", place, name, status)
+			}
+		}
+		if status := stop(t, front.URL, testRequestID); status != http.StatusNotFound {
+			t.Errorf("%s: a stop without a credential answered %d", place, status)
+		}
+		// The stream is still the caller's to read and to stop.
+		engine.send(t, firstChunk)
+		if event := nextEvent(t, stream); !strings.Contains(event, `"content":"one"`) {
+			t.Errorf("%s: after the refused stops the stream gave %q", place, event)
+		}
+
+		server.stops.mutex.Lock()
+		kept := fmt.Sprintf("%+v", *server.stops.inFlight[testRequestID])
+		digest := server.stops.inFlight[testRequestID].caller
+		server.stops.mutex.Unlock()
+		if strings.Contains(kept, strings.TrimPrefix(vectorCredential, "Bearer ")) || !saltShape.MatchString(digest) {
+			t.Errorf("%s: the registry keeps %s", place, kept)
+		}
+
+		if status := stopAs(t, front.URL, testRequestID, vectorCredential); status != http.StatusNoContent {
+			t.Fatalf("%s: the caller's own stop answered %d", place, status)
+		}
+		if rest, err := io.ReadAll(stream); err != nil || len(rest) != 0 {
+			t.Errorf("%s: after the stop the stream gave %q and ended with %v", place, rest, err)
+		}
+		if got, want := response.Trailer.Get(usageResponseHeader), "prompt=11,completion=1,total=12,cached_prompt_tokens=5,uncached_prompt_tokens=6,model=lab"; got != want {
+			t.Errorf("%s: trailer = %q, want %q", place, got, want)
+		}
+		engine.left(t)
+	}
+	// A digest is of no use outside the registry that made it.
+	if one, other := newStopRegistry(), newStopRegistry(); one.callerOf(http.Header{authorizationHeader: {vectorCredential}}) == other.callerOf(http.Header{authorizationHeader: {vectorCredential}}) {
+		t.Error("two registries digest a credential to the same value")
 	}
 }
 
@@ -883,14 +972,14 @@ func TestAnEndedRequestLeavesItsIDToTheRequestThatTookIt(t *testing.T) {
 	registry := newStopRegistry()
 	named := func() (*namedRequest, context.Context) {
 		request, end := context.WithCancelCause(t.Context())
-		return &namedRequest{id: testRequestID, request: request, end: end}, request
+		return &namedRequest{id: testRequestID, caller: registry.callerOf(nil), request: request, end: end}, request
 	}
 	first, firstRequest := named()
 	second, secondRequest := named()
 	if !registry.add(first) || registry.add(second) {
 		t.Fatal("an id was not held by the first request alone")
 	}
-	if !registry.stop(testRequestID) || context.Cause(firstRequest) != errStopped {
+	if !registry.stop(testRequestID, nil) || context.Cause(firstRequest) != errStopped {
 		t.Fatal("the first request was not stopped")
 	}
 	if !registry.add(second) {
@@ -898,10 +987,10 @@ func TestAnEndedRequestLeavesItsIDToTheRequestThatTookIt(t *testing.T) {
 	}
 	// The first request ends only here: a request ends some time after its stop.
 	registry.remove(first)
-	if !registry.stop(testRequestID) || context.Cause(secondRequest) != errStopped {
+	if !registry.stop(testRequestID, nil) || context.Cause(secondRequest) != errStopped {
 		t.Error("the end of the first request took the second one's place")
 	}
-	if registry.stop(testRequestID) {
+	if registry.stop(testRequestID, nil) {
 		t.Error("an id was stopped a third time")
 	}
 }
