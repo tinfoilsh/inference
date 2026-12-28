@@ -36,6 +36,10 @@ const (
 	stoppableHeader  = "X-Tinfoil-Stoppable"
 	stoppableValue   = "true"
 	unstoppableValue = "false"
+	// stopAnswerHeader is stopAnswered on every answer the sidecar gives to a
+	// stop, which tells it from an answer of anything in front of the sidecar.
+	stopAnswerHeader = "X-Tinfoil-Stop"
+	stopAnswered     = "answered"
 	// maxStoppableRequests bounds the requests in flight that a stop can end:
 	// several times the request workers that may be alive at once.
 	maxStoppableRequests = 4096
@@ -216,6 +220,7 @@ func (r *stopRegistry) watch(next http.Handler) http.Handler {
 
 // answer answers a stop: a POST that names a request by its id.
 func (r *stopRegistry) answer(writer http.ResponseWriter, request *http.Request) {
+	writer.Header().Set(stopAnswerHeader, stopAnswered)
 	if request.Method != http.MethodPost {
 		writer.Header().Set("Allow", http.MethodPost)
 		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)

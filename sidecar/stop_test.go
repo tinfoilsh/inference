@@ -664,6 +664,79 @@ func TestAStopIsAnsweredByWhatItNames(t *testing.T) {
 	}
 }
 
+func TestEveryAnswerToAStopSaysThatTheSidecarGaveIt(t *testing.T) {
+	engine := newPacedEngine()
+	server := modelServer{countsEveryChunk: true, stops: newStopRegistry()}
+	// The request policy answers what is not the stop's path, as anything in
+	// front of the sidecar might.
+	front := startFrontEndOf(t, engine, strictChat(), server)
+	headers := gatewayHeaders(testRequestID)
+	headers.Set("Content-Type", "application/json")
+	headers.Set(authorizationHeader, vectorCredential)
+	stream, _ := openStream(t, front.URL, chatCompletionsPath, chatBody(`,"stream":true`), headers)
+	if stream.Header.Get(stopAnswerHeader) != "" {
+		t.Errorf("the answer to a chat request says %s: %q", stopAnswerHeader, stream.Header.Get(stopAnswerHeader))
+	}
+	send := func(method, path, id, credential string) *http.Response {
+		request, err := http.NewRequest(method, front.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id != "" {
+			request.Header.Set(requestIDHeader, id)
+		}
+		request.Header.Set(authorizationHeader, credential)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		return response
+	}
+	// The stop that ends the request comes last.
+	for _, test := range []struct {
+		name               string
+		method, path       string
+		id, credential     string
+		status             int
+		answeredByTheStops bool
+	}{
+		{"a read", http.MethodGet, stopPath, testRequestID, vectorCredential, http.StatusMethodNotAllowed, true},
+		{"a stop without an id", http.MethodPost, stopPath, "", vectorCredential, http.StatusBadRequest, true},
+		{"a stop with an id of another form", http.MethodPost, stopPath, testRequestID[1:], vectorCredential, http.StatusBadRequest, true},
+		{"a stop for an id no request has", http.MethodPost, stopPath, otherRequestID, vectorCredential, http.StatusNotFound, true},
+		{"a stop of another caller", http.MethodPost, stopPath, testRequestID, otherCallerHeader, http.StatusNotFound, true},
+		{"a stop sent to another path", http.MethodPost, stopPath + "/", testRequestID, vectorCredential, http.StatusNotFound, false},
+		{"the caller's stop", http.MethodPost, stopPath, testRequestID, vectorCredential, http.StatusNoContent, true},
+		{"the caller's stop again", http.MethodPost, stopPath, testRequestID, vectorCredential, http.StatusNotFound, true},
+	} {
+		response := send(test.method, test.path, test.id, test.credential)
+		want := ""
+		if test.answeredByTheStops {
+			want = stopAnswered
+		}
+		if said := strings.Join(response.Header.Values(stopAnswerHeader), ","); response.StatusCode != test.status || said != want {
+			t.Errorf("%s: status %d, %s = %q, want %d and %q", test.name, response.StatusCode, stopAnswerHeader, said, test.status, want)
+		}
+	}
+
+	// A sidecar that can stop nothing answers a stop itself as well.
+	without := startFrontEndOf(t, engine, requestPolicy{}, modelServer{})
+	request, err := http.NewRequest(http.MethodPost, without.URL+stopPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set(requestIDHeader, testRequestID)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotFound || response.Header.Get(stopAnswerHeader) != stopAnswered {
+		t.Errorf("without a registry: status %d, %s = %q", response.StatusCode, stopAnswerHeader, response.Header.Get(stopAnswerHeader))
+	}
+}
+
 func TestAStopNeverReachesTheModelServer(t *testing.T) {
 	for name, admitted := range map[string]requestPolicy{"no request policy": {}, "a strict request policy": strictChat()} {
 		var received []string
