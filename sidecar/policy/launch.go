@@ -32,6 +32,10 @@ const (
 	// With this flag vLLM takes the processor arguments a request sets.
 	trustArgumentsFlag = "trust-request-mm-kwargs"
 
+	// With this flag vLLM counts tokens on every chunk of every stream,
+	// whatever the stream options of a request say.
+	forcedUsageFlag = "enable-force-include-usage"
+
 	flagPrefix     = "--"
 	dashPrefix     = "-"
 	negationPrefix = "no-"
@@ -124,6 +128,12 @@ func switchedOn(command []string, name string) bool {
 		}
 	}
 	return on
+}
+
+// CountsEveryChunk reports whether command starts a server that counts tokens
+// on every chunk of every stream without being asked to.
+func CountsEveryChunk(command []string) bool {
+	return switchedOn(command, forcedUsageFlag)
 }
 
 func checkCommand(command []string) error {

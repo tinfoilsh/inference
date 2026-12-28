@@ -179,6 +179,9 @@ type modelServer struct {
 	upstream *url.URL
 	// model is the name the server serves its model under.
 	model string
+	// countsEveryChunk is set when the server counts tokens on every chunk of
+	// every stream without being asked to.
+	countsEveryChunk bool
 	// connect, when set, opens the sidecar's own connections to the server.
 	connect func(ctx context.Context) (net.Conn, error)
 	// issue, set with connect, returns the token such a connection shows the gate.

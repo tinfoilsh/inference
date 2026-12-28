@@ -210,3 +210,22 @@ func TestFlagValue(t *testing.T) {
 		t.Errorf("a flag without a value gave %q", got)
 	}
 }
+
+func TestAServerCountsEveryChunkWhenItsCommandForcesUsage(t *testing.T) {
+	const flag = "--enable-force-include-usage"
+	for name, test := range map[string]struct {
+		command []string
+		counts  bool
+	}{
+		"no flag":                     {serve("--port", "8001"), false},
+		"the flag":                    {serve(flag), true},
+		"the flag with underscores":   {serve("--enable_force_include_usage"), true},
+		"the flag after its negation": {serve("--no-enable-force-include-usage", flag), true},
+		"the negated flag":            {serve(flag, "--no-enable-force-include-usage"), false},
+		"another usage flag":          {serve("--enable-prompt-tokens-details"), false},
+	} {
+		if counts := CountsEveryChunk(test.command); counts != test.counts {
+			t.Errorf("%s: counts every chunk = %t, want %t", name, counts, test.counts)
+		}
+	}
+}

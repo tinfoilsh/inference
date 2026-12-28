@@ -98,7 +98,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	server := modelServer{upstream: upstreamURL(upstreamPort), model: servedModelName(child)}
+	server := modelServer{
+		upstream:         upstreamURL(upstreamPort),
+		model:            servedModelName(child),
+		countsEveryChunk: policy.CountsEveryChunk(child),
+	}
 	var workers *requestWorkers
 	if singleUse {
 		// workers is set further down, before anything is served.
@@ -298,7 +302,8 @@ type requestBody struct {
 	io.Closer
 }
 
-// withRequestBody records what a POST body asks for and applies the quirks.
+// withRequestBody records what a POST body asks for, applies the quirks and
+// has the stream of a request with an id counted on every chunk.
 func withRequestBody(next http.Handler, rules []quirk) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
@@ -306,7 +311,8 @@ func withRequestBody(next http.Handler, rules []quirk) http.Handler {
 			return
 		}
 
-		rewrite := claimsPath(rules, request.URL.Path) && isJSONContentType(request.Header.Get("Content-Type"))
+		id, counted := countedID(request)
+		rewrite := (claimsPath(rules, request.URL.Path) || counted) && isJSONContentType(request.Header.Get("Content-Type"))
 		var head []byte
 		whole, arrived := request.Body.(*wholeBody)
 		if arrived {
@@ -326,8 +332,8 @@ func withRequestBody(next http.Handler, rules []quirk) http.Handler {
 		}
 
 		rewritten := 0
+		body := head
 		if rewrite && len(head) <= maxRequestBytes {
-			var body []byte
 			if body, rewritten = rewriteRequestBody(request.URL.Path, head, rules); rewritten > 0 {
 				request.Body = &requestBody{Reader: bytes.NewReader(body), Closer: request.Body}
 				request.ContentLength = int64(len(body))
@@ -357,6 +363,14 @@ func withRequestBody(next http.Handler, rules []quirk) http.Handler {
 		read := document(head)
 		intent := context.WithValue(request.Context(), usageIntentKey{}, askedForUsageChunk(read))
 		intent = context.WithValue(intent, admissionKey{}, admissionOf(request.Header, read))
+		if counted && rewrite && len(head) <= maxRequestBytes {
+			if counting, asked, ok := withRunningCounts(request.URL.Path, body); ok {
+				request.Body = &requestBody{Reader: bytes.NewReader(counting), Closer: request.Body}
+				request.ContentLength = int64(len(counting))
+				request.Header.Del("Content-Length")
+				intent = context.WithValue(intent, namedRequestKey{}, &namedRequest{id: id, asked: asked})
+			}
+		}
 		next.ServeHTTP(writer, request.WithContext(intent))
 	})
 }
@@ -411,7 +425,11 @@ func (s modelServer) modifyResponse(response *http.Response) error {
 		trailer = http.Header{usageResponseHeader: nil}
 		response.Trailer = trailer
 	}
-	response.Body = newStreamFilter(response.Body, trailer, keepUsageChunk(response.Request), s.model)
+	// Counts that the engine wrote on a chunk only because the sidecar asked
+	// are not passed on.
+	named := namedOf(response.Request)
+	strip := named != nil && !named.asked && !s.countsEveryChunk
+	response.Body = newStreamFilter(response.Body, trailer, keepUsageChunk(response.Request), strip, s.model)
 	return nil
 }
 
@@ -469,7 +487,7 @@ func (b *streamResponseBody) Close() error {
 	return errors.Join(b.PipeReader.Close(), b.upstream.Close())
 }
 
-func newStreamFilter(body io.ReadCloser, trailer http.Header, keep bool, model string) io.ReadCloser {
+func newStreamFilter(body io.ReadCloser, trailer http.Header, keep, strip bool, model string) io.ReadCloser {
 	upstream := &closeOnceReadCloser{ReadCloser: body}
 	reader, writer := io.Pipe()
 
@@ -484,7 +502,7 @@ func newStreamFilter(body io.ReadCloser, trailer http.Header, keep bool, model s
 
 		for scanner.Scan() {
 			event.Reset()
-			counts, dropped := rewriteEvent(scanner.Bytes(), keep, &event)
+			counts, dropped := rewriteEvent(scanner.Bytes(), keep, strip, &event)
 			if len(counts) > 0 {
 				usage = counts
 			}
@@ -520,7 +538,7 @@ func splitEvents(data []byte, atEOF bool) (int, []byte, error) {
 	return 0, nil, nil
 }
 
-func rewriteEvent(event []byte, keep bool, out *bytes.Buffer) (map[string]any, bool) {
+func rewriteEvent(event []byte, keep, strip bool, out *bytes.Buffer) (map[string]any, bool) {
 	lines := bytes.Split(event, newline)
 	for index, line := range lines {
 		if !bytes.HasPrefix(line, dataPrefix) {
@@ -532,8 +550,12 @@ func rewriteEvent(event []byte, keep bool, out *bytes.Buffer) (map[string]any, b
 			break
 		}
 		usage := extractUsage(document)
-		if isCountsOnly(document) && !keep {
+		countsOnly := isCountsOnly(document)
+		if countsOnly && !keep {
 			return usage, true
+		}
+		if strip && !countsOnly && len(usage) > 0 {
+			delete(document, usageMember)
 		}
 		if err := addPadding(document); err != nil {
 			log.Printf("cannot pad chunk: %v", err)
