@@ -134,9 +134,12 @@ func (r *stopRegistry) remove(named *namedRequest) {
 	}
 }
 
-// stop ends the request in flight under id and reports whether there was one.
-// An id is stopped once.
+// stop ends the request in flight under id and reports whether there was one:
+// never without a registry. An id is stopped once.
 func (r *stopRegistry) stop(id string) bool {
+	if r == nil {
+		return false
+	}
 	r.mutex.Lock()
 	named, known := r.inFlight[id]
 	delete(r.inFlight, id)

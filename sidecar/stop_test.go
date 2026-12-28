@@ -559,6 +559,21 @@ func TestAStopNeverReachesTheModelServer(t *testing.T) {
 	}
 }
 
+func TestASidecarWithoutARegistryStopsNothingAndServesOn(t *testing.T) {
+	engine := &countingEngine{forced: true, texts: []string{"one"}}
+	front := startFrontEndOf(t, engine, requestPolicy{}, modelServer{countsEveryChunk: true})
+	if status := stop(t, front.URL, testRequestID); status != http.StatusNotFound {
+		t.Errorf("a stop answered %d", status)
+	}
+	response, payload := postTo(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+	if response.StatusCode != http.StatusOK || !strings.Contains(payload, `"content":"one"`) || response.Header.Get(stoppableHeader) != "" {
+		t.Errorf("status %d, %s: %q, payload %q", response.StatusCode, stoppableHeader, response.Header.Get(stoppableHeader), payload)
+	}
+	if received := engine.received(); len(received) != 1 {
+		t.Errorf("the engine received %d requests", len(received))
+	}
+}
+
 func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
 	const (
 		chat      = `{"model":"lab","messages":[{"role":"user","content":"Hi"}],"stream":true}`
