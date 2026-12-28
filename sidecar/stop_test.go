@@ -255,7 +255,7 @@ func startFrontEndOf(t *testing.T, engine http.Handler, admitted requestPolicy, 
 // startHeldFrontEnd runs what a request passes where its body is held for a
 // request worker, in front of engine. The proxy to the engine stands in for
 // the one to a worker: no worker listens in a test.
-func startHeldFrontEnd(t *testing.T, engine http.Handler, server modelServer) (*httptest.Server, *requestWorkers) {
+func startHeldFrontEnd(t *testing.T, engine http.Handler, admitted requestPolicy, server modelServer) (*httptest.Server, *requestWorkers) {
 	t.Helper()
 	origin := httptest.NewServer(engine)
 	target, err := url.Parse(origin.URL)
@@ -265,7 +265,8 @@ func startHeldFrontEnd(t *testing.T, engine http.Handler, server modelServer) (*
 	server.upstream, server.model = target, "lab"
 	workers := newRequestWorkers(nil)
 	workers.ready.Store(true)
-	front := httptest.NewServer(server.stops.answer(workers.arriving(workers.route(http.NotFoundHandler(), newHandler(server, nil)))))
+	held := workers.route(http.NotFoundHandler(), newHandler(server, nil))
+	front := httptest.NewServer(server.stops.answer(workers.arriving(withRequestPolicy(held, admitted))))
 	t.Cleanup(origin.Close)
 	t.Cleanup(front.Close)
 	return front, workers
@@ -585,6 +586,8 @@ func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
 		"a stream the body did not name":        {chatCompletionsPath, named, `{"model":"lab","messages":[]}`, stream, false, true},
 		"a stream of two choices":               {chatCompletionsPath, named, choices("2"), stream, false, false},
 		"a choice count that is no number":      {chatCompletionsPath, named, choices(`"1"`), stream, false, false},
+		"two choices in too long a number":      {chatCompletionsPath, named, choices("2." + strings.Repeat("0", maxMemberBytes)), stream, false, false},
+		"a choice count that is no value":       {chatCompletionsPath, named, choices("one"), stream, false, false},
 		"a body that is no object":              {chatCompletionsPath, named, `[` + chat + `]`, stream, false, false},
 		"a body that is not JSON":               {chatCompletionsPath, named, `stream, please`, stream, false, false},
 		"an engine that counts only when asked": {chatCompletionsPath, named, chat, stream, true, false},
@@ -602,7 +605,7 @@ func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
 			server := modelServer{countsEveryChunk: !test.uncounted, stops: newStopRegistry()}
 			var front *httptest.Server
 			if held {
-				front, _ = startHeldFrontEnd(t, test.engine, server)
+				front, _ = startHeldFrontEnd(t, test.engine, requestPolicy{}, server)
 			} else {
 				front = startFrontEndOf(t, test.engine, requestPolicy{}, server)
 			}
@@ -612,6 +615,29 @@ func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
 			}
 			awaitHeld(t, server.stops, 0)
 		}
+	}
+}
+
+func TestAChoiceCountThatWasNotReadIsNotTakenForOne(t *testing.T) {
+	// The request policy admits the number, which the engine reads as two.
+	body := chatBody(`,"stream":true,"n":2.` + strings.Repeat("0", maxMemberBytes))
+	headers := gatewayHeaders(testRequestID)
+	headers.Set("Content-Type", "application/json")
+	headers.Set(authorizationHeader, vectorCredential)
+	var received string
+	engine := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		forwarded, _ := io.ReadAll(request.Body)
+		received = string(forwarded)
+		streamOf(deltaEvent, countsEvent, doneEvent).ServeHTTP(writer, request)
+	})
+	server := modelServer{countsEveryChunk: true, stops: newStopRegistry()}
+	front, _ := startHeldFrontEnd(t, engine, strictChat(), server)
+	response, _ := postTo(t, front.URL, chatCompletionsPath, body, headers)
+	if response.StatusCode != http.StatusOK || !strings.Contains(received, `"n":2.0000`) {
+		t.Fatalf("status %d, the engine got a body of %d bytes", response.StatusCode, len(received))
+	}
+	if said := response.Header.Get(stoppableHeader); said != "" {
+		t.Errorf("a stream of two choices says %s: %q", stoppableHeader, said)
 	}
 }
 
@@ -629,7 +655,7 @@ func TestARequestWithAnIDReachesTheEngineAndItsCallerAsOneWithout(t *testing.T) 
 			return startFrontEndOf(t, engine, strictChat(), server)
 		},
 		"a body held for a worker": func(engine http.Handler, server modelServer) *httptest.Server {
-			front, _ := startHeldFrontEnd(t, engine, server)
+			front, _ := startHeldFrontEnd(t, engine, requestPolicy{}, server)
 			return front
 		},
 	}
@@ -767,7 +793,7 @@ func TestASecondRequestUnderAnIDLeavesTheFirstToBeStopped(t *testing.T) {
 
 func TestAStopGivesBackWhatItsRequestHeld(t *testing.T) {
 	engine := newPacedEngine()
-	front, workers := startHeldFrontEnd(t, engine, modelServer{countsEveryChunk: true, stops: newStopRegistry()})
+	front, workers := startHeldFrontEnd(t, engine, requestPolicy{}, modelServer{countsEveryChunk: true, stops: newStopRegistry()})
 	workers.slots = make(chan struct{}, 1)
 
 	response, _ := openStream(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))

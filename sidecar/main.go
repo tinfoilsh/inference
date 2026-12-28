@@ -593,7 +593,13 @@ func rewriteEvent(event []byte, keep bool, out *bytes.Buffer) (map[string]any, b
 	return nil, false
 }
 
-// decodeMembers decodes only the named top-level members of a JSON body.
+// unread stands for a member that a body has and that was not decoded. It is
+// of no type a reader of a member accepts, so no reader takes the member for
+// absent.
+type unread struct{}
+
+// decodeMembers decodes only the named top-level members of a JSON body. A
+// named member that is over maxMemberBytes, or is no JSON value, is unread.
 func decodeMembers(body []byte, names ...string) map[string]any {
 	position := skipSpace(body, 0)
 	if position == len(body) || body[position] != '{' {
@@ -619,7 +625,7 @@ func decodeMembers(body []byte, names ...string) map[string]any {
 			return nil
 		}
 		if slices.Contains(names, name) {
-			delete(document, name)
+			document[name] = unread{}
 			var value any
 			if end-position <= maxMemberBytes && json.Unmarshal(body[position:end], &value) == nil {
 				document[name] = value

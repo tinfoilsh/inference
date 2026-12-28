@@ -302,8 +302,41 @@ func TestMembersAreReadAsTheWholeDocumentWouldBe(t *testing.T) {
 		t.Errorf("reading three members of a large body made %.0f allocations", allocated)
 	}
 	oversized := `{"cache_salt":"` + strings.Repeat("s", maxMemberBytes) + `","priority":5}`
-	if got := decodeMembers([]byte(oversized), names...); len(got) != 1 || got[priorityField] != 5.0 {
-		t.Errorf("an oversized member was read: %d members", len(got))
+	if got := decodeMembers([]byte(oversized), names...); len(got) != 2 || got[priorityField] != 5.0 || got[cacheSaltField] != (unread{}) {
+		t.Errorf("an oversized member was read or left out: %d members, the oversized one a %T", len(got), got[cacheSaltField])
+	}
+}
+
+func TestAMemberThatWasNotReadIsNotTakenForAbsent(t *testing.T) {
+	long := strings.Repeat("0", maxMemberBytes)
+	names := []string{choicesField, streamOptionsField, cacheSaltField}
+	for name, body := range map[string]string{
+		"members too long to read":       `{"n":2.` + long + `,"stream_options":{"include_usage":true,"pad":"` + long + `"},"cache_salt":"` + long + `"}`,
+		"members that are no values":     `{"n":one,"stream_options":yes,"cache_salt":salt}`,
+		"members given again, too long":  `{"n":1,"stream_options":{"include_usage":true},"cache_salt":"s","n":1.` + long + `,"stream_options":[` + long + `],"cache_salt":"` + long + `"}`,
+		"members named in another way":   `{"\u006e":2.` + long + `,"stream\u005foptions":{"include_usage":true,"pad":"` + long + `"},"cache\u005fsalt":"` + long + `"}`,
+		"members with space around them": "{ \"n\" :\n2." + long + " , \"stream_options\" : [" + long + "] , \"cache_salt\"\t:\"" + long + "\" }",
+	} {
+		document := decodeMembers([]byte(body), names...)
+		for _, member := range names {
+			if document[member] != (unread{}) {
+				t.Errorf("%s: %s was read as a %T", name, member, document[member])
+			}
+		}
+		if asksForOneChoice(document) {
+			t.Errorf("%s: a choice count that was not read counts as one choice", name)
+		}
+		if askedForUsageChunk(document) {
+			t.Errorf("%s: stream options that were not read ask for the last chunk", name)
+		}
+		if asked := admissionOf(http.Header{}, document); asked.cacheSalt != "" {
+			t.Errorf("%s: a salt that was not read is %q", name, asked.cacheSalt)
+		}
+	}
+	// A member given again counts as the engine reads it: by its last value.
+	last := decodeMembers([]byte(`{"n":2.`+long+`,"n":1}`), names...)
+	if last[choicesField] != 1.0 || !asksForOneChoice(last) {
+		t.Errorf("a choice count given again was read as %v", last[choicesField])
 	}
 }
 
