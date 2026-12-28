@@ -60,8 +60,8 @@ type namedRequest struct {
 	chat bool
 	// oneChoice is set when the body that was posted asks for one choice.
 	oneChoice bool
-	// answer is the header of the answer to the request.
-	answer http.Header
+	// stoppable is set once a stop can end the request.
+	stoppable bool
 	// request is the context the request is served in, and end ends it for
 	// the reason it is given.
 	request context.Context
@@ -195,28 +195,69 @@ func (r *stopRegistry) watch(next http.Handler) http.Handler {
 			next.ServeHTTP(writer, request)
 			return
 		}
-		// Whatever answers the request, the answer says that no stop can end
-		// it, until its stream becomes one that a stop can end.
-		writer.Header().Set(stoppableHeader, unstoppableValue)
 		// A stop ends this context, and with it the request to the model
 		// server, as the going of the caller does.
 		served, end := context.WithCancelCause(request.Context())
 		defer end(nil)
-		name := &namedRequest{
-			id:      id,
-			chat:    request.URL.Path == chatCompletionsPath,
-			answer:  writer.Header(),
-			request: served,
-			end:     end,
-		}
+		name := &namedRequest{id: id, chat: request.URL.Path == chatCompletionsPath, request: served, end: end}
 		if r != nil {
 			// The credential is read here: the request policy takes it off
 			// the request.
 			name.caller = r.callerOf(request.Header)
 		}
-		next.ServeHTTP(writer, request.WithContext(context.WithValue(served, namedRequestKey{}, name)))
+		// Whatever answers the request, the answer says whether a stop can end it.
+		answer := &namedWriter{ResponseWriter: writer, named: name}
+		next.ServeHTTP(answer, request.WithContext(context.WithValue(served, namedRequestKey{}, name)))
 	})
 }
+
+// namedWriter writes the answer to a named request. The final answer says in
+// stoppableHeader, once, whether a stop can end the request. An interim
+// response says nothing of it: the proxy forgets what the answer's header
+// held before an interim response, so the word is given only as the final
+// answer begins.
+type namedWriter struct {
+	http.ResponseWriter
+	named *namedRequest
+	// began is set once the final answer has begun.
+	began bool
+}
+
+func (w *namedWriter) WriteHeader(status int) {
+	switch {
+	case status < http.StatusOK && status != http.StatusSwitchingProtocols:
+		w.Header().Del(stoppableHeader)
+	case !w.began:
+		w.began = true
+		said := unstoppableValue
+		if w.named.stoppable {
+			said = stoppableValue
+		}
+		w.Header().Set(stoppableHeader, said)
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+// Write begins an answer that was given no status, as the server does.
+func (w *namedWriter) Write(piece []byte) (int, error) {
+	if !w.began {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(piece)
+}
+
+// FlushError begins an answer that was given no status, as the server does.
+func (w *namedWriter) FlushError() error {
+	if !w.began {
+		w.WriteHeader(http.StatusOK)
+	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+func (w *namedWriter) Flush() { _ = w.FlushError() }
+
+// Unwrap lets the server's other controls reach the connection.
+func (w *namedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // answer answers a stop: a POST that names a request by its id.
 func (r *stopRegistry) answer(writer http.ResponseWriter, request *http.Request) {

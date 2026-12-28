@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
+	"net/textproto"
 	"net/url"
 	"regexp"
 	"slices"
@@ -921,6 +924,171 @@ func TestTheAnswerToANamedRequestSaysWhetherAStopCanEndIt(t *testing.T) {
 			}
 			awaitHeld(t, server.stops, 0)
 		}
+	}
+}
+
+func TestAnInterimResponseLeavesTheFinalAnswerItsWordOnAStop(t *testing.T) {
+	const (
+		chat      = `{"model":"lab","messages":[{"role":"user","content":"Hi"}],"stream":true}`
+		responses = `{"model":"lab","input":"Hi","stream":true}`
+		hints     = "Link"
+	)
+	stream := streamOf(deltaEvent, countsEvent, doneEvent)
+	engines := map[string]http.Handler{
+		// The engine's server answers "100 Continue" when the body is read
+		// of a request that waits for that.
+		"an engine that tells its caller to go on": http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			_, _ = io.Copy(io.Discard, request.Body)
+			stream.ServeHTTP(writer, request)
+		}),
+		"an engine that sends hints first": http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			_, _ = io.Copy(io.Discard, request.Body)
+			writer.Header().Set(hints, "</style.css>; rel=preload")
+			writer.WriteHeader(http.StatusEarlyHints)
+			writer.Header().Del(hints)
+			stream.ServeHTTP(writer, request)
+		}),
+		// Hints that say of their own that a stop can end the request.
+		"an engine that sends hints twice, with a word on a stop": http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			_, _ = io.Copy(io.Discard, request.Body)
+			for range 2 {
+				writer.Header().Set(hints, "</style.css>; rel=preload")
+				writer.Header().Set(stoppableHeader, stoppableValue)
+				writer.WriteHeader(http.StatusEarlyHints)
+			}
+			writer.Header().Del(hints)
+			writer.Header().Del(stoppableHeader)
+			stream.ServeHTTP(writer, request)
+		}),
+		"an engine that sends hints and then refuses": http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			_, _ = io.Copy(io.Discard, request.Body)
+			writer.Header().Set(hints, "</style.css>; rel=preload")
+			writer.WriteHeader(http.StatusEarlyHints)
+			writer.Header().Del(hints)
+			writer.Header().Set("Content-Type", "application/json")
+			writer.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(writer, `{"error":{"message":"no","type":"BadRequestError","param":null,"code":400}}`)
+		}),
+	}
+	requests := map[string]struct {
+		path, body string
+		headers    http.Header
+		// says is what the final answer of an engine that streams says.
+		says string
+	}{
+		"a chat stream of one choice":  {chatCompletionsPath, chat, gatewayHeaders(testRequestID), stoppableValue},
+		"a chat stream of two choices": {chatCompletionsPath, strings.Replace(chat, `"stream"`, `"n":2,"stream"`, 1), gatewayHeaders(testRequestID), unstoppableValue},
+		"a responses stream":           {responsesPath, responses, gatewayHeaders(testRequestID), unstoppableValue},
+		"a chat stream without an id":  {chatCompletionsPath, chat, http.Header{usageRequestHeader: {"true"}}, ""},
+	}
+	for engineName, engine := range engines {
+		for requestName, test := range requests {
+			// A body is read as it comes, or whole where it is held for a worker.
+			for _, held := range []bool{false, true} {
+				name := fmt.Sprintf("%s, %s, body held for a worker: %t", engineName, requestName, held)
+				server := modelServer{countsEveryChunk: true, stops: newStopRegistry()}
+				var front *httptest.Server
+				if held {
+					front, _ = startHeldFrontEnd(t, engine, requestPolicy{}, server)
+				} else {
+					front = startFrontEndOf(t, engine, requestPolicy{}, server)
+				}
+				var interim []string
+				trace := &httptrace.ClientTrace{Got1xxResponse: func(status int, header textproto.MIMEHeader) error {
+					interim = append(interim, fmt.Sprintf("%d %q", status, header[stoppableHeader]))
+					return nil
+				}}
+				request, err := http.NewRequestWithContext(httptrace.WithClientTrace(t.Context(), trace), http.MethodPost, front.URL+test.path, strings.NewReader(test.body))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for header, values := range test.headers {
+					request.Header[header] = values
+				}
+				request.Header.Set("Expect", "100-continue")
+				// A transport of the test's own, so that the request waits for the word to go on.
+				client := &http.Client{Transport: &http.Transport{ExpectContinueTimeout: streamWait}}
+				response, err := client.Do(request)
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				_, _ = io.Copy(io.Discard, response.Body)
+				response.Body.Close()
+				client.CloseIdleConnections()
+
+				says := test.says
+				if response.StatusCode != http.StatusOK && says != "" {
+					says = unstoppableValue
+				}
+				if said := strings.Join(response.Header.Values(stoppableHeader), ","); said != says {
+					t.Errorf("%s: status %d, %s = %q, want %q", name, response.StatusCode, stoppableHeader, said, says)
+				}
+				if len(interim) == 0 {
+					t.Errorf("%s: no interim response reached the caller", name)
+				}
+				for _, got := range interim {
+					// Without an id an interim response is passed on as the engine sent it.
+					if test.says != "" && !strings.HasSuffix(got, " []") {
+						t.Errorf("%s: an interim response says %s", name, got)
+					}
+				}
+				awaitHeld(t, server.stops, 0)
+			}
+		}
+	}
+}
+
+func TestAnAnswerWrittenWithoutAStatusSaysItsWordOnAStopToo(t *testing.T) {
+	registry := newStopRegistry()
+	for name, answer := range map[string]http.HandlerFunc{
+		"an answer that is written at once": func(writer http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(writer, "ok")
+		},
+		"an answer that is flushed first": func(writer http.ResponseWriter, _ *http.Request) {
+			_ = http.NewResponseController(writer).Flush()
+			_, _ = io.WriteString(writer, "ok")
+		},
+		"an answer with a status": func(writer http.ResponseWriter, _ *http.Request) {
+			writer.WriteHeader(http.StatusAccepted)
+			_, _ = io.WriteString(writer, "ok")
+		},
+	} {
+		front := httptest.NewServer(registry.watch(answer))
+		response, payload := postTo(t, front.URL, chatCompletionsPath, streamBody, gatewayHeaders(testRequestID))
+		if said := strings.Join(response.Header.Values(stoppableHeader), ","); said != unstoppableValue || payload != "ok" {
+			t.Errorf("%s: %s = %q, payload %q", name, stoppableHeader, said, payload)
+		}
+		unnamed, _ := postTo(t, front.URL, chatCompletionsPath, streamBody, nil)
+		if said := unnamed.Header.Values(stoppableHeader); len(said) != 0 {
+			t.Errorf("%s: without an id %s = %q", name, stoppableHeader, said)
+		}
+		front.Close()
+	}
+
+	// A change of protocol is a final answer too, read here off the connection.
+	front := httptest.NewServer(registry.watch(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusSwitchingProtocols)
+	})))
+	defer front.Close()
+	connection, err := net.Dial("tcp", front.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	request, err := http.NewRequest(http.MethodGet, front.URL+chatCompletionsPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header = gatewayHeaders(testRequestID)
+	if err := request.Write(connection); err != nil {
+		t.Fatal(err)
+	}
+	response, err := http.ReadResponse(bufio.NewReader(connection), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said := strings.Join(response.Header.Values(stoppableHeader), ","); response.StatusCode != http.StatusSwitchingProtocols || said != unstoppableValue {
+		t.Errorf("a change of protocol: status %d, %s = %q", response.StatusCode, stoppableHeader, said)
 	}
 }
 
