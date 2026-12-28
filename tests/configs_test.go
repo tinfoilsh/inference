@@ -936,20 +936,20 @@ func TestConfigsAskForACredentialOnAllButPublicPaths(t *testing.T) {
 // stopPath is where the sidecar is asked to stop a request it streams.
 const stopPath = "/tinfoil/stop"
 
-// stoppablePaths are the paths whose streams the sidecar can stop.
-var stoppablePaths = []string{"/v1/chat/completions", "/v1/completions"}
+// stoppablePath is the path whose streams the sidecar can stop.
+const stoppablePath = "/v1/chat/completions"
 
-// TestConfigsOpenTheStopPathBesideThePathsItStops keeps the stop path open
-// wherever the shim opens a path whose streams can be stopped, and only there:
-// a stream says that it can be stopped, and a shim without the path would
-// refuse the stop.
-func TestConfigsOpenTheStopPathBesideThePathsItStops(t *testing.T) {
+// TestConfigsOpenTheStopPathBesideThePathItStops keeps the stop path open
+// wherever the shim opens the path whose streams can be stopped, and only
+// there: a stream says that it can be stopped, and a shim without the path
+// would refuse the stop.
+func TestConfigsOpenTheStopPathBesideThePathItStops(t *testing.T) {
 	for _, path := range configFiles(t) {
 		_, config := readConfig(t, path)
 		paths := config.ShimCfg.Paths
-		stoppable := slices.ContainsFunc(stoppablePaths, func(streamed string) bool { return slices.Contains(paths, streamed) })
+		stoppable := slices.Contains(paths, stoppablePath)
 		if opened := slices.Contains(paths, stopPath); opened != stoppable {
-			t.Errorf("%s: %s is open: %t, and a path whose streams can be stopped is open: %t", filepath.Base(path), stopPath, opened, stoppable)
+			t.Errorf("%s: %s is open: %t, and %s is open: %t", filepath.Base(path), stopPath, opened, stoppablePath, stoppable)
 		}
 	}
 }

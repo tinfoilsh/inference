@@ -24,7 +24,6 @@ const (
 	roleChunk  = `data: {"id":"chunk","choices":[{"index":0,"delta":{"role":"assistant","content":""}}],"usage":{"prompt_tokens":11,"completion_tokens":0,"total_tokens":11,"prompt_tokens_details":{"cached_tokens":5}}}` + "\n\n"
 	firstChunk = `data: {"id":"chunk","choices":[{"index":0,"delta":{"content":"one"}}],"usage":{"prompt_tokens":11,"completion_tokens":1,"total_tokens":12}}` + "\n\n"
 	nextChunk  = `data: {"id":"chunk","choices":[{"index":0,"delta":{"content":" two"}}],"usage":{"prompt_tokens":11,"completion_tokens":2,"total_tokens":13}}` + "\n\n"
-	textChunk  = `data: {"id":"chunk","choices":[{"index":0,"text":"one"}],"usage":{"prompt_tokens":11,"completion_tokens":1,"total_tokens":12}}` + "\n\n"
 	lastChunk  = `data: {"id":"chunk","choices":[],"usage":{"prompt_tokens":11,"completion_tokens":3,"total_tokens":14,"prompt_tokens_details":{"cached_tokens":5}}}` + "\n\n"
 
 	streamBody = `{"model":"lab","messages":[{"role":"user","content":"Hi"}],"stream":true}`
@@ -218,10 +217,6 @@ func TestAStopEndsAStreamWithTheCountsSoFar(t *testing.T) {
 		"a chat stream behind a strict policy": {
 			strictChat(), chatCompletionsPath, chatBody(`,"stream":true`), []string{roleChunk, firstChunk},
 			"prompt=11,completion=1,total=12,cached_prompt_tokens=5,uncached_prompt_tokens=6,model=lab",
-		},
-		"a completion stream": {
-			requestPolicy{}, completionsPath, `{"model":"lab","prompt":"Hi","stream":true}`, []string{textChunk},
-			"prompt=11,completion=1,total=12,model=lab",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -431,7 +426,7 @@ func TestOnlyTheStreamOfANamedRequestSaysItCanBeStopped(t *testing.T) {
 		stoppable bool
 	}{
 		"a chat stream":                         {chatCompletionsPath, named, chat, stream, true},
-		"a completion stream":                   {completionsPath, named, `{"model":"lab","prompt":"Hi","stream":true}`, stream, true},
+		"a completion stream":                   {completionsPath, named, `{"model":"lab","prompt":"Hi","stream":true}`, stream, false},
 		"a responses stream":                    {responsesPath, named, responses, stream, false},
 		"a stream asked for and not given":      {chatCompletionsPath, named, chat, document, false},
 		"an answer that is no stream":           {chatCompletionsPath, named, `{"model":"lab","messages":[]}`, document, false},

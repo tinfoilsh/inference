@@ -372,7 +372,7 @@ func withRequestBody(next http.Handler, rules []quirk) http.Handler {
 		intent := context.WithValue(request.Context(), usageIntentKey{}, askedForUsageChunk(read))
 		intent = context.WithValue(intent, admissionKey{}, admissionOf(request.Header, read))
 		if counted && rewrite && len(head) <= maxRequestBytes {
-			if counting, asked, ok := withRunningCounts(request.URL.Path, body); ok {
+			if counting, asked, ok := withRunningCounts(body); ok {
 				request.Body = &requestBody{Reader: bytes.NewReader(counting), Closer: request.Body}
 				request.ContentLength = int64(len(counting))
 				request.Header.Del("Content-Length")

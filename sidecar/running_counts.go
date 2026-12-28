@@ -10,7 +10,6 @@ import (
 	"context"
 	"encoding/hex"
 	"net/http"
-	"slices"
 	"strings"
 )
 
@@ -21,9 +20,7 @@ const (
 	requestIDBytes  = 16
 	requestIDDigits = "0123456789abcdef"
 
-	completionsPath = "/v1/completions"
-	promptField     = "prompt"
-	usageMember     = "usage"
+	usageMember = "usage"
 
 	includeUsageOption  = "include_usage"
 	runningCountsOption = "continuous_usage_stats"
@@ -31,9 +28,6 @@ const (
 	// on every chunk.
 	runningCountsOptions = `{"` + includeUsageOption + `":true,"` + runningCountsOption + `":true}`
 )
-
-// countedPaths are the paths whose streams can count on every chunk.
-var countedPaths = []string{chatCompletionsPath, completionsPath}
 
 // namedRequest is a request for one stream that a gateway gave an id.
 type namedRequest struct {
@@ -69,9 +63,9 @@ func requestID(header http.Header) (string, bool) {
 }
 
 // countedID returns the id of a request whose stream may be counted on every
-// chunk: a metered request with an id, on one of countedPaths.
+// chunk: a metered chat request with an id.
 func countedID(request *http.Request) (string, bool) {
-	if !metered(request) || !slices.Contains(countedPaths, request.URL.Path) {
+	if !metered(request) || request.URL.Path != chatCompletionsPath {
 		return "", false
 	}
 	return requestID(request.Header)
@@ -81,11 +75,11 @@ func countedID(request *http.Request) (string, bool) {
 // choice with the stream options that make the engine count on every chunk,
 // and whether the body asked for those counts itself. ok is false for every
 // other body, which is forwarded as it came: one that asks for no stream, one
-// that asks for several choices or prompts, whose chunks each count one of
-// them alone, and one whose stream options hold more than the two switches.
-func withRunningCounts(path string, body []byte) (counted []byte, asked, ok bool) {
-	document := decodeMembers(body, streamField, choicesField, promptField, streamOptionsField)
-	if stream, _ := document[streamField].(bool); !stream || !asksForOneChoice(path, document) {
+// that asks for several choices, whose chunks each count one of them alone,
+// and one whose stream options hold more than the two switches.
+func withRunningCounts(body []byte) (counted []byte, asked, ok bool) {
+	document := decodeMembers(body, streamField, choicesField, streamOptionsField)
+	if stream, _ := document[streamField].(bool); !stream || !asksForOneChoice(document) {
 		return nil, false, false
 	}
 	if asked, ok = asksForRunningCounts(document[streamOptionsField]); !ok {
@@ -98,33 +92,14 @@ func withRunningCounts(path string, body []byte) (counted []byte, asked, ok bool
 	return counted, asked, true
 }
 
-// asksForOneChoice reports whether a body asks for one choice from one
-// prompt. Every chunk of its stream then counts the whole request.
-func asksForOneChoice(path string, document map[string]any) bool {
+// asksForOneChoice reports whether a body asks for one choice. Every chunk of
+// its stream then counts the whole request.
+func asksForOneChoice(document map[string]any) bool {
 	switch choices := document[choicesField].(type) {
 	case nil:
+		return true
 	case float64:
-		if choices != 1 {
-			return false
-		}
-	default:
-		return false
-	}
-	if path != completionsPath {
-		return true
-	}
-	// One prompt is a text or a list of token numbers. A list of anything
-	// else holds a prompt in each entry, and a prompt over maxMemberBytes is
-	// not read, so it counts as several.
-	switch prompt := document[promptField].(type) {
-	case string:
-		return true
-	case []any:
-		if len(prompt) == 0 {
-			return false
-		}
-		_, isToken := prompt[0].(float64)
-		return isToken
+		return choices == 1
 	}
 	return false
 }

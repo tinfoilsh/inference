@@ -18,6 +18,8 @@ import (
 
 const (
 	testRequestID = "0123456789abcdef0123456789abcdef"
+	// completionsPath streams too, and its streams are not for a stop.
+	completionsPath = "/v1/completions"
 	// enginePrompt is the prompt tokens the stand-in engine counts, cached of them.
 	enginePrompt = 11
 	engineCached = 5
@@ -157,7 +159,6 @@ func TestARequestIDIsSixteenBytesInLowercaseHexadecimal(t *testing.T) {
 func TestTheEngineCountsEveryChunkOnlyForANamedStreamOfOneChoice(t *testing.T) {
 	const (
 		chat        = `"model":"lab","messages":[{"role":"user","content":"Hi"}]`
-		completion  = `"model":"lab","prompt":"Hi"`
 		contentType = "Content-Type"
 	)
 	named := gatewayHeaders(testRequestID)
@@ -172,34 +173,29 @@ func TestTheEngineCountsEveryChunkOnlyForANamedStreamOfOneChoice(t *testing.T) {
 		body    string
 		counted bool
 	}{
-		"a chat stream":                           {chatCompletionsPath, named, `{` + chat + `,"stream":true}`, true},
-		"a completion stream":                     {completionsPath, named, `{` + completion + `,"stream":true}`, true},
-		"a completion of token numbers":           {completionsPath, named, `{"model":"lab","prompt":[1,2,3],"stream":true}`, true},
-		"one choice asked for by number":          {chatCompletionsPath, named, `{` + chat + `,"stream":true,"n":1}`, true},
-		"a choice count of null":                  {chatCompletionsPath, named, `{` + chat + `,"stream":true,"n":null}`, true},
-		"stream options of null":                  {chatCompletionsPath, named, `{` + chat + `,"stream":true,"stream_options":null}`, true},
-		"stream options that ask for less":        {chatCompletionsPath, named, `{` + chat + `,"stream_options":{"include_usage":false},"stream":true}`, true},
-		"stream options that ask for the same":    {chatCompletionsPath, named, `{` + chat + `,"stream":true,"stream_options":{"include_usage":true,"continuous_usage_stats":true}}`, true},
-		"a JSON type with a parameter":            {chatCompletionsPath, with(named, contentType, "application/json; charset=utf-8"), `{` + chat + `,"stream":true}`, true},
-		"no id":                                   {chatCompletionsPath, http.Header{usageRequestHeader: {"true"}}, `{` + chat + `,"stream":true}`, false},
-		"an id on a request that is not metered":  {chatCompletionsPath, http.Header{requestIDHeader: {testRequestID}}, `{` + chat + `,"stream":true}`, false},
-		"an id of another form":                   {chatCompletionsPath, gatewayHeaders(strings.ToUpper(testRequestID)), `{` + chat + `,"stream":true}`, false},
-		"a responses stream":                      {responsesPath, named, `{"model":"lab","input":"Hi","stream":true}`, false},
-		"a tokenize request":                      {tokenizePath, named, `{` + chat + `,"stream":true}`, false},
-		"no stream":                               {chatCompletionsPath, named, `{` + chat + `}`, false},
-		"a stream turned off":                     {chatCompletionsPath, named, `{` + chat + `,"stream":false}`, false},
-		"a stream asked for in a word":            {chatCompletionsPath, named, `{` + chat + `,"stream":"true"}`, false},
-		"two choices":                             {chatCompletionsPath, named, `{` + chat + `,"stream":true,"n":2}`, false},
-		"a choice count that is no number":        {chatCompletionsPath, named, `{` + chat + `,"stream":true,"n":"1"}`, false},
-		"two prompts":                             {completionsPath, named, `{"model":"lab","prompt":["Hi","Ho"],"stream":true}`, false},
-		"two prompts of token numbers":            {completionsPath, named, `{"model":"lab","prompt":[[1,2],[3]],"stream":true}`, false},
-		"a completion without a prompt":           {completionsPath, named, `{"model":"lab","stream":true}`, false},
-		"a prompt too long to be read on its own": {completionsPath, named, `{"model":"lab","prompt":"` + strings.Repeat("a", maxMemberBytes) + `","stream":true}`, false},
-		"stream options with another member":      {chatCompletionsPath, named, `{` + chat + `,"stream":true,"stream_options":{"include_usage":true,"other":true}}`, false},
-		"stream options with a switch in a word":  {chatCompletionsPath, named, `{` + chat + `,"stream":true,"stream_options":{"include_usage":"yes"}}`, false},
-		"stream options that are no object":       {chatCompletionsPath, named, `{` + chat + `,"stream":true,"stream_options":"all"}`, false},
-		"a body that is no object":                {chatCompletionsPath, named, `[{` + chat + `,"stream":true}]`, false},
-		"a body that is not JSON":                 {chatCompletionsPath, with(named, contentType, "text/plain"), `{` + chat + `,"stream":true}`, false},
+		"a chat stream":                          {chatCompletionsPath, named, `{` + chat + `,"stream":true}`, true},
+		"a completion stream":                    {completionsPath, named, `{"model":"lab","prompt":"Hi","stream":true}`, false},
+		"one choice asked for by number":         {chatCompletionsPath, named, `{` + chat + `,"stream":true,"n":1}`, true},
+		"a choice count of null":                 {chatCompletionsPath, named, `{` + chat + `,"stream":true,"n":null}`, true},
+		"stream options of null":                 {chatCompletionsPath, named, `{` + chat + `,"stream":true,"stream_options":null}`, true},
+		"stream options that ask for less":       {chatCompletionsPath, named, `{` + chat + `,"stream_options":{"include_usage":false},"stream":true}`, true},
+		"stream options that ask for the same":   {chatCompletionsPath, named, `{` + chat + `,"stream":true,"stream_options":{"include_usage":true,"continuous_usage_stats":true}}`, true},
+		"a JSON type with a parameter":           {chatCompletionsPath, with(named, contentType, "application/json; charset=utf-8"), `{` + chat + `,"stream":true}`, true},
+		"no id":                                  {chatCompletionsPath, http.Header{usageRequestHeader: {"true"}}, `{` + chat + `,"stream":true}`, false},
+		"an id on a request that is not metered": {chatCompletionsPath, http.Header{requestIDHeader: {testRequestID}}, `{` + chat + `,"stream":true}`, false},
+		"an id of another form":                  {chatCompletionsPath, gatewayHeaders(strings.ToUpper(testRequestID)), `{` + chat + `,"stream":true}`, false},
+		"a responses stream":                     {responsesPath, named, `{"model":"lab","input":"Hi","stream":true}`, false},
+		"a tokenize request":                     {tokenizePath, named, `{` + chat + `,"stream":true}`, false},
+		"no stream":                              {chatCompletionsPath, named, `{` + chat + `}`, false},
+		"a stream turned off":                    {chatCompletionsPath, named, `{` + chat + `,"stream":false}`, false},
+		"a stream asked for in a word":           {chatCompletionsPath, named, `{` + chat + `,"stream":"true"}`, false},
+		"two choices":                            {chatCompletionsPath, named, `{` + chat + `,"stream":true,"n":2}`, false},
+		"a choice count that is no number":       {chatCompletionsPath, named, `{` + chat + `,"stream":true,"n":"1"}`, false},
+		"stream options with another member":     {chatCompletionsPath, named, `{` + chat + `,"stream":true,"stream_options":{"include_usage":true,"other":true}}`, false},
+		"stream options with a switch in a word": {chatCompletionsPath, named, `{` + chat + `,"stream":true,"stream_options":{"include_usage":"yes"}}`, false},
+		"stream options that are no object":      {chatCompletionsPath, named, `{` + chat + `,"stream":true,"stream_options":"all"}`, false},
+		"a body that is no object":               {chatCompletionsPath, named, `[{` + chat + `,"stream":true}]`, false},
+		"a body that is not JSON":                {chatCompletionsPath, with(named, contentType, "text/plain"), `{` + chat + `,"stream":true}`, false},
 	}
 	for name, test := range cases {
 		var received []byte
@@ -292,7 +288,6 @@ func TestRunningCountsAreAskedForInABodyHeldForAWorker(t *testing.T) {
 func TestACallerSeesTheSameStreamWhetherOrNotItsRequestHasAnID(t *testing.T) {
 	bodies := map[string]string{
 		chatCompletionsPath: `{"model":"lab","messages":[{"role":"user","content":"Hi"}],"stream":true%s}`,
-		completionsPath:     `{"model":"lab","prompt":"Hi","stream":true%s}`,
 	}
 	// The counts of the first chunk, as the sidecar writes a chunk again.
 	const usageOnAChunk = `"usage":{"completion_tokens":1,"prompt_tokens":11,"total_tokens":12}`
