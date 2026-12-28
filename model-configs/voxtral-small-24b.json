@@ -108,6 +108,7 @@
       "/v1/audio/translations",
       "/v1/chat/completions",
       "/v1/responses",
+      "/tinfoil/stop",
       "/metrics"
     ],
     "paths": [
@@ -115,6 +116,7 @@
       "/v1/audio/translations",
       "/v1/chat/completions",
       "/v1/responses",
+      "/tinfoil/stop",
       "/health",
       "/metrics"
     ],
