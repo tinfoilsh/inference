@@ -95,3 +95,11 @@ def test_a_threshold_in_the_extra_config_comes_before_the_variable(monkeypatch):
     tier = Tier(store_threshold=SECOND_OFFER)
     assert tier.stored("first") == [] and tier.stored("second") == PREFIX
     assert SKIPPED in tier.declared and SKIPPED in tier.reported()
+
+
+def test_a_variable_that_is_no_number_matters_only_where_the_extra_config_sets_no_threshold(monkeypatch):
+    monkeypatch.setenv(VARIABLE, "twice")
+    tier = Tier(store_threshold=SECOND_OFFER)
+    assert tier.stored("first") == [] and tier.stored("second") == PREFIX
+    with pytest.raises(ValueError, match="twice"):
+        Tier()

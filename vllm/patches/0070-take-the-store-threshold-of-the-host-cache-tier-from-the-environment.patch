@@ -11,10 +11,11 @@ computation on, and one that never comes back is never copied. A server
 started with --kv-offloading-size alone could not set it.
 
 VLLM_KV_OFFLOAD_STORE_THRESHOLD is now the value for an extra config
-that sets none. Both readers take it from one function: the manager,
-which applies the threshold, and the metric definitions, which declare
-the counter of skipped stores that the manager then reports. The tiering
-spec, whose manager takes no threshold, is not changed.
+that sets none, and is read only for such a config. Both readers take it
+from one function: the manager, which applies the threshold, and the
+metric definitions, which declare the counter of skipped stores that the
+manager then reports. The tiering spec, whose manager takes no
+threshold, is not changed.
 
 Switch: VLLM_KV_OFFLOAD_STORE_THRESHOLD (0, no threshold, by default).
 Upstream: not proposed yet.
@@ -59,7 +60,7 @@ index cf9b5f4..55d4757 100644
  
      from vllm.config.utils import normalize_value
 diff --git a/vllm/v1/kv_offload/cpu/spec.py b/vllm/v1/kv_offload/cpu/spec.py
-index a7f3631..3522ea7 100644
+index a7f3631..0eef7e4 100644
 --- a/vllm/v1/kv_offload/cpu/spec.py
 +++ b/vllm/v1/kv_offload/cpu/spec.py
 @@ -1,9 +1,11 @@
@@ -80,10 +81,10 @@ index a7f3631..3522ea7 100644
  
 +def _store_threshold(extra_config: Mapping[str, Any]) -> int:
 +    """store_threshold of an extra config; the environment sets it for a
-+    config that does not."""
-+    return int(
-+        extra_config.get("store_threshold", envs.VLLM_KV_OFFLOAD_STORE_THRESHOLD)
-+    )
++    config that does not, and is read only then."""
++    if "store_threshold" in extra_config:
++        return int(extra_config["store_threshold"])
++    return envs.VLLM_KV_OFFLOAD_STORE_THRESHOLD
 +
 +
  def _all_workers_barrier() -> None:

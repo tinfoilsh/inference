@@ -274,6 +274,17 @@ def test_a_copy_the_device_ends_after_the_call_is_waited_for_and_reported_then(t
     assert [result.job_id for result in tier.finished(1)] == [1]
 
 
+@pytest.mark.parametrize("background", [False, True])
+def test_a_store_of_no_blocks_finishes_like_any_other_and_the_next_jobs_run(monkeypatch, tiers, copies, background):
+    monkeypatch.setenv(SWITCH, str(int(background)))
+    tier = tiers()
+    assert tier.store(1, [], []) and tier.store(2, [2], [2])
+    results = [(result.job_id, result.success, result.transfer_size) for result in tier.finished(2)]
+    assert results == [(1, True, 0), (2, True, BLOCK_BYTES)]
+    # Nothing is copied for the job without blocks.
+    assert len(copies.threads) == 1 and torch.equal(tier.host[2], tier.written[2])
+
+
 def test_a_copy_the_device_fails_is_a_failed_job_and_the_next_jobs_run(tier, copies):
     copies.errors[2] = RuntimeError("the copy failed at index 0")
     for job in (1, 2, 3):
