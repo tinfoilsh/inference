@@ -1,8 +1,8 @@
 {
   "cvm-version": "0.15.9+gpu@sha256:f027ce7ed11fab97a5ca7bb58ed1398f8b02f519f02af03d92dd2f0e45c0943c",
-  "cpus": 32,
-  "memory": 786432,
-  "gpus": 4,
+  "cpus": 16,
+  "memory": 524288,
+  "gpus": 2,
   "models": [
     {
       "name": "inkling-2-small",
@@ -17,8 +17,8 @@
       "image": "ghcr.io/tinfoilsh/inference/vllm@sha256:e4efb0b234e3515ce6ba362e748357a32f006e27feb6f155148f5da44bb33575",
       "runtime": "nvidia",
       "gpus": "all",
-      "memory": "704g",
-      "shm_size": "16g",
+      "memory": "480g",
+      "shm_size": "384g",
       "restart": "always",
       "env": [
         {
@@ -38,6 +38,9 @@
         },
         {
           "VLLM_ALLREDUCE_USE_FLASHINFER": "0"
+        },
+        {
+          "VLLM_KV_OFFLOAD_BACKGROUND_STORES": "1"
         },
         {
           "FLASHINFER_NO_DOWNLOAD": "1"
@@ -76,7 +79,7 @@
       "command": [
         "/tinfoil/mpk/mpk-2eb1ad6339674a38f3e9179c2933c16fc52f66d8e8b48047007665d4d48b477f",
         "--tensor-parallel-size",
-        "4",
+        "2",
         "--served-model-name",
         "inkling-2-small",
         "--enable-auto-tool-choice",
@@ -96,6 +99,8 @@
         "mtp.safetensors",
         "--speculative-config",
         "{\"method\":\"dspark\",\"model\":\"/tinfoil/mpk/mpk-2eb1ad6339674a38f3e9179c2933c16fc52f66d8e8b48047007665d4d48b477f\",\"num_speculative_tokens\":7,\"draft_sample_method\":\"probabilistic\",\"rejection_sample_method\":\"block\",\"draft_load_config\":{\"load_format\":\"runai_streamer\",\"ignore_patterns\":[\"model-*.safetensors\"]}}",
+        "--kv-offloading-size",
+        "256",
         "--max-model-len",
         "524288",
         "--max-num-seqs",
