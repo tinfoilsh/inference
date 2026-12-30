@@ -1,0 +1,268 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Tue, 29 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Copy cache blocks to host memory on a thread of their own
+
+A worker of the host-memory cache tier copies the blocks that an engine
+step computed to host memory just before the next forward pass, on the
+model thread. Where the host region is not pinned, the copy call returns
+only when the copy is done, so each step that computed new blocks delays
+the step after it by the time of its copy.
+
+With the switch set, a worker runs its stores on one thread of its own,
+one job at a time and in the order of their submission, on the streams
+of the store direction. The model thread records an event on its stream
+when it submits a job, and the copy waits for that event as it waited
+for the stream. A job is reported as finished, with the same result as
+before, once its end event has fired. wait(), on which a flush relies
+before the blocks are written again, returns only when none of the jobs
+it names is queued or running. A device error in a copy still fails
+that job alone; any other error on the thread is raised on the model
+thread by the next call for stores. A submission waits while sixteen
+jobs are queued or running. Loads stay on the model thread.
+
+Switch: VLLM_KV_OFFLOAD_BACKGROUND_STORES=1 (off by default).
+Upstream: not proposed yet.
+Drop when: upstream copies the blocks of this tier off the model thread.
+---
+ vllm/envs.py                         |  10 +++
+ vllm/v1/kv_offload/cpu/gpu_worker.py | 121 ++++++++++++++++++++++++++++++++++-
+ 2 files changed, 128 insertions(+), 3 deletions(-)
+
+diff --git a/vllm/envs.py b/vllm/envs.py
+index 9305eea..cf9b5f4 100644
+--- a/vllm/envs.py
++++ b/vllm/envs.py
+@@ -345,6 +345,7 @@ if TYPE_CHECKING:
+     VLLM_WEIGHT_OFFLOADING_DISABLE_UVA: bool = False
+     VLLM_RELOAD_MODE: Literal["auto", "layerwise", "direct"] = "auto"
+     VLLM_KV_OFFLOAD_MAX_BATCH_DESCRIPTORS: int = 0
++    VLLM_KV_OFFLOAD_BACKGROUND_STORES: bool = False
+     VLLM_WSL2_ENABLE_PIN_MEMORY: bool = False
+     VLLM_DISABLE_LOG_LOGO: bool = False
+     VLLM_LORA_DISABLE_PDL: bool = False
+@@ -2386,6 +2387,13 @@ environment_variables: dict[str, Callable[[], Any]] = {
+     "VLLM_KV_OFFLOAD_MAX_BATCH_DESCRIPTORS": lambda: int(
+         os.getenv("VLLM_KV_OFFLOAD_MAX_BATCH_DESCRIPTORS", "0")
+     ),
++    # Copy KV blocks to the host-memory tier (--kv-offloading-size) on a
++    # thread of the worker's own. A copy to host memory that is not pinned
++    # returns only when it is done, which on the model thread delays the next
++    # forward pass.
++    "VLLM_KV_OFFLOAD_BACKGROUND_STORES": lambda: bool(
++        int(os.getenv("VLLM_KV_OFFLOAD_BACKGROUND_STORES", "0"))
++    ),
+     # On WSL2 with a compatible kernel (>= 4.19.121), pinned memory is
+     # supported but disabled by default due to a small performance regression.
+     # Set to 1 when pinned memory or UVA is required (e.g. CPU offloading
+@@ -2680,6 +2688,8 @@ def compile_factors() -> dict[str, object]:
+         "VLLM_REQUEST_BODY_LOG_LEVEL",
+         # Where Engram host tables live; the GPU views and graphs are the same.
+         "VLLM_ROCM_ENGRAM_HIP_VMM",
++        # Which thread copies KV blocks to host memory; the graphs are the same.
++        "VLLM_KV_OFFLOAD_BACKGROUND_STORES",
+     }
+ 
+     from vllm.config.utils import normalize_value
+diff --git a/vllm/v1/kv_offload/cpu/gpu_worker.py b/vllm/v1/kv_offload/cpu/gpu_worker.py
+index 5f00672..01f3b29 100644
+--- a/vllm/v1/kv_offload/cpu/gpu_worker.py
++++ b/vllm/v1/kv_offload/cpu/gpu_worker.py
+@@ -2,6 +2,7 @@
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ import ctypes
+ import functools
++import queue
+ import threading
+ import time
+ from collections import deque
+@@ -12,6 +13,7 @@ from typing import NamedTuple
+ import numpy as np
+ import torch
+ 
++import vllm.envs as envs
+ from vllm import _custom_ops as ops
+ from vllm.distributed.device_communicators.cuda_wrapper import CudaRTLibrary
+ from vllm.logger import init_logger
+@@ -563,7 +565,10 @@ class SingleDirectionOffloadingHandler:
+         job_id: int,
+         device_ptrs: DevicePointers,
+         cpu_spec: BlockIDsLoadStoreSpec,
++        submitted: torch.cuda.Event | None = None,
+     ) -> bool:
++        """submitted: when a thread other than the job's submitter makes this
++        call, an event the submitter recorded on its current stream."""
+         cpu_blocks = cpu_spec.block_ids
+         assert cpu_blocks.ndim == 1
+         num_cpu_blocks = len(cpu_blocks)
+@@ -636,7 +641,10 @@ class SingleDirectionOffloadingHandler:
+         # the step that allocates it for the load and cannot retract zeroing
+         # shipped in an earlier step for a since-reallocated block; with async
+         # scheduling nothing else orders that zeroing against this copy.
+-        stream.wait_stream(current_platform.current_stream())
++        if submitted is None:
++            stream.wait_stream(current_platform.current_stream())
++        else:
++            stream.wait_event(submitted)
+         if self._transfers:
+             last_transfer: Transfer = self._transfers[-1]
+             last_event = last_transfer.end_event
+@@ -795,6 +803,103 @@ class SingleDirectionOffloadingHandler:
+             raise sync_error
+ 
+ 
++# Store jobs a worker's store thread may hold, queued or running, before
++# submit_store blocks.
++_MAX_PENDING_BACKGROUND_STORES = 16
++
++
++class _BackgroundStores:
++    """Runs a worker's stores on a thread of their own, in submission order.
++
++    A copy to pageable host memory returns only when it is done, which on the
++    model thread delays the next forward pass. Until shutdown(), the thread is
++    the store handler's only user: the model thread goes through this class.
++    """
++
++    def __init__(self, handler: SingleDirectionOffloadingHandler) -> None:
++        self._handler = handler
++        self._device = torch.accelerator.current_device_index()
++        self._queue: queue.SimpleQueue = queue.SimpleQueue()
++        self._cond = threading.Condition()
++        # Jobs submitted whose copy is not done yet.
++        self._pending: set[int] = set()
++        self._finished: list[TransferResult] = []
++        self._error: Exception | None = None
++        self._shutdown = False
++        self._thread = threading.Thread(
++            target=self._store_loop, name="vllm_offload_store", daemon=True
++        )
++        self._thread.start()
++        logger.info("KV offload stores run on a thread of their own")
++
++    def _raise_error(self) -> None:
++        if self._error is not None:
++            raise self._error
++
++    def submit(
++        self, job_id: int, device_ptrs: DevicePointers, dst_spec: BlockIDsLoadStoreSpec
++    ) -> bool:
++        submitted = current_platform.current_stream().record_event()
++        with self._cond:
++            self._cond.wait_for(
++                lambda: (
++                    self._error is not None
++                    or len(self._pending) < _MAX_PENDING_BACKGROUND_STORES
++                )
++            )
++            self._raise_error()
++            self._pending.add(job_id)
++        self._queue.put((job_id, device_ptrs, dst_spec, submitted))
++        return True
++
++    def get_finished(self) -> list[TransferResult]:
++        with self._cond:
++            self._raise_error()
++            results, self._finished = self._finished, []
++        return results
++
++    def wait(self, job_ids: set[int]) -> None:
++        """Block until the copy of every one of these jobs is done."""
++        with self._cond:
++            self._cond.wait_for(
++                lambda: self._error is not None or self._pending.isdisjoint(job_ids)
++            )
++            self._raise_error()
++
++    def shutdown(self) -> None:
++        """Stop after the running job; queued jobs are dropped."""
++        if self._shutdown:
++            return
++        self._shutdown = True
++        self._queue.put(None)
++        self._thread.join()
++
++    def _store_loop(self) -> None:
++        try:
++            torch.accelerator.set_device_index(self._device)
++            while (item := self._queue.get()) is not None and not self._shutdown:
++                job_id, device_ptrs, dst_spec, submitted = item
++                success = self._handler.transfer_async(
++                    job_id, device_ptrs, dst_spec, submitted
++                )
++                assert success
++                # Like the copy, this blocks without the GIL. The copy is
++                # done when it returns, which wait() promises its caller.
++                self._handler.wait({job_id})
++                results = self._handler.get_finished()
++                if [result.job_id for result in results] != [job_id]:
++                    raise RuntimeError(f"KV offload store job {job_id} did not finish")
++                with self._cond:
++                    self._finished += results
++                    self._pending.discard(job_id)
++                    self._cond.notify_all()
++        except Exception as e:
++            logger.exception("KV offload store thread failed")
++            with self._cond:
++                self._error = e
++                self._cond.notify_all()
++
++
+ # Pre-fault step, so shutdown can stop a deferred setup between steps.
+ _PREFAULT_STEP_BYTES = 1 << 30
+ # Deferred pinning registers small chunks (never less than one block row or
+@@ -824,6 +929,7 @@ class CPUOffloadingWorker(OffloadingWorker):
+     """
+ 
+     _setup_thread: threading.Thread | None = None
++    _background_stores: _BackgroundStores | None = None
+ 
+     def __init__(
+         self,
+@@ -909,6 +1015,8 @@ class CPUOffloadingWorker(OffloadingWorker):
+             host_memory_is_pinned=host_memory_is_pinned,
+         )
+         self._store_handler = make_handler(gpu_to_cpu=True)
++        if envs.VLLM_KV_OFFLOAD_BACKGROUND_STORES:
++            self._background_stores = _BackgroundStores(self._store_handler)
+         self._load_handler = make_handler(gpu_to_cpu=False)
+         # Own stream, so expedited loads do not queue behind regular loads.
+         self._expedited_load_handler = make_handler(gpu_to_cpu=False)
+@@ -968,6 +1076,8 @@ class CPUOffloadingWorker(OffloadingWorker):
+     ) -> bool:
+         """Async GPU -> CPU."""
+         assert isinstance(dst_spec, BlockIDsLoadStoreSpec)
++        if self._background_stores is not None:
++            return self._background_stores.submit(job_id, device_ptrs, dst_spec)
+         return self._store_handler.transfer_async(job_id, device_ptrs, dst_spec)
+ 
+     def submit_load(
+@@ -983,14 +1093,16 @@ class CPUOffloadingWorker(OffloadingWorker):
+         return handler.transfer_async(job_id, device_ptrs, src_spec)
+ 
+     def get_finished(self) -> list[TransferResult]:
++        stores = self._background_stores or self._store_handler
+         return (
+-            self._store_handler.get_finished()
++            stores.get_finished()
+             + self._load_handler.get_finished()
+             + self._expedited_load_handler.get_finished()
+         )
+ 
+     def wait(self, job_ids: set[int]) -> None:
+-        self._store_handler.wait(job_ids)
++        stores = self._background_stores or self._store_handler
++        stores.wait(job_ids)
+         self._load_handler.wait(job_ids)
+         self._expedited_load_handler.wait(job_ids)
+ 
+@@ -999,6 +1111,9 @@ class CPUOffloadingWorker(OffloadingWorker):
+         if self._setup_thread is not None:
+             self._setup_stop.set()
+             self._setup_thread.join()
++        # The store handler and the region must outlive the store thread.
++        if self._background_stores is not None:
++            self._background_stores.shutdown()
+         handler_failed = False
+         try:
+             self._store_handler.shutdown()

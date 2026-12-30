@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jules Drean <jules@tinfoil.sh>
+Date: Tue, 29 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Take the store threshold of the host cache tier from the
+ environment
+
+The CPU offloading spec reads store_threshold from the connector's extra
+config: how many times a chunk must be offered for storage before it is
+stored. With 2, a prefix is kept in host memory from its second
+computation on, and one that never comes back is never copied. A server
+started with --kv-offloading-size alone could not set it.
+
+VLLM_KV_OFFLOAD_STORE_THRESHOLD is now the value for an extra config
+that sets none, and is read only for such a config. Both readers take it
+from one function: the manager, which applies the threshold, and the
+metric definitions, which declare the counter of skipped stores that the
+manager then reports. The tiering spec, whose manager takes no
+threshold, is not changed.
+
+Switch: VLLM_KV_OFFLOAD_STORE_THRESHOLD (0, no threshold, by default).
+Upstream: not proposed yet.
+Drop when: upstream lets a server started with --kv-offloading-size set the threshold.
+---
+ vllm/envs.py                   |  9 +++++++++
+ vllm/v1/kv_offload/cpu/spec.py | 14 ++++++++++++--
+ 2 files changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/vllm/envs.py b/vllm/envs.py
+index cf9b5f4..55d4757 100644
+--- a/vllm/envs.py
++++ b/vllm/envs.py
+@@ -345,6 +345,7 @@ if TYPE_CHECKING:
+     VLLM_WEIGHT_OFFLOADING_DISABLE_UVA: bool = False
+     VLLM_RELOAD_MODE: Literal["auto", "layerwise", "direct"] = "auto"
+     VLLM_KV_OFFLOAD_MAX_BATCH_DESCRIPTORS: int = 0
++    VLLM_KV_OFFLOAD_STORE_THRESHOLD: int = 0
+     VLLM_KV_OFFLOAD_BACKGROUND_STORES: bool = False
+     VLLM_WSL2_ENABLE_PIN_MEMORY: bool = False
+     VLLM_DISABLE_LOG_LOGO: bool = False
+@@ -2387,6 +2388,12 @@ environment_variables: dict[str, Callable[[], Any]] = {
+     "VLLM_KV_OFFLOAD_MAX_BATCH_DESCRIPTORS": lambda: int(
+         os.getenv("VLLM_KV_OFFLOAD_MAX_BATCH_DESCRIPTORS", "0")
+     ),
++    # store_threshold of the CPU KV offload spec when the connector's extra
++    # config does not set it: how many times a chunk must be offered for
++    # storage before it is stored. Below 2, a chunk is stored when first offered.
++    "VLLM_KV_OFFLOAD_STORE_THRESHOLD": lambda: int(
++        os.getenv("VLLM_KV_OFFLOAD_STORE_THRESHOLD", "0")
++    ),
+     # Copy KV blocks to the host-memory tier (--kv-offloading-size) on a
+     # thread of the worker's own. A copy to host memory that is not pinned
+     # returns only when it is done, which on the model thread delays the next
+@@ -2690,6 +2697,8 @@ def compile_factors() -> dict[str, object]:
+         "VLLM_ROCM_ENGRAM_HIP_VMM",
+         # Which thread copies KV blocks to host memory; the graphs are the same.
+         "VLLM_KV_OFFLOAD_BACKGROUND_STORES",
++        # Which KV chunks go to host memory; the graphs are the same.
++        "VLLM_KV_OFFLOAD_STORE_THRESHOLD",
+     }
+ 
+     from vllm.config.utils import normalize_value
+diff --git a/vllm/v1/kv_offload/cpu/spec.py b/vllm/v1/kv_offload/cpu/spec.py
+index a7f3631..0eef7e4 100644
+--- a/vllm/v1/kv_offload/cpu/spec.py
++++ b/vllm/v1/kv_offload/cpu/spec.py
+@@ -1,9 +1,11 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++from collections.abc import Mapping
+ from typing import Any
+ 
+ from typing_extensions import override
+ 
++import vllm.envs as envs
+ from vllm.distributed.device_communicators.shm_broadcast import check_shm_free_space
+ from vllm.logger import init_logger
+ from vllm.platforms import current_platform
+@@ -32,6 +34,14 @@ logger = init_logger(__name__)
+ _CHUNK_AGE_BUCKETS = (1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 14400, 86400)
+ 
+ 
++def _store_threshold(extra_config: Mapping[str, Any]) -> int:
++    """store_threshold of an extra config; the environment sets it for a
++    config that does not, and is read only then."""
++    if "store_threshold" in extra_config:
++        return int(extra_config["store_threshold"])
++    return envs.VLLM_KV_OFFLOAD_STORE_THRESHOLD
++
++
+ def _all_workers_barrier() -> None:
+     """Block until every worker rank has reached this point (gloo cpu group).
+ 
+@@ -116,7 +126,7 @@ class CPUOffloadingSpec(OffloadingSpec):
+                 )
+             ),
+         }
+-        store_threshold = int(extra_config.get("store_threshold", 0))
++        store_threshold = _store_threshold(extra_config)
+         if store_threshold >= 2:
+             definitions[CPUOffloadingMetrics.STORES_SKIPPED] = (
+                 OffloadingCounterMetadata(
+@@ -230,7 +240,7 @@ class CPUOffloadingSpec(OffloadingSpec):
+             # storage before it is eligible for CPU offloading.  Values < 2
+             # disable filtering (a threshold of 1 equals no filter; 0 is the
+             # default).
+-            store_threshold = int(self.extra_config.get("store_threshold", 0))
++            store_threshold = _store_threshold(self.extra_config)
+ 
+             # Maximum entries in the internal tracker's LRU table.
+             max_tracker_size = int(self.extra_config.get("max_tracker_size", 64_000))
